@@ -4,7 +4,7 @@ category = "framework"
 subject = "dxjs"
 title = "Dxjs: Reactive UIs from Signals Up"
 level = "intermediate"
-summary = "Learn dxjs, NgolaCloud's fine-grained reactive UI engine, the way it is built: from a single signal to computeds, effects, batching and the owner tree, then cached queries, forms, safe html templates and components, and finally a small app. Every exercise runs against the real dxjs 1.3.0."
+summary = "Learn dxjs, NgolaCloud's fine-grained reactive UI engine, the way it is built: from a single signal to computeds, effects, batching and the owner tree, then cached queries, forms, safe html templates and components, and finally a small app. Units 1 to 6 are interactive lessons, in English and Portuguese, with programs to run and to break. Every exercise runs against the real dxjs 1.3.0."
 overview = '''
 ## What dxjs is
 
@@ -45,10 +45,15 @@ reads a signal, `() => count()`, not the value `count()`.
 - **Advanced:** `html` templates and `render` from `@dxjs/dom`, components with
   `@dxjs/component`, and a small todo app that puts it all together.
 
+Units 1 to 6 open with an interactive **lesson**: programs you change and run, others that fail
+on purpose so that you learn to read an error, and values drawn step by step. Then three
+**challenges** ask you to fix, complete and write code. The other units, for now in English only,
+have a concepts text, a concept step, drills and a challenge.
+
 ## How grading works
 
-You write TypeScript, which Node.js runs directly by stripping the types, so you need
-**Node.js 22.18 or newer**. The course brings dxjs 1.3.0 with it (the official `cdn/dxjs.js`
+You write TypeScript, which Node.js runs directly by stripping the types. The course is graded in
+its own container, which has **Node.js 22**. It brings dxjs 1.3.0 with it (the official `cdn/dxjs.js`
 bundle, built from the release), so `import { signal } from "@dxjs/core"` works offline,
 exactly as in a real project. The DOM units also get a browser-like DOM for Node from
 [happy-dom](https://github.com/capricorn86/happy-dom), the same one dxjs's own tests use.
@@ -77,223 +82,641 @@ official TypeScript course covers all of it.
 "node_modules/@dxtutor/dom/package.json" = "support/dxtutor-dom/package.json"
 "node_modules/@dxtutor/dom/index.js" = "support/dxtutor-dom/index.js"
 
+[pt]
+title = "Dxjs: interfaces reactivas, a começar pelas signals"
+summary = "Aprende o dxjs, o motor de interfaces reactivas da NgolaCloud, pela ordem em que está feito: de uma só signal aos computeds, aos effects, ao batch e à árvore de donos; depois as queries com cache, os formulários, os templates html seguros e os componentes; e, no fim, uma pequena app. As unidades 1 a 6 são lições interactivas, em inglês e português, com programas para correr e para estragar. Todos os exercícios correm contra o dxjs 1.3.0 verdadeiro."
+overview = '''
+## O que é o dxjs
+
+O dxjs é um **motor de interfaces reactivas de grão fino**, escrito em TypeScript. Não tem Virtual DOM,
+nem um ciclo de voltar a desenhar, nem um passo de compilação enquanto desenvolves. Um componente
+do dxjs é um *construtor*: corre **uma vez**, constrói o DOM, e liga cada sítio que muda a uma
+**signal**. Quando uma signal muda, só voltam a correr as ligações que a leram: um texto, um atributo,
+uma linha de uma lista. Não se compara nada.
+
+Foi feito para correr com uma Content-Security-Policy apertada: sem `eval`, sem eventos escritos no
+HTML, e com os dados sempre escapados ao entrarem na página. Uma app reactiva completa
+(core + dom + component) tem cerca de 2,8 KB com gzip.
+
+## Onde se usa
+
+O dxjs está por baixo das consolas da NgolaCloud, como a Seiva Console Admin. A documentação oficial
+está em [ngolacloud.github.io/dxjs](https://ngolacloud.github.io/dxjs/). Os pacotes são publicados
+como tarballs nas [releases do GitHub](https://github.com/ngolacloud/dxjs/releases), e não no npm.
+
+## A ideia
+
+Tudo neste curso cresce a partir de quatro peças do `@dxjs/core`:
+
+- uma **signal** guarda um valor; chama-se para ler, e `.set` ou `.update` para escrever;
+- um **computed** calcula um valor a partir de signals, e guarda-o;
+- um **effect** faz alguma coisa agora, e outra vez sempre que muda o que leu;
+- um **dono** (uma raiz, um componente, um effect) desliga tudo o que foi criado lá dentro.
+
+A regra que mantém uma app reactiva é curta: **deixa a leitura para depois**. Passa uma função que lê a
+signal, `() => count()`, e não o valor `count()`.
+
+## Como está organizado
+
+- **Básico:** signals, computeds e effects.
+- **Intermédio:** batch e untrack, a árvore de donos, contexto e erros, um store em módulos, queries
+  com cache no `@dxjs/query` e formulários no `@dxjs/forms`.
+- **Avançado:** os templates `html` e o `render` do `@dxjs/dom`, componentes com o `@dxjs/component`, e
+  uma pequena app de tarefas que junta tudo.
+
+As unidades 1 a 6 abrem com uma **lição** interactiva: programas que mudas e corres, outros que falham de
+propósito para aprenderes a ler um erro, e valores desenhados passo a passo. Depois vêm três **desafios**,
+para corrigir, completar e escrever código. As outras unidades, por agora só em inglês, têm um texto de
+conceitos, um passo de conceito, exercícios de copiar e um desafio.
+
+## Como se avalia
+
+Escreves TypeScript, que o Node.js corre directamente, tirando os tipos. O curso é avaliado no seu próprio
+contentor, que traz o **Node.js 22**. O dxjs 1.3.0 vem com o curso (o ficheiro oficial `cdn/dxjs.js`, feito a
+partir da release), por isso `import { signal } from "@dxjs/core"` funciona sem rede, tal como num projecto a
+sério. As unidades do DOM têm também um DOM de browser para o Node, o
+[happy-dom](https://github.com/capricorn86/happy-dom), o mesmo que os testes do dxjs usam. Os desafios são
+avaliados por testes escondidos; os projectos, por ficheiros `node:test` escondidos.
+
+Convém já saberes o básico de TypeScript (funções, objectos, arrays, `async`/`await`). O curso oficial de
+TypeScript ensina tudo isso.
+'''
+
 # ── basic ────────────────────────────────────────────────────────────────────────────
 
 [[unit]]
 id = "dxjs-u01-signals"
-title = "Signals: reactive values"
-level = "basic"
-difficulty = 1
+title = "Signals: values that tell when they change"
 intro = '''
-The one primitive everything else in dxjs is built on: a signal, a cell that holds a value and
-knows who is reading it. You will read and write signals, update them from their previous
-value, and keep their contents immutable.
+A page shows what your program knows: the price, the orders, the name of whoever came in. When one of those values changes, the page has to follow. In dxjs you keep each value in a **signal**, a box that knows who read it, and that warns them when the value changes.
 '''
-concepts = '''
-## The idea
+difficulty = 1
+level = "basic"
 
-A user interface is state plus a picture of that state. When the state changes, the picture
-must follow. Frameworks such as React re-run whole components and compare trees to find what
-changed. dxjs takes the opposite road: it records **exactly who read which value**, so a change
-can go straight to the few places that depend on it. The thing that holds such a value is a
-**signal**.
-
-## How dxjs does it
-
-`signal(initial)` from `@dxjs/core` returns a function:
-
-```ts
-import { signal } from "@dxjs/core";
-
-const count = signal(0);
-count();                      // read: 0
-count.set(5);                 // write a value
-count.update((n) => n + 1);   // write from the previous value: 6
-count((n) => n * 2);          // calling with a function is an update too: 12
-count(3);                     // calling with a value is a set
-count.peek();                 // read WITHOUT subscribing (more on this later)
-```
-
-Reading is a call with no arguments. When that read happens inside a computed or an effect,
-the signal remembers the reader and will notify it on the next change. Every write returns
-the new value.
-
-A write that does not change the value does **nothing**: by default a signal compares the old
-and new value with `Object.is`. You can change that with an option:
-`signal(v, { equals: false })` notifies on every write, and
-`signal(v, { equals: (a, b) => a.id === b.id })` uses your own comparison.
-
-## What is special or tricky
-
-- **Never mutate what a signal holds.** `todos().push(item)` changes the array in place, the
-  signal still holds the *same* array, `Object.is` says nothing changed, and nobody is told.
-  Write a new value instead: `todos.update((list) => [...list, item])`.
-- **A function stored in a signal must go through `.set`.** `s(fn)` treats `fn` as an
-  updater; `s.set(fn)` stores it.
-- **Types are only for you.** In this course Node strips TypeScript types before running, so
-  a type-only import must say so: `import type { Signal } from "@dxjs/core"`. The library
-  itself exports only values.
-- **Expose reads, keep writes private.** Returning `() => count()` instead of `count` lets
-  other code read the value but not change it.
-
-## What you will practise
-
-You will type programs that read and write signals and update a list immutably. Then you
-will build a counter whose state lives in a signal, exposing only a read-only accessor.
+[unit.pt]
+title = "Signals: valores que avisam quando mudam"
+intro = '''
+Uma página mostra o que o teu programa sabe: o preço, os pedidos, o nome de quem entrou. Quando um desses valores muda, a página tem de acompanhar. No dxjs guardas cada valor numa **signal**, uma caixa que sabe quem a leu, e que os avisa quando o valor muda.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "dxjs-u01-c1-signal"
-title = "A signal is a reactive cell"
+id = "dxjs-u01-lesson"
+title = "A box with a value"
 points = 5
 difficulty = 1
 intro = '''
-Before typing, picture a signal as a box with a list of readers written on its side. Reading
-the box inside a reactive scope adds your name to the list; writing a new value tells everyone
-on the list.
+Read it, change it, and never touch what is inside.
 '''
-body = '''
-## Read by calling, write with set or update
-
-```ts
-import { signal } from "@dxjs/core";
-
-const name = signal("Ana");
-console.log(name());          // Ana
-name.set("Grace");
-console.log(name());          // Grace
-name.update((n) => n.toUpperCase());
-console.log(name());          // GRACE
-```
-
-Things to notice:
-
-- **`signal("Ana")`** returns a *function*. The value lives inside it; you never touch a
-  `.value` field.
-- **`name()`** reads. Outside any computed or effect, a read is just a read.
-- **`.set(v)`** replaces the value; **`.update(fn)`** computes it from the previous one.
-- A write of an **equal** value (by `Object.is`) is ignored, so nobody is disturbed.
-
-## Values, not places
-
-A signal holds a value, and a change is a *new* value. With arrays and objects that means
-building a copy with the change: `[...list, item]`, `list.filter(...)`, `{ ...todo, done: true }`.
-That is what lets the signal see that something changed at all.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "dxjs-u01-d1-read-write"
-title = "Read and write a signal"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-run_command = "node --experimental-transform-types main.ts"
+[unit.step.pt]
+title = "Uma caixa com um valor"
 intro = '''
-The four ways to write a signal, side by side. Each `console.log` shows the value after one
-kind of write, so you can see that `.set`, `.update` and calling the signal all end up in the
-same place.
+Lê-la, mudá-la, e nunca mexer no que está lá dentro.
 '''
-prompt = '''
-Create a counter signal, then write it with `.set`, `.update` and an updater call, printing
-the value after each write.
 
-**Why:** reading by calling and writing through `.set`/`.update` is the whole surface of a
-signal; you will use these lines in every exercise that follows.
+[[unit.step.lesson]]
+kind = "text"
+id = "box"
+md.en = '''
+## Read by calling
+
+`signal(0)` creates the box, with 0 inside. What you get back is a **function**: `count()`, with parentheses, reads the value.
+
+To change it there are two ways:
+
+- `count.set(5)`: put this value;
+- `count.update((n) => n + 1)`: calculate the new value from the one that is there.
 '''
-target = '''
+md.pt = '''
+## Ler é chamar
+
+O `signal(0)` cria a caixa, com 0 lá dentro. O que recebes é uma **função**: `count()`, com parênteses, lê o valor.
+
+Para o mudar há duas maneiras:
+
+- `count.set(5)`: põe este valor;
+- `count.update((n) => n + 1)`: calcula o valor novo a partir do que lá está.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "read-write"
+code = '''
 import { signal } from "@dxjs/core";
 
 const count = signal(0);
-console.log("start:", count());
+console.log("at first:", count());
 
 count.set(5);
 console.log("after set:", count());
 
 count.update((n) => n + 1);
 console.log("after update:", count());
-
-count((n) => n * 2);
-console.log("after an updater call:", count());
-console.log("peek:", count.peek());
 '''
-line_comments = [
-  "Imports `signal` from `@dxjs/core`, the reactive core of dxjs. The course provides the package, so the import works offline.",
-  "",
-  "Creates a signal whose first value is `0`. `count` is a function: calling it reads the value.",
-  "A read is a call with no arguments: this prints `start: 0`.",
-  "",
-  "`.set` replaces the value with `5`.",
-  "Prints `after set: 5`.",
-  "",
-  "`.update` receives the previous value and returns the next one: `5 + 1`.",
-  "Prints `after update: 6`.",
-  "",
-  "Calling the signal with a function is an update too: `6 * 2`.",
-  "Prints `after an updater call: 12`.",
-  "`.peek()` reads without subscribing anyone; here it simply prints `12` again.",
+output = '''
+at first: 0
+after set: 5
+after update: 6
+'''
+note.en = '''
+The box is always the same, and that is why `count` can be a `const`. What changes is what is inside.
+'''
+note.pt = '''
+A caixa é sempre a mesma, e é por isso que `count` pode ser uma `const`. O que muda é o que está lá dentro.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-parentheses"
+code = '''
+import { signal } from "@dxjs/core";
+
+const orders = signal(["fish", "rice", "tea"]);
+console.log(orders.slice(0, 2));
+'''
+error = "orders.slice is not a function"
+fixed = '''
+import { signal } from "@dxjs/core";
+
+const orders = signal(["fish", "rice", "tea"]);
+console.log(orders().slice(0, 2));
+'''
+note.en = '''
+`orders` is the box; `orders()` is the array that is inside. It is the most common mistake with signals, and the message is always like this one: something «is not a function».
+'''
+note.pt = '''
+O `orders` é a caixa; o `orders()` é o array que está lá dentro. É o engano mais comum com signals, e a mensagem é sempre parecida com esta: alguma coisa «is not a function» (não é uma função).
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "writes"
+code = '''
+import { signal } from "@dxjs/core";
+
+const price = signal(100);
+const before = price();
+price.update((p) => p * 2);
+price.set(250);
+console.log(before, price());
+'''
+
+[[unit.step.lesson.frames]]
+line = 3
+stack = [
+  { name = "price", value = "\"signal(100)\"" },
 ]
-explanation = '''
-The program printed `start: 0`, `after set: 5`, `after update: 6`,
-`after an updater call: 12` and `peek: 12`. All four writes went into the same cell; the
-difference is only whether you give the new value directly or compute it from the old one.
+[unit.step.lesson.frames.note]
+en = "The box is born with 100 inside."
+pt = "A caixa nasce com 100 lá dentro."
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "price", value = "\"signal(100)\"" },
+  { name = "before", value = "100" },
+]
+[unit.step.lesson.frames.note]
+en = "`before` receives the number, not the box."
+pt = "O `before` recebe o número, e não a caixa."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "price", value = "\"signal(200)\"" },
+  { name = "before", value = "100" },
+]
+[unit.step.lesson.frames.note]
+en = "The box changes. `before` is a number that was already read: it stays the same."
+pt = "A caixa muda. O `before` é um número que já foi lido: fica igual."
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "price", value = "\"signal(250)\"" },
+  { name = "before", value = "100" },
+]
+[unit.step.lesson.frames.note]
+en = "To know the value of now, you have to read again: `price()`."
+pt = "Para saberes o valor de agora, tens de ler outra vez: `price()`."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "new-value"
+md.en = '''
+## Change is a new value
+
+When you write, the signal compares the new value with the old one. If they are **the same**, nothing happened, and nobody is warned.
+
+An array to which you added something with `push` is still the same array. So never change what is inside: build a new one, with the difference.
+
+- add: `[...list, item]`
+- take out: `list.filter((x) => x !== item)`
+- change one: `list.map((x) => (x.id === 2 ? { ...x, done: true } : x))`
+'''
+md.pt = '''
+## Mudar é pôr um valor novo
+
+Quando escreves, a signal compara o valor novo com o antigo. Se forem **o mesmo**, não aconteceu nada, e ninguém é avisado.
+
+Um array a que juntaste alguma coisa com `push` continua a ser o mesmo array. Por isso nunca mexas no que está lá dentro: constrói um novo, com a diferença.
+
+- juntar: `[...list, item]`
+- tirar: `list.filter((x) => x !== item)`
+- mudar um: `list.map((x) => (x.id === 2 ? { ...x, done: true } : x))`
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "same-or-new"
+code = '''
+import { signal } from "@dxjs/core";
+
+const orders = signal(["fish"]);
+const before = orders();
+
+orders().push("rice");
+console.log("push:", orders() === before ? "the same array" : "a new array");
+
+orders.update((list) => [...list, "tea"]);
+console.log("copy:", orders() === before ? "the same array" : "a new array");
+console.log(orders());
+'''
+output = '''
+push: the same array
+copy: a new array
+[ 'fish', 'rice', 'tea' ]
+'''
+note.en = '''
+`push` did put the rice in the list, but the signal knows nothing about it. If there were a page showing the orders, it would still show only the fish.
+'''
+note.pt = '''
+O `push` pôs mesmo o arroz na lista, mas a signal não sabe de nada. Se houvesse uma página a mostrar os pedidos, continuava a mostrar só o peixe.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "immutable"
+code = '''
+import { signal } from "@dxjs/core";
+
+const dishes = signal([
+  { name: "fish", soldOut: false },
+  { name: "rice", soldOut: false },
+]);
+
+dishes.update((list) => [...list, { name: "soup", soldOut: false }]);
+dishes.update((list) => list.map((d) => (d.name === "fish" ? { ...d, soldOut: true } : d)));
+dishes.update((list) => list.filter((d) => d.name !== "rice"));
+
+for (const dish of dishes()) {
+  console.log(dish.name, dish.soldOut ? "(sold out)" : "");
+}
+'''
+output = '''
+fish (sold out)
+soup 
+'''
+note.en = '''
+`{ ...d, soldOut: true }` copies the dish and changes one field. The other dishes go to the new array as they are.
+'''
+note.pt = '''
+O `{ ...d, soldOut: true }` copia o prato e muda um campo. Os outros pratos passam para o array novo como estão.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "private"
+md.en = '''
+## Whoever reads does not need to write
+
+If you hand out the signal, any part of the program can write to it. If you hand out `() => count()`, they can only read. The writes stay in one place, with your rules.
+'''
+md.pt = '''
+## Quem lê não precisa de escrever
+
+Se deres a signal, qualquer parte do programa pode escrever nela. Se deres `() => count()`, só podem ler. As escritas ficam num só sítio, com as tuas regras.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "read-only"
+code = '''
+import { signal } from "@dxjs/core";
+
+function createTill() {
+  const money = signal(0);
+  return {
+    money: () => money(),
+    receive(amount: number) {
+      if (amount > 0) money.update((m) => m + amount);
+    },
+  };
+}
+
+const till = createTill();
+till.receive(2500);
+till.receive(-900);
+console.log(till.money());
+console.log("set" in till.money);
+'''
+output = '''
+2500
+false
+'''
+note.en = '''
+Nobody can take money from this till without going through `receive`. A function that creates state and gives back operations is called a **store**.
+'''
+note.pt = '''
+Ninguém tira dinheiro desta caixa sem passar pelo `receive`. A uma função que cria estado e devolve operações chama-se um **store**.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "equal-value"
+question.en = "`price` has 100. What happens in `price.set(100)`?"
+question.pt = "O `price` tem 100. O que acontece em `price.set(100)`?"
+options = [
+  { en = "Whoever read the price is warned again", pt = "Quem leu o preço é avisado outra vez" },
+  { en = "Nothing: the value is the same", pt = "Nada: o valor é o mesmo" },
+  { en = "An error: it already has that value", pt = "Um erro: já tem esse valor" },
+]
+answer = 1
+why.en = "The signal compares before warning. Writing the same value twice costs nothing."
+why.pt = "A signal compara antes de avisar. Escrever duas vezes o mesmo valor não custa nada."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Create", pt = "Criar" },
+    { en = "`const count = signal(0)`", pt = "`const count = signal(0)`" },
+  ],
+  [
+    { en = "Read", pt = "Ler" },
+    { en = "`count()`", pt = "`count()`" },
+  ],
+  [
+    { en = "Put a value", pt = "Pôr um valor" },
+    { en = "`count.set(5)`", pt = "`count.set(5)`" },
+  ],
+  [
+    { en = "Calculate from the old one", pt = "Calcular a partir do antigo" },
+    { en = "`count.update((n) => n + 1)`", pt = "`count.update((n) => n + 1)`" },
+  ],
+  [
+    { en = "Add to a list", pt = "Juntar a uma lista" },
+    { en = "`list.update((l) => [...l, item])`", pt = "`list.update((l) => [...l, item])`" },
+  ],
+  [
+    { en = "Let others only read", pt = "Deixar os outros só ler" },
+    { en = "`() => count()`", pt = "`() => count()`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "dxjs-u01-x2-lost-order"
+title = "The order nobody saw"
+points = 15
+difficulty = 1
+task = "fix"
+entry = "createOrders"
+intro = "The list grows, and the signal does not know."
+run_command = "node --experimental-transform-types main.ts"
+instructions = '''
+`createOrders()` keeps the orders of a table. `add` puts one more, and `cancel` takes out the last one. The lists come out right, but whoever is following them is never warned, because the array is always the same. **Fix** `add` and `cancel` so that each one writes a new array.
+
+- `add("fish")`, `add("tea")` → `orders()` is `["fish", "tea"]`
+- then `cancel()` → `["fish"]`
+- an array that was already read never changes
+'''
+starter = '''
+import { signal } from "@dxjs/core";
+
+export function createOrders() {
+  const orders = signal<string[]>([]);
+  return {
+    orders: () => orders(),
+    add(dish: string) {
+      orders().push(dish);
+    },
+    cancel() {
+      orders().pop();
+    },
+  };
+}
+'''
+tests = '''
+import { computed as computedForTest } from "@dxjs/core";
+
+dxt.test("adds in order", () => {
+  const table = createOrders();
+  table.add("fish");
+  table.add("tea");
+  dxt.equal(table.orders(), ["fish", "tea"]);
+});
+
+dxt.test("cancels the last one", () => {
+  const table = createOrders();
+  table.add("fish");
+  table.add("tea");
+  table.cancel();
+  dxt.equal(table.orders(), ["fish"]);
+});
+
+dxt.test("cancelling an empty table changes nothing", () => {
+  const table = createOrders();
+  table.cancel();
+  dxt.equal(table.orders(), []);
+});
+
+dxt.test("whoever follows the orders is warned", () => {
+  const table = createOrders();
+  const howMany = computedForTest(() => table.orders().length);
+  dxt.equal(howMany(), 0);
+  table.add("fish");
+  dxt.equal(howMany(), 1);
+  table.add("tea");
+  dxt.equal(howMany(), 2);
+  table.cancel();
+  dxt.equal(howMany(), 1);
+});
+
+dxt.test("an array already read does not change", () => {
+  const table = createOrders();
+  table.add("fish");
+  const before = table.orders();
+  table.add("tea");
+  table.cancel();
+  table.cancel();
+  dxt.equal(before, ["fish"]);
+});
+'''
+hints = [
+  { en = "`orders.update((list) => …)` receives the old array and gives back the new one.", pt = "O `orders.update((list) => …)` recebe o array antigo e devolve o novo." },
+  { en = "`list.slice(0, -1)` is a copy without the last one.", pt = "O `list.slice(0, -1)` é uma cópia sem o último." },
+]
+[unit.step.pt]
+title = "O pedido que ninguém viu"
+intro = "A lista cresce, e a signal não sabe."
+instructions = '''
+O `createOrders()` guarda os pedidos de uma mesa. O `add` põe mais um, e o `cancel` tira o último. As listas saem certas, mas quem as está a seguir nunca é avisado, porque o array é sempre o mesmo. **Corrige** o `add` e o `cancel` para cada um escrever um array novo.
+
+- `add("fish")`, `add("tea")` → `orders()` é `["fish", "tea"]`
+- depois `cancel()` → `["fish"]`
+- um array que já foi lido nunca muda
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+import { signal } from "@dxjs/core";
+
+export function createOrders() {
+  const orders = signal<string[]>([]);
+  return {
+    orders: () => orders(),
+    add(dish: string) {
+      orders.update((list) => [...list, dish]);
+    },
+    cancel() {
+      orders.update((list) => list.slice(0, -1));
+    },
+  };
+}
+'''
+justification = '''
+Each change copies the n orders to a new array. For the list of a table that is nothing, and it is what lets the signal see the difference.
+'''
+justification_pt = '''
+Cada mudança copia os n pedidos para um array novo. Para a lista de uma mesa isso não é nada, e é o que deixa a signal ver a diferença.
 '''
 
 [[unit.step]]
-kind = "drill"
-id = "dxjs-u01-d2-immutable"
-title = "Update a list without mutating it"
-points = 10
+kind = "challenge"
+id = "dxjs-u01-x3-sold-out"
+title = "Sold out"
+points = 20
 difficulty = 1
-placeholder_policy = "shown"
+task = "complete"
+entry = "createMenu"
+intro = "Change one field of one dish, without touching the others."
 run_command = "node --experimental-transform-types main.ts"
-intro = '''
-A signal notices a change by comparing the old and the new value with `Object.is`. An array
-changed in place is still the same array, so every change to a list or an object is written
-as a new value built from the old one.
-'''
-prompt = '''
-Keep a list of todos in a signal. Add two items and mark the first one as done, each time
-producing a new array, then print the list.
+instructions = '''
+**Complete** `createMenu(names)`:
 
-**Why:** immutable updates are what make signals see changes. This is the pattern every store
-in this course uses.
+- `dishes()` gives the dishes, `{ name, soldOut }`, in the order of `names`. At first none is sold out;
+- `toggle(name)` changes `soldOut` of that dish: from no to yes, and from yes to no. The other objects stay **the same**. A name that does not exist changes nothing;
+- `available()` gives the names of the ones that are not sold out.
 '''
-target = '''
+starter = '''
 import { signal } from "@dxjs/core";
 
-type Todo = { id: number; text: string; done: boolean };
+export type Dish = { name: string; soldOut: boolean };
 
-const todos = signal<Todo[]>([]);
-todos.update((list) => [...list, { id: 1, text: "Learn signals", done: false }]);
-todos.update((list) => [...list, { id: 2, text: "Write a store", done: false }]);
-todos.update((list) => list.map((t) => (t.id === 1 ? { ...t, done: true } : t)));
-
-for (const t of todos()) {
-  console.log(t.done ? "[x]" : "[ ]", t.text);
+export function createMenu(names: string[]) {
+  const dishes = signal<Dish[]>(names.map((name) => ({ name, soldOut: false })));
+  return {
+    dishes: () => dishes(),
+    toggle(name: string) {
+      // TODO: a new array, with one dish changed
+    },
+    available(): string[] {
+      // TODO: only the names of the ones that are left
+      return [];
+    },
+  };
 }
-console.log("items:", todos().length);
 '''
-line_comments = [
-  "Imports the signal factory.",
-  "",
-  "A type for one todo. It exists only for the type checker and is stripped before running.",
-  "",
-  "A signal holding an empty array; `signal<Todo[]>` tells TypeScript what the array will contain.",
-  "Adds an item by building a NEW array: the old items spread with `...`, then the new one.",
-  "Adds a second item the same way.",
-  "Marks item 1 as done: `map` builds a new array and `{ ...t, done: true }` a new object; the others are kept as they are.",
-  "",
-  "Reads the signal once and walks the current array.",
-  "Prints a checkbox and the text of each todo.",
-  "Closes the loop.",
-  "Prints how many items the list has.",
+tests = '''
+import { computed as computedForTest } from "@dxjs/core";
+
+dxt.test("at first everything is available", () => {
+  const menu = createMenu(["fish", "rice"]);
+  dxt.equal(menu.available(), ["fish", "rice"]);
+  dxt.equal(menu.dishes(), [{ name: "fish", soldOut: false }, { name: "rice", soldOut: false }]);
+});
+
+dxt.test("toggle goes and comes back", () => {
+  const menu = createMenu(["fish", "rice"]);
+  menu.toggle("fish");
+  dxt.equal(menu.available(), ["rice"]);
+  dxt.equal(menu.dishes()[0], { name: "fish", soldOut: true });
+  menu.toggle("fish");
+  dxt.equal(menu.available(), ["fish", "rice"]);
+});
+
+dxt.test("the other dishes are the same objects", () => {
+  const menu = createMenu(["fish", "rice", "tea"]);
+  const [fish, rice, tea] = menu.dishes();
+  menu.toggle("rice");
+  dxt.check(menu.dishes()[0] === fish && menu.dishes()[2] === tea, "only the rice should be copied");
+  dxt.check(menu.dishes()[1] !== rice, "the rice should be a new object");
+  dxt.equal(rice.soldOut, false);
+});
+
+dxt.test("an unknown name changes nothing", () => {
+  const menu = createMenu(["fish"]);
+  menu.toggle("pizza");
+  dxt.equal(menu.dishes(), [{ name: "fish", soldOut: false }]);
+});
+
+dxt.test("whoever follows the menu is warned", () => {
+  const menu = createMenu(["fish", "rice"]);
+  const board = computedForTest(() => menu.available().join(", "));
+  dxt.equal(board(), "fish, rice");
+  menu.toggle("rice");
+  dxt.equal(board(), "fish");
+});
+'''
+hints = [
+  { en = "`list.map((d) => (d.name === name ? … : d))` copies only the one you want.", pt = "O `list.map((d) => (d.name === name ? … : d))` copia só o que queres." },
+  { en = "`!d.soldOut` is the opposite of what is there.", pt = "O `!d.soldOut` é o contrário do que lá está." },
 ]
-explanation = '''
-The output was `[x] Learn signals`, `[ ] Write a store` and `items: 2`. Each update returned a
-new array, so each write really was a change: had you used `todos().push(...)`, the signal
-would still hold the same array and nobody reading it would be told.
+[unit.step.pt]
+title = "Esgotado"
+intro = "Mudar um campo de um prato, sem mexer nos outros."
+instructions = '''
+**Completa** o `createMenu(names)`:
+
+- o `dishes()` dá os pratos, `{ name, soldOut }`, pela ordem de `names`. No início nenhum está esgotado;
+- o `toggle(name)` muda o `soldOut` desse prato: de não para sim, e de sim para não. Os outros objectos ficam **os mesmos**. Um nome que não existe não muda nada;
+- o `available()` dá os nomes dos que não estão esgotados.
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+import { signal } from "@dxjs/core";
+
+export type Dish = { name: string; soldOut: boolean };
+
+export function createMenu(names: string[]) {
+  const dishes = signal<Dish[]>(names.map((name) => ({ name, soldOut: false })));
+  return {
+    dishes: () => dishes(),
+    toggle(name: string) {
+      dishes.update((list) => list.map((d) => (d.name === name ? { ...d, soldOut: !d.soldOut } : d)));
+    },
+    available(): string[] {
+      return dishes()
+        .filter((d) => !d.soldOut)
+        .map((d) => d.name);
+    },
+  };
+}
+'''
+justification = '''
+`toggle` and `available` go over the n dishes once. Only one object is new: the others are shared between the old array and the new one.
+'''
+justification_pt = '''
+O `toggle` e o `available` percorrem os n pratos uma vez. Só um objecto é novo: os outros são partilhados entre o array antigo e o novo.
 '''
 
 [[unit.step]]
@@ -302,39 +725,21 @@ id = "dxjs-u01-x1-counter"
 title = "A counter with a private signal"
 points = 20
 difficulty = 1
+task = "write"
 entry = "createCounter"
-intro = '''
-Now you build something reusable. A function that creates state and returns a small object of
-operations is the simplest **store**. Keeping the signal private, and handing out a read-only
-accessor, means only the store's own operations can change the value.
-'''
+intro = "State inside, operations outside."
+run_command = "node --experimental-transform-types main.ts"
 instructions = '''
-## Your turn
+**Write** `createCounter(start = 0, step = 1)`, a small store. The value lives in a **signal** created inside, and what comes out is:
 
-Implement `createCounter`:
+- `count()`: the value. It is read-only, `() => value()`: calling `count(99)` changes nothing;
+- `increment()` adds `step`, and `decrement()` takes it away;
+- `reset()` goes back to `start`.
 
-```ts
-export function createCounter(start = 0, step = 1): {
-  count: () => number;
-  increment(): void;
-  decrement(): void;
-  reset(): void;
-}
-```
+Two counters never share the value.
 
-- The current value lives in a **signal** created inside `createCounter`, starting at `start`.
-- `count()` returns the current value. It must be a **read-only accessor** (`() => value()`),
-  not the signal itself: calling `count(99)` must not change anything.
-- `increment()` adds `step`, `decrement()` subtracts `step`, `reset()` goes back to `start`.
-- Two counters never share state.
-
-Examples:
-
-- `createCounter()` then `increment()` twice → `count()` is `2`
-- `createCounter(10, 5)` then `decrement()` → `count()` is `5`
-
-Hidden tests also check that `count()` is a real signal read: a computed that reads it must
-update when the counter changes.
+- `createCounter()`, `increment()` twice → `count()` is `2`
+- `createCounter(10, 5)`, `decrement()` → `count()` is `5`
 '''
 starter = '''
 import { signal } from "@dxjs/core";
@@ -402,8 +807,28 @@ dxt.test("count is a read-only accessor", () => {
   dxt.check(!("set" in c.count), "count should not be the signal itself");
 });
 '''
+hints = [
+  { en = "The till of the lesson has the same shape.", pt = "A caixa da lição tem a mesma forma." },
+  { en = "`const value = signal(start)` goes inside the function: each call creates another one.", pt = "O `const value = signal(start)` vai dentro da função: cada chamada cria outra." },
+]
+[unit.step.pt]
+title = "Um contador com uma signal privada"
+intro = "O estado lá dentro, as operações cá fora."
+instructions = '''
+**Escreve** o `createCounter(start = 0, step = 1)`, um pequeno store. O valor vive numa **signal** criada lá dentro, e cá para fora vem:
 
+- `count()`: o valor. É só de leitura, `() => value()`: chamar `count(99)` não muda nada;
+- o `increment()` soma `step`, e o `decrement()` tira-o;
+- o `reset()` volta ao `start`.
+
+Dois contadores nunca partilham o valor.
+
+- `createCounter()`, `increment()` duas vezes → `count()` é `2`
+- `createCounter(10, 5)`, `decrement()` → `count()` é `5`
+'''
 [unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
 solution = '''
 import { signal } from "@dxjs/core";
 
@@ -424,223 +849,601 @@ export function createCounter(start = 0, step = 1) {
   };
 }
 '''
-time = "O(1)"
-space = "O(1)"
 justification = '''
-Every operation is a single read or write of one signal, so each costs **O(1)** time; the
-counter keeps one number and a fixed set of closures, **O(1)** space. A write notifies only
-the computeds and effects that read `count()`, so the cost of a change is proportional to its
-readers, not to the size of the app. Returning `() => count()` instead of the signal hides
-`.set` and `.update`: only the store's own operations can change the value.
+Each operation reads or writes one signal, whatever the value. The counter keeps one number and a few functions.
+'''
+justification_pt = '''
+Cada operação lê ou escreve uma signal, seja qual for o valor. O contador guarda um número e umas poucas funções.
 '''
 
 [[unit]]
 id = "dxjs-u02-computed"
-title = "Computed: derived state"
-level = "basic"
-difficulty = 2
+title = "Computed: values that follow from others"
 intro = '''
-Values that follow from other values: a total from prices, a count from a list. A computed
-derives them from signals, caches the result and recomputes only when something it read
-changed.
+The total of a bill is not something you keep: it comes from the prices and the quantities. If you keep it apart, one day you change a price and forget the total. With **computed** you write the formula once, and the value is always right.
 '''
-concepts = '''
-## The idea
+difficulty = 2
+level = "basic"
 
-Much of an app's state is not stored, it is **derived**: the total of a cart, the number of
-unfinished todos, whether a form is valid. If you store derived values by hand, you must
-remember to update them every time their inputs change, and sooner or later one is stale.
-The reactive answer is to *define* the value by its formula and let the system keep it
-correct.
-
-## How dxjs does it
-
-`computed(fn)` returns a read-only accessor. `fn` reads signals (or other computeds) and
-returns the derived value:
-
-```ts
-import { signal, computed } from "@dxjs/core";
-
-const price = signal(100);
-const qty = signal(2);
-const total = computed(() => price() * qty());
-
-total();        // 200
-qty.set(3);
-total();        // 300
-```
-
-Three properties matter:
-
-- **Automatic dependencies.** The computed tracks whatever `fn` read during its last run. No
-  dependency list to maintain.
-- **Lazy.** Creating a computed runs nothing. `fn` runs on the first read, and after a change
-  only when someone reads the value again.
-- **Memoised.** Between changes, reading the computed returns the cached value without
-  running `fn`. If a recomputation produces an equal value (by `Object.is`, or your `equals`
-  option), readers of the computed are not disturbed.
-
-Computeds can read other computeds, forming a graph. dxjs updates that graph
-**glitch-free**: when two paths lead from one signal to a reader (a "diamond"), the reader
-never sees a mix of old and new values.
-
-## What is special or tricky
-
-- **A computed has no setter.** If you feel the need to write to one, the value is not
-  derived: it belongs in a signal.
-- **Keep `fn` pure.** It may run at any read, or not at all. Logging, fetching or writing
-  signals inside it is a bug; side effects belong in effects (next unit).
-- **Read inside the formula.** `computed(() => price() * qty())` tracks both signals. Reading
-  them *outside* and capturing the numbers would freeze the result.
-- **Money in integers.** Floating point cannot represent `0.1` exactly; prices in this course
-  are whole cents, and only the final rounding uses `Math.round`.
-
-## What you will practise
-
-You will derive a total, watch a computed run lazily and only once per change, and then
-build a shopping cart whose subtotal, VAT, total and item count are all computeds.
+[unit.pt]
+title = "Computed: valores que saem de outros"
+intro = '''
+O total de uma conta não é uma coisa que se guarde: sai dos preços e das quantidades. Se o guardares à parte, um dia mudas um preço e esqueces-te do total. Com **computed** escreves a fórmula uma vez, e o valor está sempre certo.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "dxjs-u02-c1-derived"
-title = "Define a value by its formula"
+id = "dxjs-u02-lesson"
+title = "A formula, not a copy"
 points = 5
 difficulty = 2
 intro = '''
-A computed is a signal you do not write: it is the result of a formula over other signals,
-kept up to date for you, and only worked out when somebody actually needs it.
+When it is calculated, and what it depends on.
 '''
-body = '''
-## A formula that stays true
-
-```ts
-const items = signal([{ priceCents: 250, qty: 2 }, { priceCents: 100, qty: 1 }]);
-const subtotal = computed(() =>
-  items().reduce((sum, line) => sum + line.priceCents * line.qty, 0),
-);
-const vat = computed(() => Math.round(subtotal() * 0.14));
-const total = computed(() => subtotal() + vat());
-```
-
-- `total` depends on `subtotal` and `vat`; `vat` depends on `subtotal`; `subtotal` on `items`.
-- Changing `items` marks the whole chain as possibly stale, but **nothing runs** until you
-  read `total()`.
-- Reading `total()` twice in a row computes it once.
-
-## Lazy and cached
-
-The computed keeps the last value and the list of signals it read. A write to one of them
-marks it stale; the next read recomputes it. If nobody reads it, the formula never runs, so
-an unused computed costs nothing.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "dxjs-u02-d1-total"
-title = "Derive a total"
-points = 10
-difficulty = 2
-placeholder_policy = "shown"
-run_command = "node --experimental-transform-types main.ts"
+[unit.step.pt]
+title = "Uma fórmula, não uma cópia"
 intro = '''
-The smallest useful computed: a product of two signals. Each write to either input is followed
-by a read of the total, which recomputes it from the current values.
+Quando é calculada, e de que depende.
 '''
-prompt = '''
-Derive `total` from `price` and `qty`, then change each input and print the total again.
 
-**Why:** a computed defined once stays correct after any change to its inputs; you never
-update it yourself.
+[[unit.step.lesson]]
+kind = "text"
+id = "formula"
+md.en = '''
+## Write the formula
+
+`computed(() => price() * quantity())` keeps the **formula**. You read it as you read a signal, `total()`, and it always gives the value of now.
+
+You do not say what it depends on. dxjs sees which signals the formula read, and writes them down.
 '''
-target = '''
+md.pt = '''
+## Escreve a fórmula
+
+O `computed(() => price() * quantity())` guarda a **fórmula**. Lê-se como uma signal, `total()`, e dá sempre o valor de agora.
+
+Não dizes de que é que depende. O dxjs vê que signals a fórmula leu, e aponta-as.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "total"
+code = '''
+import { signal, computed } from "@dxjs/core";
+
+const price = signal(2500);
+const quantity = signal(2);
+const total = computed(() => price() * quantity());
+
+console.log(total());
+quantity.set(3);
+console.log(total());
+price.set(2000);
+console.log(total());
+'''
+output = '''
+5000
+7500
+6000
+'''
+note.en = '''
+Nobody told `total` that something changed. You change the quantity, and the total is already another one.
+'''
+note.pt = '''
+Ninguém disse ao `total` que alguma coisa mudou. Mudas a quantidade, e o total já é outro.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-set"
+code = '''
+import { signal, computed } from "@dxjs/core";
+
+const price = signal(2500);
+const total = computed(() => price() * 2);
+total.set(6000);
+console.log(total());
+'''
+error = "total.set is not a function"
+fixed = '''
+import { signal, computed } from "@dxjs/core";
+
+const price = signal(2500);
+const total = computed(() => price() * 2);
+price.set(3000);
+console.log(total());
+'''
+note.en = '''
+You cannot write to a computed: it is worth what the formula gives. To change the result, change what goes in.
+'''
+note.pt = '''
+Não se escreve num computed: ele vale o que a fórmula der. Para mudares o resultado, muda o que entra.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "frozen"
+md.en = '''
+## Read inside the formula
+
+Whatever is read **outside** the formula was read only once, and is stuck. The formula only follows what it reads itself, each time it runs.
+'''
+md.pt = '''
+## Lê dentro da fórmula
+
+O que é lido **fora** da fórmula foi lido uma só vez, e ficou preso. A fórmula só segue o que ela própria lê, de cada vez que corre.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "inside-outside"
+code = '''
 import { signal, computed } from "@dxjs/core";
 
 const price = signal(100);
-const qty = signal(2);
-const total = computed(() => price() * qty());
 
-console.log("total:", total());
-qty.set(3);
-console.log("total:", total());
-price.update((p) => p + 10);
-console.log("total:", total());
+const now = price();
+const frozen = computed(() => now * 2);
+const alive = computed(() => price() * 2);
+
+price.set(500);
+console.log("frozen:", frozen());
+console.log("alive:", alive());
 '''
-line_comments = [
-  "Imports `signal` and `computed` from the core package.",
-  "",
-  "The unit price, a signal.",
-  "The quantity, another signal.",
-  "`total` is defined by its formula; it tracks `price` and `qty` because the formula reads them.",
-  "",
-  "The first read runs the formula: prints `total: 200`.",
-  "Changes the quantity; the computed is marked stale but does not run yet.",
-  "Reading it again recomputes: prints `total: 300`.",
-  "Raises the price by 10.",
-  "Recomputes with the new price: prints `total: 330`.",
+output = '''
+frozen: 200
+alive: 1000
+'''
+note.en = '''
+`now` is the number 100, and a number does not warn anyone. When a page does not follow a change, the first thing to look for is a read done too early.
+'''
+note.pt = '''
+O `now` é o número 100, e um número não avisa ninguém. Quando uma página não acompanha uma mudança, a primeira coisa a procurar é uma leitura feita cedo demais.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "lazy"
+md.en = '''
+## Only when somebody asks
+
+A computed is lazy, in the good sense:
+
+- creating it calculates nothing;
+- the first read runs the formula and **keeps** the result;
+- the next reads give what is kept, without calculating;
+- when something it read changes, the result is out of date. It is only calculated again when somebody reads it.
+'''
+md.pt = '''
+## Só quando alguém pergunta
+
+Um computed é preguiçoso, no bom sentido:
+
+- criá-lo não calcula nada;
+- a primeira leitura corre a fórmula e **guarda** o resultado;
+- as leituras seguintes dão o que está guardado, sem calcular;
+- quando muda alguma coisa que ele leu, o resultado fica desactualizado. Só volta a ser calculado quando alguém o ler.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "how-many-times"
+code = '''
+import { signal, computed } from "@dxjs/core";
+
+const orders = signal(["fish", "tea"]);
+let runs = 0;
+const count = computed(() => {
+  runs++;
+  return orders().length;
+});
+
+console.log("runs:", runs);
+console.log(count(), count(), count(), "runs:", runs);
+orders.update((list) => [...list, "rice"]);
+console.log("runs:", runs);
+console.log(count(), "runs:", runs);
+'''
+output = '''
+runs: 0
+2 2 2 runs: 1
+runs: 1
+3 runs: 2
+'''
+note.en = '''
+Three reads, one calculation. And the change by itself did not make it calculate: the read afterwards did.
+'''
+note.pt = '''
+Três leituras, um cálculo. E a mudança, por si, não o fez calcular: foi a leitura a seguir.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "lazy-steps"
+code = '''
+import { signal, computed } from "@dxjs/core";
+
+const price = signal(100);
+const double = computed(() => price() * 2);
+console.log(double());
+price.set(300);
+console.log(double());
+'''
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "price", value = "\"signal(100)\"" },
+  { name = "double", value = "\"not calculated\"" },
 ]
-explanation = '''
-The program printed `total: 200`, `total: 300` and `total: 330`. You never assigned `total`:
-it was always the product of the current price and quantity.
+[unit.step.lesson.frames.note]
+en = "The formula is kept. Nothing was calculated yet."
+pt = "A fórmula fica guardada. Ainda não se calculou nada."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "price", value = "\"signal(100)\"" },
+  { name = "double", value = "200" },
+]
+[unit.step.lesson.frames.note]
+en = "The first read runs the formula, keeps 200, and writes down that it read `price`."
+pt = "A primeira leitura corre a fórmula, guarda 200, e aponta que leu o `price`."
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "price", value = "\"signal(300)\"" },
+  { name = "double", value = "\"200, out of date\"" },
+]
+[unit.step.lesson.frames.note]
+en = "`price` warns `double` that what it has is no longer good. It does not calculate."
+pt = "O `price` avisa o `double` de que o que ele tem já não serve. Não calcula."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "price", value = "\"signal(300)\"" },
+  { name = "double", value = "600" },
+]
+[unit.step.lesson.frames.note]
+en = "Somebody asked again: now it does."
+pt = "Alguém voltou a perguntar: agora sim."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "chain"
+md.en = '''
+## One from another
+
+A computed can read others: the total comes from the subtotal and the tax, and the tax comes from the subtotal. You write each formula apart, and dxjs calculates in the right order.
+'''
+md.pt = '''
+## Uns a partir dos outros
+
+Um computed pode ler outros: o total sai do subtotal e do imposto, e o imposto sai do subtotal. Escreves cada fórmula à parte, e o dxjs calcula pela ordem certa.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "bill"
+code = '''
+import { signal, computed } from "@dxjs/core";
+
+const lines = signal([
+  { dish: "fish", price: 2500, quantity: 2 },
+  { dish: "tea", price: 300, quantity: 1 },
+]);
+
+const subtotal = computed(() => lines().reduce((sum, l) => sum + l.price * l.quantity, 0));
+const tax = computed(() => Math.round(subtotal() * 0.14));
+const total = computed(() => subtotal() + tax());
+
+console.log(subtotal(), tax(), total());
+lines.update((list) => [...list, { dish: "rice", price: 900, quantity: 1 }]);
+console.log(subtotal(), tax(), total());
+'''
+output = '''
+5300 742 6042
+6200 868 7068
+'''
+note.en = '''
+The only thing kept are the lines. The three numbers are formulas, and they can never disagree with one another.
+'''
+note.pt = '''
+A única coisa guardada são as linhas. Os três números são fórmulas, e nunca podem estar em desacordo uns com os outros.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "pure"
+question.en = "Where do you put the code that saves the bill in the database when the total changes?"
+question.pt = "Onde pões o código que guarda a conta na base de dados quando o total muda?"
+options = [
+  { en = "Not in the computed: it may not run, or run at any read", pt = "Fora do computed: ele pode não correr, ou correr numa leitura qualquer" },
+  { en = "Inside the formula of `total`", pt = "Dentro da fórmula do `total`" },
+  { en = "In a second computed, that nobody reads", pt = "Num segundo computed, que ninguém lê" },
+]
+answer = 0
+why.en = "A formula only calculates. If nobody reads it, it does not even run. For **doing** things there is the effect, in the next unit."
+why.pt = "Uma fórmula só calcula. Se ninguém a ler, nem corre. Para **fazer** coisas há o effect, na próxima unidade."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "A value that follows from others", pt = "Um valor que sai de outros" },
+    { en = "`const total = computed(() => price() * quantity())`", pt = "`const total = computed(() => price() * quantity())`" },
+  ],
+  [
+    { en = "Read it", pt = "Lê-lo" },
+    { en = "`total()`", pt = "`total()`" },
+  ],
+  [
+    { en = "Change it", pt = "Mudá-lo" },
+    { en = "Change one of the signals that it reads", pt = "Muda uma das signals que ele lê" },
+  ],
+  [
+    { en = "That it follows a signal", pt = "Que ele siga uma signal" },
+    { en = "Read it **inside** the formula", pt = "Lê-a **dentro** da fórmula" },
+  ],
+  [
+    { en = "To do something when it changes", pt = "Fazer algo quando muda" },
+    { en = "An effect, not a computed", pt = "Um effect, e não um computed" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "dxjs-u02-x2-frozen-bill"
+title = "The bill that got stuck"
+points = 15
+difficulty = 2
+task = "fix"
+entry = "createBill"
+intro = "The total was right, once."
+run_command = "node --experimental-transform-types main.ts"
+instructions = '''
+`createBill(price, people)` receives two reads and gives the `total` (the price times the people) and what each one pays, `each`, with the discount: from **10** people on, 10% less. When the price or the people change, nothing changes in the bill. **Fix** it. Both must stay computeds.
+
+- price 1000, 4 people → total 4000, each 1000
+- then 10 people → total 9000, each 900
+'''
+starter = '''
+import { computed } from "@dxjs/core";
+
+export function createBill(price: () => number, people: () => number) {
+  const howMany = people();
+  const discount = howMany >= 10 ? 0.9 : 1;
+  const each = computed(() => Math.round(price() * discount));
+  const value = each();
+  const total = computed(() => value * howMany);
+  return { each, total };
+}
+'''
+tests = '''
+import { signal as signalForTest } from "@dxjs/core";
+
+dxt.test("the first bill", () => {
+  const bill = createBill(() => 1000, () => 4);
+  dxt.equal([bill.each(), bill.total()], [1000, 4000]);
+});
+
+dxt.test("follows the price", () => {
+  const price = signalForTest(1000);
+  const bill = createBill(price, () => 4);
+  dxt.equal(bill.total(), 4000);
+  price.set(1500);
+  dxt.equal([bill.each(), bill.total()], [1500, 6000]);
+});
+
+dxt.test("follows the people, and the discount comes and goes", () => {
+  const people = signalForTest(9);
+  const bill = createBill(() => 1000, people);
+  dxt.equal([bill.each(), bill.total()], [1000, 9000]);
+  people.set(10);
+  dxt.equal([bill.each(), bill.total()], [900, 9000]);
+  people.set(2);
+  dxt.equal([bill.each(), bill.total()], [1000, 2000]);
+});
+
+dxt.test("they are kept, and not calculated at every read", () => {
+  let reads = 0;
+  const price = signalForTest(1000);
+  const bill = createBill(() => {
+    reads++;
+    return price();
+  }, () => 4);
+  bill.total();
+  const first = reads;
+  bill.total();
+  bill.each();
+  bill.total();
+  dxt.equal(reads, first);
+});
+'''
+hints = [
+  { en = "Which reads are done only once, when the bill is created?", pt = "Que leituras são feitas uma só vez, quando a conta é criada?" },
+  { en = "The discount can be a computed too, and `total` reads `each()`.", pt = "O desconto também pode ser um computed, e o `total` lê o `each()`." },
+]
+[unit.step.pt]
+title = "A conta que ficou presa"
+intro = "O total esteve certo, uma vez."
+instructions = '''
+O `createBill(price, people)` recebe duas leituras e dá o `total` (o preço vezes as pessoas) e o que cada uma paga, `each`, com o desconto: a partir de **10** pessoas, menos 10%. Quando o preço ou as pessoas mudam, na conta não muda nada. **Corrige-a**. Os dois têm de continuar a ser computeds.
+
+- preço 1000, 4 pessoas → total 4000, cada uma 1000
+- depois 10 pessoas → total 9000, cada uma 900
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+import { computed } from "@dxjs/core";
+
+export function createBill(price: () => number, people: () => number) {
+  const discount = computed(() => (people() >= 10 ? 0.9 : 1));
+  const each = computed(() => Math.round(price() * discount()));
+  const total = computed(() => each() * people());
+  return { each, total };
+}
+'''
+justification = '''
+Three small formulas. Each one runs again only when something that it read has changed.
+'''
+justification_pt = '''
+Três fórmulas pequenas. Cada uma só volta a correr quando muda alguma coisa que leu.
 '''
 
 [[unit.step]]
-kind = "drill"
-id = "dxjs-u02-d2-lazy"
-title = "Lazy and memoised"
-points = 10
+kind = "challenge"
+id = "dxjs-u02-x3-poll"
+title = "The dish of the week"
+points = 20
 difficulty = 2
-placeholder_policy = "shown"
+task = "complete"
+entry = "createPoll"
+intro = "One list of votes, and everything else calculated."
 run_command = "node --experimental-transform-types main.ts"
-intro = '''
-A counter of how many times the formula ran makes laziness and caching visible: no run until
-the first read, one run per change, and none for repeated reads.
-'''
-prompt = '''
-Count the runs of a computed's formula. Read it before and after a change and print the count
-each time.
+instructions = '''
+**Complete** `createPoll()`. The only state is the list of votes; the rest are **computeds**:
 
-**Why:** knowing exactly when a computed runs is what lets you put expensive derivations in
-one without worrying.
+- `counts()`: an object with how many votes each dish has: `{ fish: 2, rice: 1 }`;
+- `winner()`: the dish with the most votes. If two are tied, the one that received its first vote earlier. Without votes, `null`;
+- `label()`: `"fish (2 of 3)"`, or `"no votes yet"`.
 '''
-target = '''
+starter = '''
 import { signal, computed } from "@dxjs/core";
 
-let runs = 0;
-const items = signal(["tea", "bread", "milk"]);
-const count = computed(() => {
-  runs++;
-  return items().length;
+export function createPoll() {
+  const votes = signal<string[]>([]);
+  const counts = computed(() => {
+    const result: Record<string, number> = {};
+    // TODO: count the votes
+    return result;
+  });
+  const winner = computed((): string | null => {
+    // TODO: use counts()
+    return null;
+  });
+  const label = computed(() => {
+    // TODO: use winner(), counts() and votes()
+    return "no votes yet";
+  });
+  return {
+    vote(dish: string) {
+      votes.update((list) => [...list, dish]);
+    },
+    counts,
+    winner,
+    label,
+  };
+}
+'''
+tests = '''
+import { computed as computedForTest } from "@dxjs/core";
+
+dxt.test("without votes", () => {
+  const poll = createPoll();
+  dxt.equal([poll.counts(), poll.winner(), poll.label()], [{}, null, "no votes yet"]);
 });
 
-console.log("runs before any read:", runs);
-console.log("count:", count(), "runs:", runs);
-console.log("count:", count(), "runs:", runs);
-items.update((xs) => [...xs, "eggs"]);
-console.log("runs after the write:", runs);
-console.log("count:", count(), "runs:", runs);
+dxt.test("counts and finds the winner", () => {
+  const poll = createPoll();
+  for (const dish of ["rice", "fish", "fish"]) poll.vote(dish);
+  dxt.equal(poll.counts(), { rice: 1, fish: 2 });
+  dxt.equal(poll.winner(), "fish");
+  dxt.equal(poll.label(), "fish (2 of 3)");
+});
+
+dxt.test("in a tie, the first to be voted", () => {
+  const poll = createPoll();
+  for (const dish of ["rice", "fish", "fish", "rice"]) poll.vote(dish);
+  dxt.equal(poll.winner(), "rice");
+  dxt.equal(poll.label(), "rice (2 of 4)");
+});
+
+dxt.test("everything follows the votes", () => {
+  const poll = createPoll();
+  const board = computedForTest(() => "Winning: " + poll.label());
+  dxt.equal(board(), "Winning: no votes yet");
+  poll.vote("tea");
+  dxt.equal(board(), "Winning: tea (1 of 1)");
+  poll.vote("soup");
+  poll.vote("soup");
+  dxt.equal(board(), "Winning: soup (2 of 3)");
+});
+
+dxt.test("counts is a computed: the same object until there is a vote", () => {
+  const poll = createPoll();
+  poll.vote("tea");
+  const first = poll.counts();
+  dxt.check(poll.counts() === first, "the object should be kept between reads");
+  poll.vote("tea");
+  dxt.check(poll.counts() !== first, "a vote should calculate it again");
+});
 '''
-line_comments = [
-  "Imports the two primitives.",
-  "",
-  "A plain variable counting how many times the formula runs. It is not reactive.",
-  "A signal holding a shopping list.",
-  "A computed with a formula that also counts its own runs.",
-  "Increments the run counter (fine for a demonstration; real formulas stay pure).",
-  "Returns the length of the list, which makes `items` a dependency.",
-  "Closes the formula.",
-  "",
-  "Nothing has read `count` yet, so the formula never ran: prints `0`.",
-  "The first read runs the formula once: prints `count: 3 runs: 1`.",
-  "A second read returns the cached value; the formula does not run: still `runs: 1`.",
-  "Adds an item; the computed is marked stale but stays lazy.",
-  "Still `1`: nothing recomputes until the value is read.",
-  "This read recomputes once: prints `count: 4 runs: 2`.",
+hints = [
+  { en = "`result[dish] = (result[dish] ?? 0) + 1` serves for the first vote and for the others.", pt = "O `result[dish] = (result[dish] ?? 0) + 1` serve para o primeiro voto e para os outros." },
+  { en = "`Object.entries(counts())` keeps the order of arrival. Change the best only with `>`, and not with `>=`.", pt = "O `Object.entries(counts())` guarda a ordem de chegada. Troca o melhor só com `>`, e não com `>=`." },
 ]
-explanation = '''
-The output was `runs before any read: 0`, `count: 3 runs: 1` twice, `runs after the write: 1`
-and `count: 4 runs: 2`. The formula ran only when a read needed a fresh value: never ahead of
-time, and never twice for the same inputs.
+[unit.step.pt]
+title = "O prato da semana"
+intro = "Uma lista de votos, e tudo o resto calculado."
+instructions = '''
+**Completa** o `createPoll()`. O único estado é a lista de votos; o resto são **computeds**:
+
+- `counts()`: um objecto com quantos votos tem cada prato: `{ fish: 2, rice: 1 }`;
+- `winner()`: o prato com mais votos. Em caso de empate, o que recebeu o primeiro voto mais cedo. Sem votos, `null`;
+- `label()`: `"fish (2 of 3)"`, ou `"no votes yet"`.
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+import { signal, computed } from "@dxjs/core";
+
+export function createPoll() {
+  const votes = signal<string[]>([]);
+  const counts = computed(() => {
+    const result: Record<string, number> = {};
+    for (const dish of votes()) result[dish] = (result[dish] ?? 0) + 1;
+    return result;
+  });
+  const winner = computed((): string | null => {
+    let best: string | null = null;
+    let most = 0;
+    for (const [dish, count] of Object.entries(counts())) {
+      if (count > most) {
+        best = dish;
+        most = count;
+      }
+    }
+    return best;
+  });
+  const label = computed(() => {
+    const dish = winner();
+    return dish === null ? "no votes yet" : `${dish} (${counts()[dish]} of ${votes().length})`;
+  });
+  return {
+    vote(dish: string) {
+      votes.update((list) => [...list, dish]);
+    },
+    counts,
+    winner,
+    label,
+  };
+}
+'''
+justification = '''
+After a vote, the first read goes over the n votes once. The following ones cost nothing: the result is kept.
+'''
+justification_pt = '''
+Depois de um voto, a primeira leitura percorre os n votos uma vez. As seguintes não custam nada: o resultado está guardado.
 '''
 
 [[unit.step]]
@@ -649,38 +1452,20 @@ id = "dxjs-u02-x1-cart"
 title = "A shopping cart of computeds"
 points = 20
 difficulty = 2
+task = "write"
 entry = "createCart"
-intro = '''
-A cart is the classic derived-state problem: the lines are the only real state, and subtotal,
-VAT, total and item count all follow from them. Each becomes a computed, chained where one
-builds on another.
-'''
+intro = "The lines are the state; the rest are formulas."
+run_command = "node --experimental-transform-types main.ts"
 instructions = '''
-## Your turn
+**Write** `createCart(vatPercent)`. The prices are in whole **cents**. The lines, `{ name, priceCents, qty }`, live in **one signal**, and the numbers are **computeds**:
 
-Implement `createCart(vatPercent)`. Prices are whole **cents**.
+- `lines()`, and `add(name, priceCents, qty = 1)`: if the name is already there, it adds to the `qty` of that line and keeps the first price; if not, a new line at the end;
+- `remove(name)` takes the line out;
+- `subtotal()` is the sum of `priceCents * qty`, `vat()` is `Math.round(subtotal * vatPercent / 100)`, `total()` is the two together, and `count()` the sum of the `qty`.
 
-```ts
-export type Line = { name: string; priceCents: number; qty: number };
+Every change writes a **new** array.
 
-export function createCart(vatPercent: number): {
-  lines: () => Line[];
-  add(name: string, priceCents: number, qty?: number): void;   // qty defaults to 1
-  remove(name: string): void;
-  subtotal: () => number;   // sum of priceCents * qty
-  vat: () => number;        // Math.round(subtotal * vatPercent / 100)
-  total: () => number;      // subtotal + vat
-  count: () => number;      // sum of qty
-}
-```
-
-- The lines live in **one signal**; `subtotal`, `vat`, `total` and `count` are **computeds**.
-- `add` with a name already in the cart increases that line's `qty` (keeping its first price);
-  otherwise it appends a new line. Every change writes a **new** array.
-- `remove` drops the line with that name.
-
-Example with `createCart(14)`: `add("tea", 250, 2)` and `add("milk", 99)` → subtotal `599`,
-vat `84` (599 × 14 / 100 = 83.86), total `683`, count `3`.
+With `createCart(14)`: `add("tea", 250, 2)` and `add("milk", 99)` → subtotal `599`, vat `84`, total `683`, count `3`.
 '''
 starter = '''
 import { signal, computed } from "@dxjs/core";
@@ -753,8 +1538,27 @@ dxt.test("the totals are reactive", () => {
   dxt.equal(label(), "0 items, 0 cents");
 });
 '''
+hints = [
+  { en = "The bill of the lesson already has three of the formulas.", pt = "A conta da lição já tem três das fórmulas." },
+  { en = "In `add`, `ls.some((l) => l.name === name)` says whether to change a line or to add one.", pt = "No `add`, o `ls.some((l) => l.name === name)` diz se é para mudar uma linha ou juntar outra." },
+]
+[unit.step.pt]
+title = "Um carrinho feito de computeds"
+intro = "As linhas são o estado; o resto são fórmulas."
+instructions = '''
+**Escreve** o `createCart(vatPercent)`. Os preços estão em **cêntimos** inteiros. As linhas, `{ name, priceCents, qty }`, vivem **numa só signal**, e os números são **computeds**:
 
+- `lines()`, e `add(name, priceCents, qty = 1)`: se o nome já lá estiver, soma à `qty` dessa linha e fica o primeiro preço; se não, uma linha nova no fim;
+- o `remove(name)` tira a linha;
+- o `subtotal()` é a soma de `priceCents * qty`, o `vat()` é `Math.round(subtotal * vatPercent / 100)`, o `total()` são os dois juntos, e o `count()` a soma das `qty`.
+
+Cada mudança escreve um array **novo**.
+
+Com `createCart(14)`: `add("tea", 250, 2)` e `add("milk", 99)` → subtotal `599`, vat `84`, total `683`, count `3`.
+'''
 [unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
 solution = '''
 import { signal, computed } from "@dxjs/core";
 
@@ -786,230 +1590,643 @@ export function createCart(vatPercent: number) {
   };
 }
 '''
-time = "O(n)"
-space = "O(n)"
 justification = '''
-With `n` lines, `subtotal` and `count` each walk the list once, **O(n)**, and `vat` and `total`
-are **O(1)** on top of them. Thanks to memoisation each runs at most once per change, however
-many times it is read. `add` and `remove` build a new array, **O(n)** time and space, which is
-what lets the signal see the change: the old array is never touched.
+With n lines, `subtotal` and `count` go over the list once, and each one at most once per change. `add` and `remove` build a new array, and that is what warns the computeds.
+'''
+justification_pt = '''
+Com n linhas, o `subtotal` e o `count` percorrem a lista uma vez, e cada um no máximo uma vez por mudança. O `add` e o `remove` constroem um array novo, e é isso que avisa os computeds.
 '''
 
 [[unit]]
 id = "dxjs-u03-effects"
-title = "Effects: reacting to change"
-level = "basic"
-difficulty = 3
+title = "Effects: doing something when a value changes"
 intro = '''
-Where reactivity meets the outside world: logging, the network, the DOM, a subscription. An
-effect runs now and again whenever what it read changes, cleans up after itself, and stops
-when you dispose it.
+Signals keep, computeds calculate. But at some point something has to **happen**: write on the page, save, send a message. An **effect** is code that runs by itself whenever what it read changes. And, as whoever cooks also washes up, it knows how to clean what it left behind.
 '''
-concepts = '''
-## The idea
+difficulty = 3
+level = "basic"
 
-Signals and computeds are pure: they hold and derive values. Sooner or later a value must
-*leave* the reactive world: be written to the page, saved, sent, logged. Doing that by hand
-after every write is the bug-prone path dxjs exists to avoid. An **effect** is code that runs
-because something changed.
-
-## How dxjs does it
-
-```ts
-import { signal, effect, onCleanup } from "@dxjs/core";
-
-const room = signal("general");
-const stop = effect(() => {
-  const name = room();                 // tracked: the effect re-runs when room changes
-  const unsubscribe = chat.join(name);
-  return () => unsubscribe();          // cleanup, before the next run and on dispose
-});
-
-room.set("random");                    // cleanup for "general", then a run for "random"
-stop();                                // cleanup, and no more runs
-```
-
-- `effect(fn)` runs `fn` **immediately**, tracking every signal and computed it reads.
-- A later write to one of them runs the effect again, **synchronously**, right after the
-  write (or at the end of a `batch`, next unit).
-- `fn` may return a **cleanup** function. dxjs calls it before the next run and when the
-  effect is disposed. `onCleanup(fn)` inside the effect registers one too.
-- `effect` returns a **disposer**: call it and the effect stops for good.
-
-Dependencies are **dynamic**: each run tracks only what that run read. If a branch did not
-read a signal this time, changes to it do not wake the effect until a run reads it again.
-
-## What is special or tricky
-
-- **Effects are for side effects.** If you are computing a value, use a computed. An effect
-  that writes a signal it also reads can loop forever (dxjs stops at a million iterations).
-- **Writes of equal values are invisible.** `temperature.set(22)` twice runs the effect once.
-- **Always undo what you did.** Every subscription, listener or timer an effect starts must
-  be released in its cleanup, or each re-run leaks one more.
-- **Dispose what you start.** An effect created outside any owner lives until you call its
-  disposer. Inside components dxjs does this for you (later units).
-
-## What you will practise
-
-You will log a signal's changes and stop the effect, watch dependencies change between runs,
-and then follow a chat channel chosen by a signal: subscribe, switch and unsubscribe.
+[unit.pt]
+title = "Effects: fazer alguma coisa quando um valor muda"
+intro = '''
+As signals guardam, os computeds calculam. Mas há uma altura em que alguma coisa tem de **acontecer**: escrever na página, guardar, enviar uma mensagem. Um **effect** é código que corre sozinho sempre que muda o que ele leu. E, como quem cozinha também lava a loiça, sabe limpar o que deixou para trás.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "dxjs-u03-c1-effect"
-title = "Run, re-run, clean up, stop"
+id = "dxjs-u03-lesson"
+title = "Run, clean, stop"
 points = 5
 difficulty = 3
 intro = '''
-An effect has a short life cycle: a first run when created, a re-run after each relevant change
-(with the previous run's cleanup first), and a final cleanup when disposed.
+The life of an effect, from the first run to the last.
 '''
-body = '''
-## The life cycle in order
-
-```ts
-const id = signal(1);
-const stop = effect(() => {
-  const current = id();
-  console.log("open", current);
-  return () => console.log("close", current);
-});
-id.set(2);
-stop();
-```
-
-prints `open 1`, `close 1`, `open 2`, `close 2`:
-
-1. **Create:** the effect runs at once and remembers that it read `id`.
-2. **Change:** `id.set(2)` first runs the cleanup of the previous run, then the effect again.
-3. **Dispose:** `stop()` runs the last cleanup and detaches the effect from its signals.
-
-## Only what was read
-
-The tracked set is rebuilt on every run. An `if` that skips a read this time also skips the
-subscription, which is exactly right: a value you did not use cannot change your result.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "dxjs-u03-d1-log"
-title = "Log every change, then stop"
-points = 10
-difficulty = 3
-placeholder_policy = "shown"
-run_command = "node --experimental-transform-types main.ts"
+[unit.step.pt]
+title = "Correr, limpar, parar"
 intro = '''
-An effect that logs a signal shows the three moments of its life: the first run, the re-runs
-on real changes (not on equal writes), and silence after it is disposed.
+A vida de um effect, da primeira vez que corre à última.
 '''
-prompt = '''
-Log a temperature signal with an effect, write it a few times (once with the same value), stop
-the effect and write it again.
 
-**Why:** seeing which writes reach the effect, and that a disposed effect never runs again,
-is the basis for reasoning about every effect you will write.
+[[unit.step.lesson]]
+kind = "text"
+id = "effect"
+md.en = '''
+## It runs now, and on each change
+
+`effect(() => { … })` runs the function **immediately**, and writes down the signals that it read. When one of them changes, it runs again, right after the write.
+
+What you get back is a function to **stop** it: `const stop = effect(…)`, and one day `stop()`.
 '''
-target = '''
+md.pt = '''
+## Corre já, e a cada mudança
+
+O `effect(() => { … })` corre a função **imediatamente**, e aponta as signals que ela leu. Quando uma delas muda, corre outra vez, logo a seguir à escrita.
+
+O que recebes é uma função para o **parar**: `const stop = effect(…)`, e um dia `stop()`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "follow"
+code = '''
 import { signal, effect } from "@dxjs/core";
 
-const temperature = signal(20);
+const oven = signal(20);
 
 const stop = effect(() => {
-  console.log("temperature is", temperature());
+  console.log("the oven is at", oven());
 });
 
-temperature.set(22);
-temperature.set(22);
-temperature.set(25);
+oven.set(180);
+oven.set(180);
+oven.set(200);
 stop();
-temperature.set(30);
-console.log("done");
+oven.set(0);
+console.log("the end");
 '''
-line_comments = [
-  "Imports `signal` and `effect`.",
-  "",
-  "The value the effect will follow.",
-  "",
-  "Creates the effect and keeps its disposer in `stop`. The effect runs immediately.",
-  "Reads `temperature`, which subscribes the effect; prints `temperature is 20`.",
-  "Closes the effect function.",
-  "",
-  "A real change: the effect runs again at once and prints `temperature is 22`.",
-  "The same value again: `Object.is` says nothing changed, so the effect does not run.",
-  "Another change: prints `temperature is 25`.",
-  "Disposes the effect; it detaches from `temperature`.",
-  "Nobody is listening any more, so nothing is printed.",
-  "The last line of output.",
-]
-explanation = '''
-The output was `temperature is 20`, `22`, `25` and `done`. The repeated `22` was ignored
-because the value did not change, and after `stop()` the write of `30` reached nobody.
+output = '''
+the oven is at 20
+the oven is at 180
+the oven is at 200
+the end
+'''
+note.en = '''
+The second 180 was not a change. And after `stop()` the oven went down to 0 without anyone saying it.
+'''
+note.pt = '''
+O segundo 180 não foi uma mudança. E depois do `stop()` o forno desceu a 0 sem ninguém o dizer.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "dxjs-u03-d2-dynamic"
-title = "Dynamic dependencies and cleanup"
-points = 10
-difficulty = 3
-placeholder_policy = "shown"
-run_command = "node --experimental-transform-types main.ts"
-intro = '''
-The signals an effect depends on are the ones its last run read. A branch decides whether
-`email` is read at all, and the cleanup announces each re-run.
-'''
-prompt = '''
-Show the email only when `showEmail` is on. Change the email while it is hidden, turn it on,
-then change the email again.
-
-**Why:** dynamic tracking means an effect is woken only by values it actually used, and the
-cleanup always runs before the next pass.
-'''
-target = '''
+[[unit.step.lesson]]
+kind = "fail"
+id = "not-a-function"
+code = '''
 import { signal, effect } from "@dxjs/core";
 
-const showEmail = signal(false);
-const name = signal("Ana");
-const email = signal("ana@example.org");
+const oven = signal(20);
+effect(console.log("the oven is at", oven()));
+oven.set(180);
+'''
+error = "t.fn is not a function"
+fixed = '''
+import { signal, effect } from "@dxjs/core";
+
+const oven = signal(20);
+effect(() => console.log("the oven is at", oven()));
+oven.set(180);
+'''
+note.en = '''
+Without `() =>`, the `console.log` runs at once, before the effect, and the effect receives what it gave back: nothing. You have to give the **function**, for dxjs to be able to call it many times.
+'''
+note.pt = '''
+Sem o `() =>`, o `console.log` corre logo, antes do effect, e o effect recebe o que ele devolveu: nada. Tens de dar a **função**, para o dxjs a poder chamar muitas vezes.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "dynamic"
+md.en = '''
+## Only what it read this time
+
+The list of what it follows is made again at each run. If an `if` skipped a signal, the effect does not follow it until it reads it again. It is right: what you did not use cannot change what you did.
+'''
+md.pt = '''
+## Só o que leu desta vez
+
+A lista do que ele segue faz-se de novo a cada corrida. Se um `if` saltou uma signal, o effect não a segue até a voltar a ler. Está certo: o que não usaste não pode mudar o que fizeste.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "depends-on-the-if"
+code = '''
+import { signal, effect } from "@dxjs/core";
+
+const open = signal(false);
+const orders = signal(0);
 
 effect(() => {
-  if (showEmail()) {
-    console.log(name(), "<" + email() + ">");
+  if (open()) {
+    console.log("open, with", orders(), "orders");
   } else {
-    console.log(name());
+    console.log("closed");
   }
-  return () => console.log("cleanup");
 });
 
-email.set("ana@dxjs.dev");
-showEmail.set(true);
-email.set("ana@ngola.cloud");
+orders.set(1);
+orders.set(2);
+open.set(true);
+orders.set(3);
 '''
-line_comments = [
-  "Imports the primitives.",
-  "",
-  "A switch: should the email be shown?",
-  "The name, always shown.",
-  "The email, shown only when the switch is on.",
-  "",
-  "Creates the effect; its first run happens now.",
-  "Reads `showEmail`, so the switch is always a dependency.",
-  "When it is on, the effect also reads `name` and `email`.",
-  "When it is off...",
-  "...it reads only `name`: on this run `email` is NOT a dependency. Prints `Ana`.",
-  "Closes the branch.",
-  "Returns a cleanup, which dxjs runs before the next run.",
-  "Closes the effect.",
-  "",
-  "The email changes, but the last run did not read it: nothing happens.",
-  "The switch changes: prints `cleanup`, then `Ana <ana@dxjs.dev>`; now `email` is tracked.",
-  "This time the email is a dependency: prints `cleanup` and `Ana <ana@ngola.cloud>`.",
+output = '''
+closed
+open, with 2 orders
+open, with 3 orders
+'''
+note.en = '''
+While it is closed, the effect did not read `orders()`, and the orders 1 and 2 did not wake it up. When it opened, it read the value of that moment.
+'''
+note.pt = '''
+Enquanto está fechado, o effect não leu o `orders()`, e os pedidos 1 e 2 não o acordaram. Quando abriu, leu o valor desse momento.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "cleanup"
+md.en = '''
+## Clean up before leaving
+
+An effect can turn on something that stays on: a subscription, a timer, a bell. If it runs again, it would turn on another one, and the first one would stay there forever.
+
+That is why it can **return a function**, the cleanup. dxjs calls it:
+
+- before each new run;
+- when the effect stops.
+'''
+md.pt = '''
+## Arrumar antes de sair
+
+Um effect pode ligar uma coisa que fica ligada: uma subscrição, um temporizador, uma campainha. Se correr outra vez, ligava outra, e a primeira ficava lá para sempre.
+
+É por isso que pode **devolver uma função**, a limpeza. O dxjs chama-a:
+
+- antes de cada corrida nova;
+- quando o effect pára.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "cleanup-run"
+code = '''
+import { signal, effect } from "@dxjs/core";
+
+const table = signal(1);
+
+const stop = effect(() => {
+  const number = table();
+  console.log("sit at table", number);
+  return () => console.log("clear table", number);
+});
+
+table.set(4);
+console.log("--");
+stop();
+'''
+output = '''
+sit at table 1
+clear table 1
+sit at table 4
+--
+clear table 4
+'''
+note.en = '''
+Always in pairs: what was opened is closed. The cleanup remembers the `number` of **its** run, and not the one of now.
+'''
+note.pt = '''
+Sempre aos pares: o que se abriu fecha-se. A limpeza lembra-se do `number` da corrida **dela**, e não do de agora.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "order"
+code = '''
+import { signal, effect } from "@dxjs/core";
+
+const table = signal(1);
+const stop = effect(() => {
+  const number = table();
+  return () => console.log("clear", number);
+});
+table.set(4);
+stop();
+'''
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "table", value = "\"signal(1)\"" },
+  { name = "number", value = "1" },
 ]
-explanation = '''
-The output was `Ana`, `cleanup`, `Ana <ana@dxjs.dev>`, `cleanup`, `Ana <ana@ngola.cloud>`. The
-first email change was ignored because the effect had not read `email` on that run; once the
-switch was on, the email became a dependency, and every re-run was preceded by the cleanup.
+[unit.step.lesson.frames.note]
+en = "The effect runs as soon as it is created. It read `table`: it now follows it."
+pt = "O effect corre assim que é criado. Leu a `table`: passa a segui-la."
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "table", value = "\"signal(4)\"" },
+  { name = "number", value = "1" },
+]
+[unit.step.lesson.frames.note]
+en = "The write changes the signal, and the signal warns the effect."
+pt = "A escrita muda a signal, e a signal avisa o effect."
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "table", value = "\"signal(4)\"" },
+  { name = "number", value = "1" },
+]
+[unit.step.lesson.frames.note]
+en = "First the cleanup of the previous run: `clear 1`."
+pt = "Primeiro a limpeza da corrida anterior: `clear 1`."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "table", value = "\"signal(4)\"" },
+  { name = "number", value = "4" },
+]
+[unit.step.lesson.frames.note]
+en = "Only then does the function run again, with the new value."
+pt = "Só depois a função corre outra vez, com o valor novo."
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "table", value = "\"signal(4)\"" },
+  { name = "number", value = "4" },
+]
+[unit.step.lesson.frames.note]
+en = "Stopping does the last cleanup, `clear 4`, and the effect leaves the list of `table`."
+pt = "Parar faz a última limpeza, `clear 4`, e o effect sai da lista da `table`."
+
+[[unit.step.lesson]]
+kind = "run"
+id = "subscription"
+code = '''
+import { signal, effect } from "@dxjs/core";
+
+const listeners = new Map<string, (text: string) => void>();
+const radio = {
+  listen(station: string, onText: (text: string) => void) {
+    listeners.set(station, onText);
+    return () => listeners.delete(station);
+  },
+  say: (station: string, text: string) => listeners.get(station)?.(text),
+};
+
+const station = signal("news");
+effect(() => {
+  const name = station();
+  const turnOff = radio.listen(name, (text) => console.log(name + ":", text));
+  return turnOff;
+});
+
+radio.say("news", "it will rain");
+station.set("music");
+radio.say("news", "it stopped raining");
+radio.say("music", "a semba");
+console.log("listening to:", [...listeners.keys()]);
+'''
+output = '''
+news: it will rain
+music: a semba
+listening to: [ 'music' ]
+'''
+note.en = '''
+Many things that turn on give back the function to turn off. In that case, the cleanup is that function.
+'''
+note.pt = '''
+Muitas coisas que se ligam devolvem a função para desligar. Nesse caso, a limpeza é essa função.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "effect-or-computed"
+question.en = "You want the full name, from `first` and `last`. What do you write?"
+question.pt = "Queres o nome completo, a partir de `first` e `last`. O que escreves?"
+options = [
+  { en = "An effect that writes to a signal `full`", pt = "Um effect que escreve numa signal `full`" },
+  { en = "Two effects, one for each name", pt = "Dois effects, um para cada nome" },
+  { en = "A computed: it is a value, nothing happens", pt = "Um computed: é um valor, não acontece nada" },
+]
+answer = 2
+why.en = "To calculate a value, a computed. The effect is for what goes **out** of the signals: the page, the network, the disk."
+why.pt = "Para calcular um valor, um computed. O effect é para o que **sai** das signals: a página, a rede, o disco."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Do something on each change", pt = "Fazer algo a cada mudança" },
+    { en = "`effect(() => { … })`", pt = "`effect(() => { … })`" },
+  ],
+  [
+    { en = "Stop", pt = "Parar" },
+    { en = "`const stop = effect(…)`, and then `stop()`", pt = "`const stop = effect(…)`, e depois `stop()`" },
+  ],
+  [
+    { en = "Clean up", pt = "Limpar" },
+    { en = "`return () => { … }` at the end of the effect", pt = "`return () => { … }` no fim do effect" },
+  ],
+  [
+    { en = "Follow a signal only sometimes", pt = "Seguir uma signal só às vezes" },
+    { en = "Read it inside the `if`", pt = "Lê-la dentro do `if`" },
+  ],
+  [
+    { en = "Calculate a value", pt = "Calcular um valor" },
+    { en = "`computed`, not `effect`", pt = "`computed`, e não `effect`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "dxjs-u03-x2-autosave"
+title = "Save when I stop writing"
+points = 15
+difficulty = 3
+task = "fix"
+entry = "autosave"
+intro = "One letter, one save: it is too much."
+run_command = "node --experimental-transform-types main.ts"
+instructions = '''
+`autosave(text, clock, save)` should save the text **1000** ms after the last change. As it is, it saves every version that passed by, one after the other. **Fix** the effect: when the text changes, the save that was waiting is cancelled.
+
+- `clock.after(ms, fn)` calls `fn` after that time, and gives back a function that cancels;
+- the text that is there at first is also saved, after 1000 ms;
+- the function that `autosave` gives back stops everything, including the save that is waiting.
+'''
+starter = '''
+import { effect } from "@dxjs/core";
+
+export interface Clock {
+  after(ms: number, fn: () => void): () => void;
+}
+
+export function autosave(text: () => string, clock: Clock, save: (text: string) => void): () => void {
+  return effect(() => {
+    const now = text();
+    clock.after(1000, () => save(now));
+  });
+}
+'''
+tests = '''
+import { signal as signalForTest } from "@dxjs/core";
+
+function fakeClock() {
+  let time = 0;
+  let waiting: { at: number; fn: () => void }[] = [];
+  return {
+    after(ms: number, fn: () => void) {
+      const item = { at: time + ms, fn };
+      waiting.push(item);
+      return () => {
+        waiting = waiting.filter((x) => x !== item);
+      };
+    },
+    pass(ms: number) {
+      time += ms;
+      const due = waiting.filter((x) => x.at <= time);
+      waiting = waiting.filter((x) => x.at > time);
+      for (const x of due) x.fn();
+    },
+    waiting: () => waiting.length,
+  };
+}
+
+dxt.test("saves the first text after one second", () => {
+  const clock = fakeClock();
+  const saved: string[] = [];
+  autosave(() => "hello", clock, (t) => saved.push(t));
+  clock.pass(999);
+  dxt.equal(saved, []);
+  clock.pass(1);
+  dxt.equal(saved, ["hello"]);
+});
+
+dxt.test("while you write it does not save", () => {
+  const clock = fakeClock();
+  const text = signalForTest("");
+  const saved: string[] = [];
+  autosave(text, clock, (t) => saved.push(t));
+  for (const t of ["f", "fi", "fis", "fish"]) {
+    clock.pass(300);
+    text.set(t);
+  }
+  dxt.equal(saved, []);
+  clock.pass(1000);
+  dxt.equal(saved, ["fish"]);
+});
+
+dxt.test("there is never more than one save waiting", () => {
+  const clock = fakeClock();
+  const text = signalForTest("a");
+  autosave(text, clock, () => {});
+  text.set("b");
+  text.set("c");
+  dxt.equal(clock.waiting(), 1);
+});
+
+dxt.test("two pauses, two saves", () => {
+  const clock = fakeClock();
+  const text = signalForTest("one");
+  const saved: string[] = [];
+  autosave(text, clock, (t) => saved.push(t));
+  clock.pass(1000);
+  text.set("two");
+  clock.pass(1000);
+  dxt.equal(saved, ["one", "two"]);
+});
+
+dxt.test("stopping cancels the one that was waiting", () => {
+  const clock = fakeClock();
+  const text = signalForTest("a");
+  const saved: string[] = [];
+  const stop = autosave(text, clock, (t) => saved.push(t));
+  text.set("b");
+  stop();
+  text.set("c");
+  clock.pass(5000);
+  dxt.equal([saved, clock.waiting()], [[], 0]);
+});
+'''
+hints = [
+  { en = "What does `clock.after` give back, and who should call it?", pt = "O que devolve o `clock.after`, e quem o devia chamar?" },
+  { en = "It is one word: `return`.", pt = "É uma palavra: `return`." },
+]
+[unit.step.pt]
+title = "Guarda quando eu parar de escrever"
+intro = "Uma letra, uma gravação: é demais."
+instructions = '''
+O `autosave(text, clock, save)` devia guardar o texto **1000** ms depois da última mudança. Como está, guarda todas as versões que passaram, umas atrás das outras. **Corrige** o effect: quando o texto muda, a gravação que estava à espera é cancelada.
+
+- o `clock.after(ms, fn)` chama a `fn` passado esse tempo, e devolve uma função que cancela;
+- o texto que lá está no início também é guardado, passados 1000 ms;
+- a função que o `autosave` devolve pára tudo, incluindo a gravação que está à espera.
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+import { effect } from "@dxjs/core";
+
+export interface Clock {
+  after(ms: number, fn: () => void): () => void;
+}
+
+export function autosave(text: () => string, clock: Clock, save: (text: string) => void): () => void {
+  return effect(() => {
+    const now = text();
+    return clock.after(1000, () => save(now));
+  });
+}
+'''
+justification = '''
+Each change cancels one timer and starts another. There is never more than one waiting.
+'''
+justification_pt = '''
+Cada mudança cancela um temporizador e liga outro. Nunca há mais de um à espera.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "dxjs-u03-x3-board"
+title = "The board at the door"
+points = 20
+difficulty = 3
+task = "complete"
+entry = "showBoard"
+intro = "When it is closed, the orders do not matter."
+run_command = "node --experimental-transform-types main.ts"
+instructions = '''
+**Complete** `showBoard(open, orders, show)`, which keeps the board at the door up to date:
+
+- open: `show("2 orders")`, with the number of now;
+- closed: `show("closed")`. While it is closed, a change in the orders must **not** call `show`;
+- it gives back a function that turns the board off: it calls `show("")` **once**, and after that nothing is shown.
+'''
+starter = '''
+import { effect } from "@dxjs/core";
+
+export function showBoard(
+  open: () => boolean,
+  orders: () => number,
+  show: (text: string) => void,
+): () => void {
+  const stop = effect(() => {
+    // TODO: what to show, reading only what is needed
+  });
+  return () => {
+    // TODO: stop, and turn the board off
+  };
+}
+'''
+tests = '''
+import { signal as signalForTest } from "@dxjs/core";
+
+function setup(isOpen: boolean, howMany: number) {
+  const open = signalForTest(isOpen);
+  const orders = signalForTest(howMany);
+  const shown: string[] = [];
+  const off = showBoard(open, orders, (t) => shown.push(t));
+  return { open, orders, shown, off };
+}
+
+dxt.test("open, it follows the orders", () => {
+  const { orders, shown } = setup(true, 0);
+  orders.set(1);
+  orders.set(2);
+  dxt.equal(shown, ["0 orders", "1 orders", "2 orders"]);
+});
+
+dxt.test("closed, the orders do not wake it up", () => {
+  const { orders, shown } = setup(false, 0);
+  orders.set(1);
+  orders.set(2);
+  dxt.equal(shown, ["closed"]);
+});
+
+dxt.test("opens with the number of now, and closes again", () => {
+  const { open, orders, shown } = setup(false, 0);
+  orders.set(5);
+  open.set(true);
+  orders.set(6);
+  open.set(false);
+  orders.set(7);
+  dxt.equal(shown, ["closed", "5 orders", "6 orders", "closed"]);
+});
+
+dxt.test("turning off shows an empty board, once", () => {
+  const { open, orders, shown, off } = setup(true, 3);
+  off();
+  open.set(false);
+  open.set(true);
+  orders.set(9);
+  dxt.equal(shown, ["3 orders", ""]);
+});
+
+dxt.test("the empty board only appears at the end", () => {
+  const { orders, shown } = setup(true, 1);
+  orders.set(2);
+  dxt.check(!shown.includes(""), "a cleanup also runs between two runs");
+});
+'''
+hints = [
+  { en = "Read `orders()` only on the side of the `if` that needs it.", pt = "Lê o `orders()` só no lado do `if` que precisa dele." },
+  { en = "`show(\"\")` does not go in the cleanup of the effect: that one also runs on each change.", pt = "O `show(\"\")` não vai na limpeza do effect: essa também corre a cada mudança." },
+]
+[unit.step.pt]
+title = "O quadro da porta"
+intro = "Quando está fechado, os pedidos não interessam."
+instructions = '''
+**Completa** o `showBoard(open, orders, show)`, que mantém actualizado o quadro da porta:
+
+- aberto: `show("2 orders")`, com o número de agora;
+- fechado: `show("closed")`. Enquanto está fechado, uma mudança nos pedidos **não** pode chamar o `show`;
+- devolve uma função que desliga o quadro: chama `show("")` **uma vez**, e depois disso não se mostra mais nada.
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+import { effect } from "@dxjs/core";
+
+export function showBoard(
+  open: () => boolean,
+  orders: () => number,
+  show: (text: string) => void,
+): () => void {
+  const stop = effect(() => {
+    if (open()) show(orders() + " orders");
+    else show("closed");
+  });
+  return () => {
+    stop();
+    show("");
+  };
+}
+'''
+justification = '''
+Each change calls `show` at most once, and the changes that do not matter do not even run the effect.
+'''
+justification_pt = '''
+Cada mudança chama o `show` no máximo uma vez, e as mudanças que não interessam nem chegam a correr o effect.
 '''
 
 [[unit.step]]
@@ -1018,37 +2235,18 @@ id = "dxjs-u03-x1-channel"
 title = "Follow a chat channel"
 points = 20
 difficulty = 3
+task = "write"
 entry = "followChannel"
-intro = '''
-A subscription that depends on reactive state is the textbook effect: subscribe for the current
-value, and when the value changes, release the old subscription before taking the new one. The
-cleanup function is what makes that switch leak-free.
-'''
+intro = "One subscription, always to the right channel."
+run_command = "node --experimental-transform-types main.ts"
 instructions = '''
-## Your turn
+**Write** `followChannel(channel, bus, onMessage)`:
 
-Implement `followChannel`:
+- it subscribes at once to the channel that `channel()` gives, with `bus.subscribe(channel, (text) => …)`. Each message calls `onMessage(thatChannel, text)`;
+- when `channel()` changes, it **first** leaves the old channel, and then enters the new one. There is always exactly one subscription;
+- it gives back a function that stops following.
 
-```ts
-export interface Bus {
-  subscribe(channel: string, onMessage: (text: string) => void): () => void;
-}
-
-export function followChannel(
-  channel: () => string,
-  bus: Bus,
-  onMessage: (channel: string, text: string) => void,
-): () => void
-```
-
-- Subscribe to `bus` for the channel `channel()` returns, **right away**. Each message
-  `text` on it calls `onMessage(thatChannel, text)`.
-- When `channel()` changes, **unsubscribe from the old channel first**, then subscribe to the
-  new one. At any time there is exactly one subscription.
-- Return a function that stops following: it unsubscribes, and later channel changes do
-  nothing.
-
-Use one `effect` whose cleanup is the function `bus.subscribe` returned.
+`bus.subscribe` gives back the function to leave.
 '''
 starter = '''
 import { effect } from "@dxjs/core";
@@ -1138,8 +2336,25 @@ dxt.test("the returned function stops following", () => {
   dxt.equal(bus.log, ["sub general", "unsub general"]);
 });
 '''
+hints = [
+  { en = "It is the radio of the lesson, with other names.", pt = "É o rádio da lição, com outros nomes." },
+  { en = "Keep `channel()` in a constant: the message must bring the channel of its subscription.", pt = "Guarda o `channel()` numa constante: a mensagem tem de trazer o canal da subscrição dela." },
+]
+[unit.step.pt]
+title = "Seguir um canal de conversa"
+intro = "Uma subscrição, sempre no canal certo."
+instructions = '''
+**Escreve** o `followChannel(channel, bus, onMessage)`:
 
+- entra logo no canal que o `channel()` der, com `bus.subscribe(channel, (text) => …)`. Cada mensagem chama `onMessage(esseCanal, text)`;
+- quando o `channel()` muda, **primeiro** sai do canal antigo, e depois entra no novo. Há sempre exactamente uma subscrição;
+- devolve uma função que deixa de seguir.
+
+O `bus.subscribe` devolve a função para sair.
+'''
 [unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
 solution = '''
 import { effect } from "@dxjs/core";
 
@@ -1159,274 +2374,643 @@ export function followChannel(
   });
 }
 '''
-time = "O(1)"
-space = "O(1)"
 justification = '''
-Each channel change costs one unsubscribe and one subscribe, **O(1)** work on top of the bus's
-own; the effect keeps one closure and one cleanup, **O(1)** space. Returning the unsubscribe
-function as the effect's cleanup is the whole trick: dxjs runs it before every re-run and on
-dispose, so the old subscription is always released first and none can leak. The effect's
-disposer doubles as the "stop following" function.
+Each change of channel costs one exit and one entrance. The cleanup always runs before the new run, and so no old subscription is left behind.
+'''
+justification_pt = '''
+Cada mudança de canal custa uma saída e uma entrada. A limpeza corre sempre antes da corrida nova, e por isso não fica nenhuma subscrição antiga para trás.
 '''
 
 # ── intermediate ─────────────────────────────────────────────────────────────────────
 
 [[unit]]
 id = "dxjs-u04-batch-untrack"
-title = "Batch and untrack"
-level = "intermediate"
-difficulty = 4
+title = "Batch and untrack: when, and because of what"
 intro = '''
-Two tools for precise control: `batch` groups several writes into one consistent update, and
-`untrack` (or `.peek()`) reads a value without subscribing to it.
+An effect runs at each write, and because of everything it reads. Almost always that is what you want. This unit is about the two exceptions: several writes that are **one** change, and a value that you want to read without being woken up by it.
 '''
-concepts = '''
-## The idea
+difficulty = 4
+level = "intermediate"
 
-By default every write is delivered at once: write two signals in a row and an effect that
-reads both runs twice, the first time seeing a half-updated state (the new first name with
-the old last name). Most of the time you want the opposite: make all the changes, *then* let
-the world react once. And sometimes a computation needs a value without wanting to depend
-on it.
-
-## How dxjs does it
-
-**`batch(fn)`** runs `fn` and delays every effect until it finishes:
-
-```ts
-batch(() => {
-  first.set("Alan");
-  last.set("Turing");
-});   // effects run here, once, and see both new values
-```
-
-- Batches nest: only the outermost one flushes.
-- `batch` returns what `fn` returns.
-- Computeds are still correct *inside* the batch: reading one recomputes it on demand.
-
-**`untrack(fn)`** runs `fn` with tracking switched off and returns its result. Signals read
-inside it do not become dependencies of the surrounding computed or effect:
-
-```ts
-effect(() => {
-  const size = untrack(() => pageSize());   // read, but not a dependency
-  search(query(), size);                     // re-runs on query changes only
-});
-```
-
-`signal.peek()` is the shorthand for one signal: `pageSize.peek()`.
-
-## What is special or tricky
-
-- **A callback is a hidden read.** When an effect calls code you do not control (a user
-  callback, a logger), every signal that code reads becomes a dependency of your effect.
-  Wrap such calls in `untrack` so your effect re-runs only for its own reasons.
-- **`untrack` is not "read once".** The value is current at the time of the read; the effect
-  simply will not wake up when it changes.
-- **Batch writes that belong together.** Moving money between two accounts, replacing a list
-  and its selection, resetting a form: one batch per logical change keeps every observer
-  consistent.
-- **Event handlers in dxjs are not batched for you.** Wrap multi-signal updates yourself.
-
-## What you will practise
-
-You will count effect runs with and without a batch, read a value without depending on it,
-and then write `watch`, a helper that calls back with the new and previous value of any
-reactive expression, without letting the callback's own reads leak into the subscription.
+[unit.pt]
+title = "Batch e untrack: quando, e por causa de quê"
+intro = '''
+Um effect corre a cada escrita, e por causa de tudo o que lê. Quase sempre é isso que queres. Esta unidade é sobre as duas excepções: várias escritas que são **uma** mudança, e um valor que queres ler sem que ele te acorde.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "dxjs-u04-c1-consistent"
-title = "One logical change, one update"
+id = "dxjs-u04-lesson"
+title = "Together, and in silence"
 points = 5
 difficulty = 4
 intro = '''
-Batching is about consistency more than speed: observers should only ever see states that make
-sense, never the halfway point between two writes.
+Many writes, one warning; one read, no warning.
 '''
-body = '''
-## The halfway state
-
-```ts
-const from = signal(100);
-const to = signal(0);
-effect(() => console.log("total", from() + to()));
-
-from.update((n) => n - 30);   // prints "total 70"  ← money vanished!
-to.update((n) => n + 30);     // prints "total 100"
-```
-
-With `batch(() => { from.update(...); to.update(...); })` the effect runs once, after both
-writes, and prints `total 100`: no observer ever sees the 30 in flight.
-
-## Reading without subscribing
-
-```ts
-const total = computed(() => price() * untrack(() => rate()));
-```
-
-`total` recomputes when `price` changes. A change to `rate` alone does not invalidate it; the
-next recomputation, caused by `price`, will pick up the current rate.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "dxjs-u04-d1-batch"
-title = "Count the runs with and without a batch"
-points = 10
-difficulty = 4
-placeholder_policy = "shown"
-run_command = "node --experimental-transform-types main.ts"
+[unit.step.pt]
+title = "Juntas, e em silêncio"
 intro = '''
-The same two writes, first one after the other and then inside `batch`. The run counter and the
-log show both the extra run and the inconsistent intermediate state it exposes.
+Muitas escritas, um aviso; uma leitura, nenhum aviso.
 '''
-prompt = '''
-Follow a full name made of two signals with an effect. Change both names twice: once without
-and once inside `batch`, and print how many times the effect ran.
 
-**Why:** the unbatched version shows a name that never existed (`Grace Lovelace`); the batched
-one goes straight to the final state.
+[[unit.step.lesson]]
+kind = "text"
+id = "halfway"
+md.en = '''
+## The state in the middle
+
+You want to pass 500 from one account to the other. It is one change, but there are two writes: take out of here, put in there. Between the two, the money is nowhere, and an effect that runs at that moment sees it.
 '''
-target = '''
+md.pt = '''
+## O estado do meio
+
+Queres passar 500 de uma conta para a outra. É uma mudança, mas são duas escritas: tirar daqui, pôr ali. Entre as duas, o dinheiro não está em lado nenhum, e um effect que corra nesse momento vê-o.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "money-lost"
+code = '''
+import { signal, effect } from "@dxjs/core";
+
+const wallet = signal(2000);
+const savings = signal(0);
+
+effect(() => console.log("in all:", wallet() + savings()));
+
+wallet.update((n) => n - 500);
+savings.update((n) => n + 500);
+'''
+output = '''
+in all: 2000
+in all: 1500
+in all: 2000
+'''
+note.en = '''
+For a moment 500 disappeared. If the effect saved it, or showed it to somebody, it would be a scare for nothing.
+'''
+note.pt = '''
+Por um momento desapareceram 500. Se o effect o guardasse, ou o mostrasse a alguém, era um susto para nada.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "batch"
+md.en = '''
+## `batch`: warn only at the end
+
+`batch(() => { … })` runs the function and holds the effects back until it ends. Then each one runs **once**, and already sees everything changed.
+
+- one `batch` inside another is part of the outer one: only this one warns;
+- it gives back what the function gives back;
+- a computed read in the middle already gives the right value: only the effects wait.
+'''
+md.pt = '''
+## `batch`: avisar só no fim
+
+O `batch(() => { … })` corre a função e segura os effects até ela acabar. Depois cada um corre **uma vez**, e já vê tudo mudado.
+
+- um `batch` dentro de outro faz parte do de fora: só este avisa;
+- devolve o que a função devolver;
+- um computed lido no meio já dá o valor certo: só os effects é que esperam.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "together"
+code = '''
+import { signal, computed, effect, batch } from "@dxjs/core";
+
+const wallet = signal(2000);
+const savings = signal(0);
+const inAll = computed(() => wallet() + savings());
+
+effect(() => console.log("wallet", wallet(), "savings", savings()));
+
+const moved = batch(() => {
+  wallet.update((n) => n - 500);
+  console.log("in the middle:", inAll());
+  savings.update((n) => n + 500);
+  return 500;
+});
+console.log("moved", moved);
+'''
+output = '''
+wallet 2000 savings 0
+in the middle: 1500
+wallet 1500 savings 500
+moved 500
+'''
+note.en = '''
+Two writes, one run of the effect. Inside the `batch`, whoever asks gets the truth of that moment; nobody is warned about it.
+'''
+note.pt = '''
+Duas escritas, uma corrida do effect. Dentro do `batch`, quem pergunta recebe a verdade desse momento; ninguém é avisado dela.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "batch-value"
+code = '''
 import { signal, effect, batch } from "@dxjs/core";
 
-const first = signal("Ada");
-const last = signal("Lovelace");
-let runs = 0;
+const first = signal("Ana");
+const last = signal("Silva");
+effect(() => console.log(first(), last()));
 
-effect(() => {
-  runs++;
-  console.log("full name:", first() + " " + last());
-});
+batch(first.set("Rui"), last.set("Costa"));
+'''
+error = "t is not a function"
+fixed = '''
+import { signal, effect, batch } from "@dxjs/core";
 
-first.set("Grace");
-last.set("Hopper");
-console.log("runs without batch:", runs);
+const first = signal("Ana");
+const last = signal("Silva");
+effect(() => console.log(first(), last()));
 
 batch(() => {
-  first.set("Alan");
-  last.set("Turing");
+  first.set("Rui");
+  last.set("Costa");
 });
-console.log("runs with batch:", runs);
 '''
-line_comments = [
-  "Imports `batch` together with the other primitives.",
-  "",
-  "The first name.",
-  "The last name.",
-  "Counts how many times the effect runs.",
-  "",
-  "The effect runs once now: prints `full name: Ada Lovelace`.",
-  "Counts this run.",
-  "Reads both signals, so both are dependencies.",
-  "Closes the effect.",
-  "",
-  "First write: the effect runs right away and prints the half-updated `Grace Lovelace`.",
-  "Second write: it runs again and prints `Grace Hopper`.",
-  "Three runs so far: the first one plus one per write.",
-  "",
-  "Starts a batch: effects are held until it ends.",
-  "This write is delivered later...",
-  "...and so is this one.",
-  "The batch ends: the effect runs ONCE and prints `full name: Alan Turing`.",
-  "Prints `runs with batch: 4`: two writes, one run.",
+note.en = '''
+As in the effect: `batch` needs a function (the `t` is its short name inside dxjs). Without it, the writes are done before `batch` starts, each one with its warning, and `Rui Silva` still appears.
+'''
+note.pt = '''
+Tal como no effect: o `batch` precisa de uma função (o `t` é o nome curto dela dentro do dxjs). Sem ela, as escritas são feitas antes de o `batch` começar, cada uma com o seu aviso, e o `Rui Silva` ainda aparece.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "held"
+code = '''
+import { signal, effect, batch } from "@dxjs/core";
+
+const first = signal("Ana");
+const last = signal("Silva");
+let runs = 0;
+effect(() => { runs++; first(); last(); });
+batch(() => {
+  first.set("Rui");
+  last.set("Costa");
+});
+console.log(runs);
+'''
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "first", value = "\"Ana\"" },
+  { name = "last", value = "\"Silva\"" },
+  { name = "runs", value = "1" },
 ]
-explanation = '''
-Without the batch the effect ran after each write and printed `Grace Lovelace`, a name that
-was never meant to exist. Inside the batch both writes landed first and the effect ran once,
-so the count went from 3 to 4 and the log jumped straight to `Alan Turing`.
+[unit.step.lesson.frames.note]
+en = "The effect runs when it is created, and follows the two names."
+pt = "O effect corre ao ser criado, e segue os dois nomes."
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "first", value = "\"Rui\"" },
+  { name = "last", value = "\"Silva\"" },
+  { name = "runs", value = "1" },
+]
+[unit.step.lesson.frames.note]
+en = "Inside the `batch`: the name changed, and the effect is left waiting."
+pt = "Dentro do `batch`: o nome mudou, e o effect fica à espera."
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "first", value = "\"Rui\"" },
+  { name = "last", value = "\"Costa\"" },
+  { name = "runs", value = "1" },
+]
+[unit.step.lesson.frames.note]
+en = "The second write. The effect was already waiting: it is not put there twice."
+pt = "A segunda escrita. O effect já estava à espera: não entra na lista duas vezes."
+
+[[unit.step.lesson.frames]]
+line = 10
+stack = [
+  { name = "first", value = "\"Rui\"" },
+  { name = "last", value = "\"Costa\"" },
+  { name = "runs", value = "2" },
+]
+[unit.step.lesson.frames.note]
+en = "The `batch` ends, and now it runs, once."
+pt = "O `batch` acaba, e agora sim, corre, uma vez."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "untrack"
+md.en = '''
+## `untrack`: read without following
+
+A search needs to know how many results fit on the page. But changing that number should not search again: only changing the text should.
+
+- `untrack(() => size())` reads the value, and the effect does not write it down;
+- `size.peek()` is the short form, for a signal.
+
+The value is always the one of the moment of the read. The effect just does not wake up because of it.
+'''
+md.pt = '''
+## `untrack`: ler sem seguir
+
+Uma pesquisa precisa de saber quantos resultados cabem na página. Mas mudar esse número não devia pesquisar outra vez: só mudar o texto é que devia.
+
+- o `untrack(() => size())` lê o valor, e o effect não o aponta;
+- o `size.peek()` é a forma curta, para uma signal.
+
+O valor é sempre o do momento da leitura. O effect é que não acorda por causa dele.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "search"
+code = '''
+import { signal, effect } from "@dxjs/core";
+
+const text = signal("fish");
+const size = signal(10);
+
+effect(() => {
+  console.log("search", text(), "- show", size.peek());
+});
+
+size.set(50);
+console.log("(silence)");
+text.set("rice");
+'''
+output = '''
+search fish - show 10
+(silence)
+search rice - show 50
+'''
+note.en = '''
+When the text changed, the effect ran and found the new size, 50.
+'''
+note.pt = '''
+Quando o texto mudou, o effect correu e encontrou o tamanho novo, 50.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "callbacks"
+md.en = '''
+## The hidden reads
+
+If your effect calls a function that **somebody else** gave you, what that function reads counts as if you had read it. Your effect starts to wake up for reasons that you do not see. When you call other people's code, wrap it in `untrack`.
+'''
+md.pt = '''
+## As leituras escondidas
+
+Se o teu effect chamar uma função que **outra pessoa** te deu, o que essa função ler conta como se fosses tu a ler. O teu effect passa a acordar por razões que não vês. Quando chamas código dos outros, embrulha-o em `untrack`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "hidden-read"
+code = '''
+import { signal, effect, untrack } from "@dxjs/core";
+
+const order = signal("fish");
+const language = signal("en");
+const say = (dish: string) => (language() === "en" ? "order: " : "pedido: ") + dish;
+
+effect(() => console.log("A", say(order())));
+effect(() => {
+  const dish = order();
+  console.log("B", untrack(() => say(dish)));
+});
+
+language.set("pt");
+order.set("tea");
+'''
+output = '''
+A order: fish
+B order: fish
+A pedido: fish
+B pedido: tea
+A pedido: tea
+'''
+note.en = '''
+A repeated the fish because `say` reads the language. If instead of writing it sent the order to the kitchen, there would be two plates of fish. B only wakes up with a new order.
+'''
+note.pt = '''
+O A repetiu o peixe porque o `say` lê a língua. Se em vez de escrever enviasse o pedido à cozinha, havia dois pratos de peixe. O B só acorda com um pedido novo.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "batch-count"
+question.en = "An effect reads `a` and `b`. Inside a `batch` you write three times to `a` and once to `b`. How many times does it run afterwards?"
+question.pt = "Um effect lê `a` e `b`. Dentro de um `batch` escreves três vezes em `a` e uma em `b`. Quantas vezes corre depois?"
+options = [
+  { en = "Four, one for each write", pt = "Quatro, uma por cada escrita" },
+  { en = "One", pt = "Uma" },
+  { en = "Two, one for each signal", pt = "Duas, uma por cada signal" },
+]
+answer = 1
+why.en = "The effect waits only once, however many the writes are. It sees the last values."
+why.pt = "O effect espera uma só vez, sejam quantas forem as escritas. Vê os últimos valores."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Several writes, one warning", pt = "Várias escritas, um aviso" },
+    { en = "`batch(() => { a.set(1); b.set(2); })`", pt = "`batch(() => { a.set(1); b.set(2); })`" },
+  ],
+  [
+    { en = "Read a signal without following it", pt = "Ler uma signal sem a seguir" },
+    { en = "`size.peek()`", pt = "`size.peek()`" },
+  ],
+  [
+    { en = "The same, for a computed or several reads", pt = "O mesmo, para um computed ou várias leituras" },
+    { en = "`untrack(() => total())`", pt = "`untrack(() => total())`" },
+  ],
+  [
+    { en = "Call other people's code in an effect", pt = "Chamar código dos outros num effect" },
+    { en = "`untrack(() => callback(value))`", pt = "`untrack(() => callback(value))`" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "dxjs-u04-x2-transfer"
+title = "The money in the middle"
+points = 15
+difficulty = 4
+task = "fix"
+entry = "createAccounts"
+intro = "Nobody should see half of a transfer."
+run_command = "node --experimental-transform-types main.ts"
+instructions = '''
+`createAccounts(wallet, savings)` has two accounts. Whoever follows the two sees, in each transfer, a moment in which the total is wrong. And a refused transfer, for lack of money, has already taken it out. **Fix** `save(amount)`:
+
+- it passes `amount` from the wallet to the savings, and whoever follows them is warned **once**;
+- if there is not enough in the wallet, it changes nothing and warns nobody;
+- it gives back `true` if it passed, and `false` if not.
+'''
+starter = '''
+import { signal, batch } from "@dxjs/core";
+
+export function createAccounts(startWallet: number, startSavings: number) {
+  const wallet = signal(startWallet);
+  const savings = signal(startSavings);
+  return {
+    wallet: () => wallet(),
+    savings: () => savings(),
+    save(amount: number): boolean {
+      wallet.update((n) => n - amount);
+      if (wallet() < 0) return false;
+      savings.update((n) => n + amount);
+      return true;
+    },
+  };
+}
+'''
+tests = '''
+import { effect as effectForTest } from "@dxjs/core";
+
+function follow(accounts: { wallet: () => number; savings: () => number }) {
+  const seen: number[][] = [];
+  effectForTest(() => {
+    seen.push([accounts.wallet(), accounts.savings()]);
+  });
+  return seen;
+}
+
+dxt.test("passes the money", () => {
+  const accounts = createAccounts(2000, 100);
+  dxt.equal(accounts.save(500), true);
+  dxt.equal([accounts.wallet(), accounts.savings()], [1500, 600]);
+});
+
+dxt.test("whoever follows never sees the middle", () => {
+  const accounts = createAccounts(2000, 0);
+  const seen = follow(accounts);
+  accounts.save(500);
+  accounts.save(300);
+  dxt.equal(seen, [[2000, 0], [1500, 500], [1200, 800]]);
+});
+
+dxt.test("refuses what there is not, without touching anything", () => {
+  const accounts = createAccounts(200, 0);
+  const seen = follow(accounts);
+  dxt.equal(accounts.save(500), false);
+  dxt.equal([accounts.wallet(), accounts.savings()], [200, 0]);
+  dxt.equal(seen, [[200, 0]]);
+});
+
+dxt.test("everything in the wallet can be saved", () => {
+  const accounts = createAccounts(200, 0);
+  dxt.equal(accounts.save(200), true);
+  dxt.equal([accounts.wallet(), accounts.savings()], [0, 200]);
+});
+'''
+hints = [
+  { en = "Ask first, and write afterwards.", pt = "Pergunta primeiro, e escreve depois." },
+  { en = "The two writes go inside the same `batch(() => { … })`.", pt = "As duas escritas vão dentro do mesmo `batch(() => { … })`." },
+]
+[unit.step.pt]
+title = "O dinheiro a meio caminho"
+intro = "Ninguém devia ver meia transferência."
+instructions = '''
+O `createAccounts(wallet, savings)` tem duas contas. Quem segue as duas vê, em cada transferência, um momento em que o total está errado. E uma transferência recusada, por falta de dinheiro, já o tirou. **Corrige** o `save(amount)`:
+
+- passa `amount` da carteira para a poupança, e quem as segue é avisado **uma vez**;
+- se não houver que chegue na carteira, não muda nada e não avisa ninguém;
+- devolve `true` se passou, e `false` se não.
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+import { signal, batch } from "@dxjs/core";
+
+export function createAccounts(startWallet: number, startSavings: number) {
+  const wallet = signal(startWallet);
+  const savings = signal(startSavings);
+  return {
+    wallet: () => wallet(),
+    savings: () => savings(),
+    save(amount: number): boolean {
+      if (wallet() < amount) return false;
+      batch(() => {
+        wallet.update((n) => n - amount);
+        savings.update((n) => n + amount);
+      });
+      return true;
+    },
+  };
+}
+'''
+justification = '''
+A question and two writes, with one warning to each one who follows.
+'''
+justification_pt = '''
+Uma pergunta e duas escritas, com um aviso a cada um que segue.
 '''
 
 [[unit.step]]
-kind = "drill"
-id = "dxjs-u04-d2-untrack"
-title = "Read without subscribing"
-points = 10
+kind = "challenge"
+id = "dxjs-u04-x3-search"
+title = "Search only when the text changes"
+points = 20
 difficulty = 4
-placeholder_policy = "shown"
+task = "complete"
+entry = "liveSearch"
+intro = "The page size and the search itself do not wake you up."
 run_command = "node --experimental-transform-types main.ts"
-intro = '''
-A search effect needs the page size to build its request, but changing the page size alone
-should not trigger a search. `untrack` reads the value without making it a dependency.
+instructions = '''
+**Complete** `liveSearch(text, size, search)`:
+
+- it calls `search(text, size)` now, and whenever the **text** changes. The spaces at the ends do not count: from `"fish"` to `"fish "` nothing changed;
+- with an empty text it does not search;
+- a change of `size()` does not search, but the next search uses the new size;
+- `search` is other people's code: the signals it reads must not wake up the effect;
+- it gives back the function to stop.
 '''
-prompt = '''
-Run a search effect that depends on `query` but only reads `pageSize`. Change the page size,
-then the query, and finally peek at the page size.
+starter = '''
+import { computed, effect, untrack } from "@dxjs/core";
 
-**Why:** controlling exactly which values wake an effect is how you avoid surprise re-runs.
+export function liveSearch(
+  text: () => string,
+  size: () => number,
+  search: (text: string, size: number) => void,
+): () => void {
+  const clean = computed(() => text().trim());
+  return effect(() => {
+    // TODO
+  });
+}
 '''
-target = '''
-import { signal, effect, untrack } from "@dxjs/core";
+tests = '''
+import { signal as signalForTest } from "@dxjs/core";
 
-const query = signal("dx");
-const pageSize = signal(10);
+function setup(first: string) {
+  const text = signalForTest(first);
+  const size = signalForTest(10);
+  const calls: string[] = [];
+  const stop = liveSearch(text, size, (t, n) => calls.push(t + ":" + n));
+  return { text, size, calls, stop };
+}
 
-effect(() => {
-  const size = untrack(() => pageSize());
-  console.log("search", query(), "size", size);
+dxt.test("searches now and when the text changes", () => {
+  const { text, calls } = setup("fish");
+  text.set("rice");
+  dxt.equal(calls, ["fish:10", "rice:10"]);
 });
 
-pageSize.set(50);
-query.set("dxjs");
-console.log("peek:", pageSize.peek());
+dxt.test("the size does not search, but it is used", () => {
+  const { text, size, calls } = setup("fish");
+  size.set(50);
+  dxt.equal(calls, ["fish:10"]);
+  text.set("rice");
+  dxt.equal(calls, ["fish:10", "rice:50"]);
+});
+
+dxt.test("spaces at the ends are not a change", () => {
+  const { text, calls } = setup(" fish");
+  text.set("fish ");
+  text.set("  fish  ");
+  dxt.equal(calls, ["fish:10"]);
+});
+
+dxt.test("with nothing written it does not search", () => {
+  const { text, calls } = setup("   ");
+  dxt.equal(calls, []);
+  text.set("tea");
+  text.set("");
+  dxt.equal(calls, ["tea:10"]);
+});
+
+dxt.test("what the search reads does not wake it up", () => {
+  const text = signalForTest("fish");
+  const language = signalForTest("en");
+  const calls: string[] = [];
+  liveSearch(text, () => 5, (t) => calls.push(t + "/" + language()));
+  language.set("pt");
+  dxt.equal(calls, ["fish/en"]);
+  text.set("tea");
+  dxt.equal(calls, ["fish/en", "tea/pt"]);
+});
+
+dxt.test("stops", () => {
+  const { text, calls, stop } = setup("fish");
+  stop();
+  text.set("rice");
+  dxt.equal(calls, ["fish:10"]);
+});
 '''
-line_comments = [
-  "Imports `untrack`.",
-  "",
-  "What the user typed; the effect depends on it.",
-  "The page size; read but not tracked.",
-  "",
-  "The effect runs now.",
-  "`untrack` reads `pageSize` with tracking switched off: no dependency is recorded.",
-  "Reads `query` normally, so it IS a dependency. Prints `search dx size 10`.",
-  "Closes the effect.",
-  "",
-  "The page size changes, but the effect does not depend on it: nothing is printed.",
-  "The query changes: the effect runs and picks up the current size, `search dxjs size 50`.",
-  "`.peek()` is the one-signal shorthand for an untracked read: prints `peek: 50`.",
+hints = [
+  { en = "Read `clean()` normally: a computed that gives the same value does not wake up the effect.", pt = "Lê o `clean()` normalmente: um computed que dá o mesmo valor não acorda o effect." },
+  { en = "`size()` and the call of `search` can go together in one `untrack`.", pt = "O `size()` e a chamada do `search` podem ir juntos num só `untrack`." },
 ]
-explanation = '''
-The output was `search dx size 10`, `search dxjs size 50` and `peek: 50`. The page-size write
-alone woke nobody; the next query change ran the effect, which read the page size as it was at
-that moment.
+[unit.step.pt]
+title = "Pesquisar só quando o texto muda"
+intro = "O tamanho da página e a própria pesquisa não te acordam."
+instructions = '''
+**Completa** o `liveSearch(text, size, search)`:
+
+- chama `search(text, size)` agora, e sempre que o **texto** muda. Os espaços das pontas não contam: de `"fish"` para `"fish "` não mudou nada;
+- com o texto vazio não pesquisa;
+- uma mudança do `size()` não pesquisa, mas a pesquisa seguinte usa o tamanho novo;
+- o `search` é código dos outros: as signals que ele lê não podem acordar o effect;
+- devolve a função para parar.
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+import { computed, effect, untrack } from "@dxjs/core";
+
+export function liveSearch(
+  text: () => string,
+  size: () => number,
+  search: (text: string, size: number) => void,
+): () => void {
+  const clean = computed(() => text().trim());
+  return effect(() => {
+    const words = clean();
+    if (words !== "") untrack(() => search(words, size()));
+  });
+}
+'''
+justification = '''
+Each change of the text cuts the spaces of its n letters. The effect itself only makes one comparison and one call.
+'''
+justification_pt = '''
+Cada mudança do texto corta os espaços das suas n letras. O effect em si só faz uma comparação e uma chamada.
 '''
 
 [[unit.step]]
 kind = "challenge"
 id = "dxjs-u04-x1-watch"
-title = "watch: new value, previous value"
+title = "watch: the new value and the old one"
 points = 25
 difficulty = 4
+task = "write"
 entry = "watch"
-intro = '''
-`watch` turns any reactive expression into a change listener: it skips the first value and
-then calls back with the new and the previous value on every change. The callback is foreign
-code, so it must run untracked.
-'''
+intro = "A tool that dxjs does not have, and that you can make."
+run_command = "node --experimental-transform-types main.ts"
 instructions = '''
-## Your turn
+**Write** `watch(source, callback)`:
 
-Implement `watch`:
+- it follows `source()`, which can read any signals and computeds;
+- it does **not** call `callback` for the first value. Afterwards, on each change, it calls `callback(newValue, previousValue)`;
+- a write that leaves the value the same calls nothing;
+- the signals that `callback` reads must not wake up the watcher;
+- it gives back the function to stop.
 
-```ts
-export function watch<T>(
-  source: () => T,
-  callback: (value: T, previous: T) => void,
-): () => void
-```
-
-- Follow `source` (it can read any signals and computeds) with an effect.
-- Do **not** call `callback` for the initial value. On each later change call
-  `callback(newValue, previousValue)`.
-- A write that leaves `source()` equal to before (same signal value) causes no call.
-- Run `callback` with **`untrack`**: signals it reads must not become dependencies of the
-  watcher.
-- Return the disposer: after calling it, no more callbacks.
-
-Example: `watch(() => count(), (v, p) => log.push(p + "→" + v))`, then `count.set(1)` and
-`count.set(5)` → log is `["0→1", "1→5"]`.
+`watch(() => count(), (v, p) => log.push(p + "→" + v))`, and then `count.set(1)` and `count.set(5)` → `["0→1", "1→5"]`.
 '''
 starter = '''
 import { effect, untrack } from "@dxjs/core";
@@ -1498,8 +3082,27 @@ dxt.test("the disposer stops the callbacks", () => {
   dxt.equal(calls, 1);
 });
 '''
+hints = [
+  { en = "Two variables outside the effect: is it the first time, and what was the previous value.", pt = "Duas variáveis fora do effect: se é a primeira vez, e qual era o valor anterior." },
+  { en = "Keep the new value as «previous» **before** you call `callback`.", pt = "Guarda o valor novo como «anterior» **antes** de chamares o `callback`." },
+]
+[unit.step.pt]
+title = "watch: o valor novo e o antigo"
+intro = "Uma ferramenta que o dxjs não tem, e que tu podes fazer."
+instructions = '''
+**Escreve** o `watch(source, callback)`:
 
+- segue o `source()`, que pode ler quaisquer signals e computeds;
+- **não** chama o `callback` para o primeiro valor. Depois, a cada mudança, chama `callback(valorNovo, valorAnterior)`;
+- uma escrita que deixa o valor igual não chama nada;
+- as signals que o `callback` lê não podem acordar o watcher;
+- devolve a função para parar.
+
+`watch(() => count(), (v, p) => log.push(p + "→" + v))`, e depois `count.set(1)` e `count.set(5)` → `["0→1", "1→5"]`.
+'''
 [unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
 solution = '''
 import { effect, untrack } from "@dxjs/core";
 
@@ -1520,268 +3123,716 @@ export function watch<T>(source: () => T, callback: (value: T, previous: T) => v
   });
 }
 '''
-time = "O(1)"
-space = "O(1)"
 justification = '''
-Each change costs one evaluation of `source` plus the callback, so the watcher adds **O(1)**
-work and keeps one previous value, **O(1)** space. Two details make it correct: the effect's
-first run only records the starting value, and `untrack` around the callback keeps its reads
-out of the dependency set, so the watcher wakes only when `source` changes. An equal write
-never reaches the effect at all, because the signal filters it out.
+Each change reads `source` once and calls `callback` once. The watcher keeps only one value, the previous one.
+'''
+justification_pt = '''
+Cada mudança lê o `source` uma vez e chama o `callback` uma vez. O watcher guarda só um valor, o anterior.
 '''
 
 [[unit]]
 id = "dxjs-u05-owners"
-title = "The owner tree and teardown"
-level = "intermediate"
-difficulty = 5
+title = "Owners: stopping everything at once"
 intro = '''
-Every effect and computed belongs to an owner, and disposing the owner tears down everything
-inside it, in order. `createRoot` gives you an owner of your own: the shape of a store.
+A screen turns on effects, timers, subscriptions. When the person leaves, all of it has to stop, or the program keeps working for nobody. Instead of keeping a list of things to turn off, in dxjs each effect has an **owner**: when the owner goes, everything that is his goes too.
 '''
-concepts = '''
-## The idea
+difficulty = 5
+level = "intermediate"
 
-Reactive code creates things that keep running: effects that listen, subscriptions that
-deliver, timers that fire. If nothing ever stops them, a long-running app leaks memory and
-does work for screens nobody sees. dxjs answers with **ownership**: every effect or computed
-is owned by the scope that was active when it was created, and disposing a scope disposes
-everything it owns, recursively. Teardown is deterministic, never left to chance.
-
-## How dxjs does it
-
-```ts
-import { createRoot, effect, onCleanup } from "@dxjs/core";
-
-const dispose = createRoot((dispose) => {
-  effect(() => console.log("tick", ticks()));   // owned by the root
-  onCleanup(() => console.log("bye"));          // runs when the root is disposed
-  return dispose;
-});
-
-dispose();   // disposes the effect, then runs the cleanups
-```
-
-- `createRoot(fn)` creates a scope with no parent, runs `fn(dispose)` inside it and returns
-  what `fn` returns. Reads inside `fn` itself are not tracked.
-- `onCleanup(fn)` registers teardown on the **current owner**: a root, an effect or a
-  computed. Outside any owner it does nothing.
-- An effect is itself an owner. Effects created *inside* an effect are disposed before each
-  re-run of the outer one, so nested work is always rebuilt fresh, never duplicated.
-- Components (later units) run inside a root that `mount` creates, which is why unmounting
-  stops everything they started.
-
-## What is special or tricky
-
-- **A store is a root.** When a module creates long-lived state with effects, wrap it in
-  `createRoot` and hand out its `dispose`. Tests and hot reload can then throw it away.
-- **Order of teardown:** owned children first, then the owner's own cleanups.
-- **`onCleanup` must run inside the owner.** Registering it later, from a callback, attaches
-  it to whatever owner is current at that moment (often none).
-- **Disposed means gone.** A disposed effect never runs again, even if its signals change.
-
-## What you will practise
-
-You will dispose a root with an effect and a cleanup, watch nested effects being replaced
-when their parent re-runs, and then connect a price feed whose subscription and alerts all
-stop with one `dispose`.
+[unit.pt]
+title = "Donos: parar tudo de uma vez"
+intro = '''
+Um ecrã liga effects, temporizadores, subscrições. Quando a pessoa sai, tudo isso tem de parar, ou o programa fica a trabalhar para ninguém. Em vez de guardares uma lista de coisas para desligar, no dxjs cada effect tem um **dono**: quando o dono se vai embora, vai tudo o que é dele.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "dxjs-u05-c1-ownership"
-title = "Who owns this effect?"
+id = "dxjs-u05-lesson"
+title = "Who created it, looks after it"
 points = 5
 difficulty = 5
 intro = '''
-The owner of an effect is simply the reactive scope that was running when the effect was
-created. That one rule builds a tree, and the tree decides what gets cleaned up and when.
+One call that turns everything off, in the right order.
 '''
-body = '''
-## A tree of scopes
-
-```ts
-createRoot((dispose) => {           // root
-  effect(() => {                    // ├─ outer effect
-    const r = room();
-    effect(() => listen(r));        // │  └─ inner effect (rebuilt on every outer run)
-  });
-  computed(() => expensive());      // └─ computed
-  return dispose;
-});
-```
-
-- Disposing the root disposes the outer effect (and so the inner one) and the computed.
-- When `room` changes, the outer effect first disposes its children, so the old inner
-  effect stops before the new one starts.
-
-## Cleanups
-
-Return a function from an effect or call `onCleanup(fn)` in any owner. Cleanups run when the
-owner re-runs (effects) or is disposed, after its children are gone.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "dxjs-u05-d1-root"
-title = "Dispose a root"
-points = 10
-difficulty = 5
-placeholder_policy = "shown"
-run_command = "node --experimental-transform-types main.ts"
+[unit.step.pt]
+title = "Quem criou, toma conta"
 intro = '''
-A root owns an effect and a cleanup. One call to its `dispose` stops the effect and runs the
-cleanup, and later writes reach nobody.
+Uma chamada que desliga tudo, pela ordem certa.
 '''
-prompt = '''
-Create a root with an effect that logs a signal and an `onCleanup`. Write the signal, dispose
-the root, and write it again.
 
-**Why:** `createRoot` plus `dispose` is the pattern every store and every mounted component
-uses for deterministic teardown.
+[[unit.step.lesson]]
+kind = "text"
+id = "root"
+md.en = '''
+## A root
+
+`createRoot((dispose) => { … })` creates an owner. Every effect and computed created **inside** the function belongs to it. The `dispose` that you receive stops them all.
+
+`createRoot` gives back what your function gives back. So return `dispose`, or you will have no way to turn it off.
 '''
-target = '''
-import { signal, effect, onCleanup, createRoot } from "@dxjs/core";
+md.pt = '''
+## Uma raiz
 
-const ticks = signal(0);
+O `createRoot((dispose) => { … })` cria um dono. Todos os effects e computeds criados **dentro** da função são dele. O `dispose` que recebes pára-os a todos.
+
+O `createRoot` devolve o que a tua função devolver. Por isso devolve o `dispose`, ou não terás maneira de o desligar.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "one-dispose"
+code = '''
+import { signal, effect, createRoot } from "@dxjs/core";
+
+const orders = signal(0);
 
 const dispose = createRoot((dispose) => {
-  effect(() => {
-    console.log("tick", ticks());
-  });
-  onCleanup(() => console.log("root cleaned up"));
+  effect(() => console.log("kitchen:", orders()));
+  effect(() => console.log("till:", orders() * 2500));
   return dispose;
 });
 
-ticks.set(1);
+orders.set(1);
 dispose();
-ticks.set(2);
-console.log("after dispose nothing is listening");
+orders.set(2);
+console.log("closed");
 '''
-line_comments = [
-  "Imports `onCleanup` and `createRoot` as well.",
-  "",
-  "A signal that lives outside the root.",
-  "",
-  "Creates a root; `fn` receives the root's own `dispose` and we hand it back out.",
-  "This effect is created inside the root, so the root owns it.",
-  "Prints `tick 0` now and on each change.",
-  "Closes the effect.",
-  "Registers a cleanup on the root itself.",
-  "Returns the disposer, which `createRoot` returns to us.",
-  "Closes the root.",
-  "",
-  "The owned effect runs: prints `tick 1`.",
-  "Disposes the root: first the effect, then the cleanup prints `root cleaned up`.",
-  "The effect is gone, so this write prints nothing.",
-  "Confirms the silence.",
+output = '''
+kitchen: 0
+till: 0
+kitchen: 1
+till: 2500
+closed
+'''
+note.en = '''
+Two effects, one `dispose`. With twenty it would be the same.
+'''
+note.pt = '''
+Dois effects, um `dispose`. Com vinte era igual.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "forgot-dispose"
+code = '''
+import { signal, effect, createRoot } from "@dxjs/core";
+
+const orders = signal(0);
+
+const dispose: any = createRoot(() => {
+  effect(() => console.log("kitchen:", orders()));
+});
+dispose();
+'''
+error = "dispose is not a function"
+fixed = '''
+import { signal, effect, createRoot } from "@dxjs/core";
+
+const orders = signal(0);
+
+const dispose = createRoot((dispose) => {
+  effect(() => console.log("kitchen:", orders()));
+  return dispose;
+});
+dispose();
+'''
+note.en = '''
+The function gave nothing back, and so `createRoot` gave `undefined`. The `any` hid the mistake: without it, TypeScript would have warned you.
+'''
+note.pt = '''
+A função não devolveu nada, e por isso o `createRoot` deu `undefined`. O `any` escondeu o erro: sem ele, o TypeScript tinha-te avisado.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "cleanup"
+md.en = '''
+## `onCleanup`: what is not an effect
+
+A subscription or a timer do not belong to dxjs, and it does not know how to turn them off. `onCleanup(fn)` hands your function to the current owner: «when you go, call this».
+
+First the effects inside stop, and then the cleanups of the owner run, in the order in which you wrote them.
+'''
+md.pt = '''
+## `onCleanup`: o que não é um effect
+
+Uma subscrição ou um temporizador não são do dxjs, e ele não sabe desligá-los. O `onCleanup(fn)` entrega a tua função ao dono actual: «quando te fores embora, chama isto».
+
+Primeiro param os effects de dentro, e depois correm as limpezas do dono, pela ordem em que as escreveste.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "cleanup-order"
+code = '''
+import { effect, onCleanup, createRoot } from "@dxjs/core";
+
+const dispose = createRoot((dispose) => {
+  onCleanup(() => console.log("turn off the lights"));
+  onCleanup(() => console.log("lock the door"));
+  effect(() => {
+    console.log("stove on");
+    return () => console.log("stove off");
+  });
+  return dispose;
+});
+
+console.log("--");
+dispose();
+dispose();
+'''
+output = '''
+stove on
+--
+stove off
+turn off the lights
+lock the door
+'''
+note.en = '''
+The second `dispose()` did nothing: the root was already closed.
+'''
+note.pt = '''
+O segundo `dispose()` não fez nada: a raiz já estava fechada.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "too-late"
+code = '''
+import { onCleanup, createRoot } from "@dxjs/core";
+
+const later: (() => void)[] = [];
+
+const dispose = createRoot((dispose) => {
+  onCleanup(() => console.log("cleanup 1"));
+  later.push(() => onCleanup(() => console.log("cleanup 2")));
+  return dispose;
+});
+
+for (const fn of later) fn();
+dispose();
+console.log("the end");
+'''
+output = '''
+cleanup 1
+the end
+'''
+note.en = '''
+The «current owner» is the one that is running **at that moment**. A function called later, by a click or a timer, no longer has an owner: `onCleanup` there does nothing, and does not complain.
+'''
+note.pt = '''
+O «dono actual» é o que está a correr **nesse momento**. Uma função chamada mais tarde, por um clique ou um temporizador, já não tem dono: ali o `onCleanup` não faz nada, e não se queixa.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "nested"
+md.en = '''
+## An effect is an owner too
+
+If you create an effect inside another, the inner one belongs to the outer one. Each time the outer one runs again, the inner ones of the previous run are stopped **before**. There is never one too many.
+'''
+md.pt = '''
+## Um effect também é dono
+
+Se criares um effect dentro de outro, o de dentro é do de fora. De cada vez que o de fora corre outra vez, os de dentro da corrida anterior são parados **antes**. Nunca há um a mais.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "nested-run"
+code = '''
+import { signal, effect } from "@dxjs/core";
+
+const table = signal(1);
+const bill = signal(0);
+
+effect(() => {
+  const number = table();
+  console.log("table", number);
+  effect(() => console.log("  bill of", number, "is", bill()));
+});
+
+bill.set(2500);
+table.set(4);
+bill.set(300);
+'''
+output = '''
+table 1
+  bill of 1 is 0
+  bill of 1 is 2500
+table 4
+  bill of 4 is 2500
+  bill of 4 is 300
+'''
+note.en = '''
+The last 300 appears once, for table 4. The effect of table 1 went away when the table changed.
+'''
+note.pt = '''
+O último 300 aparece uma vez, na mesa 4. O effect da mesa 1 foi-se embora quando a mesa mudou.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "tree"
+code = '''
+import { signal, effect, createRoot } from "@dxjs/core";
+
+const table = signal(1);
+const dispose = createRoot((dispose) => {
+  effect(() => {
+    const number = table();
+    effect(() => console.log("bill of", number));
+  });
+  return dispose;
+});
+table.set(4);
+dispose();
+'''
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "root", value = "\"open\"" },
 ]
-explanation = '''
-The output was `tick 0`, `tick 1`, `root cleaned up` and the final line. One `dispose()`
-stopped the effect and ran the cleanup; the write of `2` found no listeners.
+[unit.step.lesson.frames.note]
+en = "The root is born. From here on, it is the current owner."
+pt = "Nasce a raiz. Daqui para a frente, é ela o dono actual."
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "root", value = "\"open\"" },
+  { name = "outer", value = "\"table 1\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The outer effect belongs to the root."
+pt = "O effect de fora é da raiz."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "root", value = "\"open\"" },
+  { name = "outer", value = "\"table 1\"" },
+  { name = "inner", value = "\"bill of 1\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The inner one was created while the outer one was running: it belongs to it."
+pt = "O de dentro foi criado enquanto o de fora corria: é dele."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "root", value = "\"open\"" },
+  { name = "outer", value = "\"table 4\"" },
+  { name = "inner", value = "\"bill of 4\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The outer one runs again: it stops its inner one, and creates another."
+pt = "O de fora corre outra vez: pára o seu de dentro, e cria outro."
+
+[[unit.step.lesson.frames]]
+line = 12
+stack = [
+  { name = "root", value = "\"closed\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Closing the root closes the outer one, and with it the inner one. Nothing is left."
+pt = "Fechar a raiz fecha o de fora, e com ele o de dentro. Não fica nada."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "store"
+md.en = '''
+## A store is a root
+
+A store that turns something on should be a root, and give `dispose` to whoever created it. A root is always independent: even created inside another, it only closes when you call **its** `dispose`.
+'''
+md.pt = '''
+## Um store é uma raiz
+
+Um store que liga alguma coisa devia ser uma raiz, e dar o `dispose` a quem o criou. Uma raiz é sempre independente: mesmo criada dentro de outra, só fecha quando chamas o `dispose` **dela**.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "store-run"
+code = '''
+import { signal, computed, onCleanup, createRoot } from "@dxjs/core";
+
+const bell = {
+  ring: () => {},
+  onRing(fn: () => void) {
+    bell.ring = fn;
+    return () => {
+      bell.ring = () => {};
+    };
+  },
+};
+
+function createDoor() {
+  return createRoot((dispose) => {
+    const people = signal(0);
+    const full = computed(() => people() >= 2);
+    onCleanup(bell.onRing(() => people.update((n) => n + 1)));
+    return { people: () => people(), full, dispose };
+  });
+}
+
+const door = createDoor();
+bell.ring();
+bell.ring();
+console.log(door.people(), door.full());
+door.dispose();
+bell.ring();
+console.log(door.people());
+'''
+output = '''
+2 true
+2
+'''
+note.en = '''
+After `dispose()` the bell rings, and nobody counts. The value that was there can still be read.
+'''
+note.pt = '''
+Depois do `dispose()` a campainha toca, e ninguém conta. O valor que lá estava ainda se pode ler.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "who-owns"
+question.en = "You call `effect(…)` inside the function of a button click, much after the root was created. Who stops this effect when the root is closed?"
+question.pt = "Chamas `effect(…)` dentro da função de um clique num botão, muito depois de a raiz ser criada. Quem pára este effect quando a raiz fecha?"
+options = [
+  { en = "The root: the button is inside it", pt = "A raiz: o botão está dentro dela" },
+  { en = "dxjs, when nobody is looking at it", pt = "O dxjs, quando ninguém estiver a olhar" },
+  { en = "Nobody: at the time of the click there is no owner. Keep what `effect` gives back", pt = "Ninguém: na altura do clique não há dono. Guarda o que o `effect` devolve" },
+]
+answer = 2
+why.en = "The owner is who is running when the effect is **created**, and not where the code is written."
+why.pt = "O dono é quem está a correr quando o effect é **criado**, e não o sítio onde o código está escrito."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Group, to turn off together", pt = "Juntar, para desligar tudo" },
+    { en = "`createRoot((dispose) => { … return dispose; })`", pt = "`createRoot((dispose) => { … return dispose; })`" },
+  ],
+  [
+    { en = "Turn off what is not from dxjs", pt = "Desligar o que não é do dxjs" },
+    { en = "`onCleanup(() => clearInterval(id))`", pt = "`onCleanup(() => clearInterval(id))`" },
+  ],
+  [
+    { en = "Turn off a subscription", pt = "Desligar uma subscrição" },
+    { en = "`onCleanup(feed.subscribe(fn))`", pt = "`onCleanup(feed.subscribe(fn))`" },
+  ],
+  [
+    { en = "A store that turns things on", pt = "Um store que liga coisas" },
+    { en = "A root, with `dispose` in what it gives back", pt = "Uma raiz, com o `dispose` no que devolve" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "dxjs-u05-x2-oven"
+title = "The timer that never stops"
+points = 15
+difficulty = 5
+task = "fix"
+entry = "createOven"
+intro = "The cleanup was handed to nobody."
+run_command = "node --experimental-transform-types main.ts"
+instructions = '''
+`createOven(clock)` heats up 10 degrees per second, from 20, and stops heating at `target`. The `dispose` does nothing: the clock goes on ticking, and the effect goes on running. **Fix** it, with everything inside a root.
+
+- `clock.every(ms, fn)` calls `fn` from time to time, and gives back the function that stops it;
+- `onReady()` is called when the oven reaches the `target`, once;
+- after `dispose()`, the clock has nobody to call, and a change of `target` calls nothing.
+'''
+starter = '''
+import { signal, computed, effect, onCleanup, createRoot } from "@dxjs/core";
+
+export interface Clock {
+  every(ms: number, fn: () => void): () => void;
+}
+
+export function createOven(clock: Clock, target: () => number, onReady: () => void) {
+  const degrees = signal(20);
+  const ready = computed(() => degrees() >= target());
+  const stop = clock.every(1000, () => {
+    if (!ready()) degrees.update((d) => d + 10);
+  });
+  onCleanup(stop);
+  effect(() => {
+    if (ready()) onReady();
+  });
+  return { degrees: () => degrees(), dispose: () => {} };
+}
+'''
+tests = '''
+import { signal as signalForTest } from "@dxjs/core";
+
+function fakeClock() {
+  const running = new Set<() => void>();
+  return {
+    every(_ms: number, fn: () => void) {
+      running.add(fn);
+      return () => {
+        running.delete(fn);
+      };
+    },
+    tick(times: number) {
+      for (let i = 0; i < times; i++) for (const fn of [...running]) fn();
+    },
+    running: () => running.size,
+  };
+}
+
+dxt.test("heats up to the target", () => {
+  const clock = fakeClock();
+  const oven = createOven(clock, () => 50, () => {});
+  clock.tick(2);
+  dxt.equal(oven.degrees(), 40);
+  clock.tick(5);
+  dxt.equal(oven.degrees(), 50);
+});
+
+dxt.test("says that it is ready, once", () => {
+  const clock = fakeClock();
+  let times = 0;
+  createOven(clock, () => 40, () => times++);
+  clock.tick(1);
+  dxt.equal(times, 0);
+  clock.tick(4);
+  dxt.equal(times, 1);
+});
+
+dxt.test("dispose stops the clock", () => {
+  const clock = fakeClock();
+  const oven = createOven(clock, () => 100, () => {});
+  clock.tick(1);
+  oven.dispose();
+  dxt.equal(clock.running(), 0);
+  clock.tick(3);
+  dxt.equal(oven.degrees(), 30);
+});
+
+dxt.test("dispose stops the effect", () => {
+  const clock = fakeClock();
+  const target = signalForTest(100);
+  let times = 0;
+  const oven = createOven(clock, target, () => times++);
+  oven.dispose();
+  target.set(10);
+  dxt.equal(times, 0);
+});
+
+dxt.test("each oven has its own", () => {
+  const clock = fakeClock();
+  const a = createOven(clock, () => 100, () => {});
+  const b = createOven(clock, () => 100, () => {});
+  a.dispose();
+  clock.tick(1);
+  dxt.equal([a.degrees(), b.degrees()], [20, 30]);
+});
+'''
+hints = [
+  { en = "`onCleanup` outside an owner does nothing. Who is the owner here?", pt = "O `onCleanup` fora de um dono não faz nada. Quem é aqui o dono?" },
+  { en = "`return createRoot((dispose) => { … return { degrees: …, dispose }; })`.", pt = "`return createRoot((dispose) => { … return { degrees: …, dispose }; })`." },
+]
+[unit.step.pt]
+title = "O temporizador que nunca pára"
+intro = "A limpeza foi entregue a ninguém."
+instructions = '''
+O `createOven(clock)` aquece 10 graus por segundo, a partir de 20, e deixa de aquecer no `target`. O `dispose` não faz nada: o relógio continua a bater, e o effect continua a correr. **Corrige-o**, com tudo dentro de uma raiz.
+
+- o `clock.every(ms, fn)` chama a `fn` de tempos a tempos, e devolve a função que o pára;
+- o `onReady()` é chamado quando o forno chega ao `target`, uma vez;
+- depois do `dispose()`, o relógio não tem ninguém para chamar, e uma mudança do `target` não chama nada.
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+import { signal, computed, effect, onCleanup, createRoot } from "@dxjs/core";
+
+export interface Clock {
+  every(ms: number, fn: () => void): () => void;
+}
+
+export function createOven(clock: Clock, target: () => number, onReady: () => void) {
+  return createRoot((dispose) => {
+    const degrees = signal(20);
+    const ready = computed(() => degrees() >= target());
+    const stop = clock.every(1000, () => {
+      if (!ready()) degrees.update((d) => d + 10);
+    });
+    onCleanup(stop);
+    effect(() => {
+      if (ready()) onReady();
+    });
+    return { degrees: () => degrees(), dispose };
+  });
+}
+'''
+justification = '''
+Each second does one question and one write. Closing stops one clock and one effect.
+'''
+justification_pt = '''
+Cada segundo faz uma pergunta e uma escrita. Fechar pára um relógio e um effect.
 '''
 
 [[unit.step]]
-kind = "drill"
-id = "dxjs-u05-d2-nested"
-title = "Nested effects are rebuilt"
-points = 10
+kind = "challenge"
+id = "dxjs-u05-x3-tables"
+title = "One effect for each table"
+points = 20
 difficulty = 5
-placeholder_policy = "shown"
+task = "complete"
+entry = "followTables"
+intro = "When the tables change, the old effects have to go."
 run_command = "node --experimental-transform-types main.ts"
-intro = '''
-An inner effect created by an outer one belongs to it. When the outer effect re-runs, the old
-inner effect is disposed before a new one is created, so there is never more than one.
+instructions = '''
+**Complete** `followTables(tables, say)`. `tables()` gives the open tables, `{ name, guests }`, in which `guests()` is a read.
+
+- for each table it calls `say("Window: 2")`, with the name and the guests, now and whenever the guests of **that** table change. The others are not repeated;
+- when the list changes, it says again the ones that are open, and the ones that left are never heard again;
+- it gives back a function that stops everything.
 '''
-prompt = '''
-Join a room with an outer effect that creates an inner effect for the room's messages. Send a
-message, change the room, and send another.
+starter = '''
+import { effect } from "@dxjs/core";
 
-**Why:** this is how a component that depends on a route parameter rebuilds its subscriptions
-without leaking the old ones.
-'''
-target = '''
-import { signal, effect } from "@dxjs/core";
+export type Table = { name: string; guests: () => number };
 
-const room = signal("lobby");
-const message = signal("hello");
-
-effect(() => {
-  const r = room();
-  console.log("joined", r);
-  effect(() => {
-    console.log(r + ":", message());
+export function followTables(tables: () => Table[], say: (text: string) => void): () => void {
+  return effect(() => {
+    for (const table of tables()) {
+      // TODO: follow this table, without waking up the others
+    }
   });
+}
+'''
+tests = '''
+import { signal as signalForTest } from "@dxjs/core";
+
+function setup() {
+  const windowGuests = signalForTest(2);
+  const doorGuests = signalForTest(4);
+  const windowTable = { name: "Window", guests: windowGuests };
+  const doorTable = { name: "Door", guests: doorGuests };
+  const tables = signalForTest([windowTable, doorTable]);
+  let said: string[] = [];
+  const stop = followTables(tables, (t) => said.push(t));
+  const take = () => {
+    const now = said;
+    said = [];
+    return now;
+  };
+  return { windowGuests, doorGuests, windowTable, doorTable, tables, take, stop };
+}
+
+dxt.test("says each table at first", () => {
+  dxt.equal(setup().take(), ["Window: 2", "Door: 4"]);
 });
 
-message.set("hi there");
-room.set("kitchen");
-message.set("dinner is ready");
+dxt.test("only the table that changed", () => {
+  const s = setup();
+  s.take();
+  s.doorGuests.set(5);
+  dxt.equal(s.take(), ["Door: 5"]);
+  s.windowGuests.set(1);
+  dxt.equal(s.take(), ["Window: 1"]);
+});
+
+dxt.test("a table that left is not heard again", () => {
+  const s = setup();
+  s.take();
+  s.tables.set([s.doorTable]);
+  dxt.equal(s.take(), ["Door: 4"]);
+  s.windowGuests.set(9);
+  dxt.equal(s.take(), []);
+});
+
+dxt.test("nothing is said twice after the list changes", () => {
+  const s = setup();
+  s.tables.set([s.doorTable, s.windowTable]);
+  s.tables.set([s.windowTable, s.doorTable]);
+  s.take();
+  s.doorGuests.set(8);
+  dxt.equal(s.take(), ["Door: 8"]);
+});
+
+dxt.test("stops everything", () => {
+  const s = setup();
+  s.stop();
+  s.take();
+  s.windowGuests.set(3);
+  s.tables.set([]);
+  dxt.equal(s.take(), []);
+});
 '''
-line_comments = [
-  "Imports the primitives.",
-  "",
-  "The current room.",
-  "The latest message.",
-  "",
-  "The outer effect depends on `room` only.",
-  "Reads the room (tracked) and keeps it in a constant.",
-  "Prints `joined lobby`.",
-  "Creates an inner effect; the outer effect owns it.",
-  "The inner effect depends on `message`; prints `lobby: hello`.",
-  "Closes the inner effect.",
-  "Closes the outer effect.",
-  "",
-  "Only the inner effect depends on `message`: prints `lobby: hi there`.",
-  "The outer effect re-runs: it disposes the old inner effect, prints `joined kitchen` and creates a new one, which prints `kitchen: hi there`.",
-  "Only the NEW inner effect is alive: prints `kitchen: dinner is ready`, once.",
+hints = [
+  { en = "If you read `table.guests()` in the outer effect, one change says all the tables again.", pt = "Se leres o `table.guests()` no effect de fora, uma mudança diz as mesas todas outra vez." },
+  { en = "An `effect` inside the `for`. Who stops it, is the outer one.", pt = "Um `effect` dentro do `for`. Quem o pára é o de fora." },
 ]
-explanation = '''
-The output was `joined lobby`, `lobby: hello`, `lobby: hi there`, `joined kitchen`,
-`kitchen: hi there` and `kitchen: dinner is ready`. The last message was printed once: the
-lobby's inner effect had been disposed with the outer effect's previous run.
+[unit.step.pt]
+title = "Um effect por cada mesa"
+intro = "Quando as mesas mudam, os effects antigos têm de sair."
+instructions = '''
+**Completa** o `followTables(tables, say)`. O `tables()` dá as mesas abertas, `{ name, guests }`, em que `guests()` é uma leitura.
+
+- por cada mesa chama `say("Window: 2")`, com o nome e as pessoas, agora e sempre que mudam as pessoas **dessa** mesa. As outras não se repetem;
+- quando a lista muda, diz outra vez as que estão abertas, e das que saíram não se ouve mais nada;
+- devolve uma função que pára tudo.
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(n)"
+solution = '''
+import { effect } from "@dxjs/core";
+
+export type Table = { name: string; guests: () => number };
+
+export function followTables(tables: () => Table[], say: (text: string) => void): () => void {
+  return effect(() => {
+    for (const table of tables()) {
+      effect(() => say(table.name + ": " + table.guests()));
+    }
+  });
+}
+'''
+justification = '''
+A change of guests runs one effect. There is one for each of the n tables, and a new list creates them all again.
+'''
+justification_pt = '''
+Uma mudança de pessoas corre um effect. Há um por cada uma das n mesas, e uma lista nova volta a criá-los todos.
 '''
 
 [[unit.step]]
 kind = "challenge"
 id = "dxjs-u05-x1-feed"
-title = "A price feed that tears down cleanly"
+title = "A price feed that turns off"
 points = 25
 difficulty = 5
+task = "write"
 entry = "connectFeed"
-intro = '''
-A store with a subscription and an effect: prices arrive from outside, an alert rule watches
-them, and a single `dispose` must stop both. `createRoot` gives the store its owner, and
-`onCleanup` ties the subscription to it.
-'''
+intro = "A subscription, an alert, and one dispose."
+run_command = "node --experimental-transform-types main.ts"
 instructions = '''
-## Your turn
+**Write** `connectFeed(feed, threshold, onAlert)`, with everything inside a **root**:
 
-Implement `connectFeed`:
+- it subscribes to `feed` at once. Each price goes to the end of the history, which only keeps the **last 5**, in a new array each time;
+- `latest()` is the last price (`undefined` before the first), and `history()` the list, from the oldest to the newest. They are reactive reads;
+- an **effect** calls `onAlert(price)` when the last price is above `threshold()`. It checks again when a price arrives, or when the threshold changes;
+- after `dispose()` the feed has no subscriber, and no change calls the alert.
 
-```ts
-export interface Feed {
-  subscribe(onPrice: (price: number) => void): () => void;
-}
-
-export function connectFeed(
-  feed: Feed,
-  threshold: () => number,
-  onAlert: (price: number) => void,
-): {
-  latest: () => number | undefined;   // the last price, undefined before the first
-  history: () => number[];            // the last 5 prices, oldest first
-  dispose: () => void;
-}
-```
-
-- Create everything inside **`createRoot`** and return its `dispose`.
-- Subscribe to `feed` at once; each price is appended to the history (keep only the **last 5**,
-  as a new array each time). Register the unsubscribe with **`onCleanup`**.
-- Run an **effect** that calls `onAlert(price)` whenever the latest price is strictly above
-  `threshold()`. It re-checks when a new price arrives or when the threshold changes.
-- `latest()` and `history()` are reactive reads.
-- After `dispose()`: the feed has no subscriber left, and threshold changes trigger no alert.
+`feed.subscribe` gives back the function to leave: hand it to **`onCleanup`**.
 '''
 starter = '''
 import { signal, effect, onCleanup, createRoot } from "@dxjs/core";
@@ -1867,8 +3918,26 @@ dxt.test("dispose unsubscribes and stops the alerts", () => {
   dxt.equal(c.latest(), 150);
 });
 '''
+hints = [
+  { en = "`[...list, price].slice(-5)` keeps the last five.", pt = "O `[...list, price].slice(-5)` fica com os últimos cinco." },
+  { en = "`latest` can be a normal function that reads `history()`: whoever calls it follows the history.", pt = "O `latest` pode ser uma função normal que lê o `history()`: quem a chamar segue o histórico." },
+]
+[unit.step.pt]
+title = "Um fluxo de preços que se desliga"
+intro = "Uma subscrição, um alerta, e um dispose."
+instructions = '''
+**Escreve** o `connectFeed(feed, threshold, onAlert)`, com tudo dentro de uma **raiz**:
 
+- subscreve logo o `feed`. Cada preço vai para o fim do histórico, que só guarda os **últimos 5**, num array novo de cada vez;
+- o `latest()` é o último preço (`undefined` antes do primeiro), e o `history()` a lista, do mais antigo ao mais novo. São leituras reactivas;
+- um **effect** chama `onAlert(price)` quando o último preço está acima do `threshold()`. Verifica outra vez quando chega um preço, ou quando o limite muda;
+- depois do `dispose()` o feed não tem subscritor, e nenhuma mudança chama o alerta.
+
+O `feed.subscribe` devolve a função para sair: entrega-a ao **`onCleanup`**.
+'''
 [unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
 solution = '''
 import { signal, effect, onCleanup, createRoot } from "@dxjs/core";
 
@@ -1893,274 +3962,671 @@ export function connectFeed(feed: Feed, threshold: () => number, onAlert: (price
   });
 }
 '''
-time = "O(1)"
-space = "O(1)"
 justification = '''
-Each price copies a history of at most five numbers and runs the alert check once: **O(1)**
-time and **O(1)** space per price, whatever the length of the feed. The root is what makes
-teardown a single call: the subscription's unsubscribe is a cleanup of the root and the alert
-effect is owned by it, so `dispose()` releases both, in order, and nothing keeps running for a
-store nobody uses.
+Each price copies at most five numbers and does one comparison, whatever the size of the feed. Closing the root turns off the subscription and the alert.
+'''
+justification_pt = '''
+Cada preço copia no máximo cinco números e faz uma comparação, seja qual for o tamanho do fluxo. Fechar a raiz desliga a subscrição e o alerta.
 '''
 
 [[unit]]
 id = "dxjs-u06-context-errors"
-title = "Context and error boundaries"
-level = "intermediate"
-difficulty = 6
+title = "Context and errors"
 intro = '''
-Two owner-tree features for real apps: context passes shared things (a locale, an API client)
-down without threading them through every call, and `onError` contains failures so one broken
-effect does not take the rest with it.
+Two problems of any app that grows. There are things that everybody needs, such as the language or the currency, and passing them from function to function is tiring. And there are things that fail, and one that fails should not take the others with it. **Context** solves the first, and **`onError`** the second.
 '''
-concepts = '''
-## The idea
+difficulty = 6
+level = "intermediate"
 
-Some values are needed everywhere: the current locale, the API client, the theme. Passing them
-as arguments through every function ("prop drilling") is tedious and brittle. And in a big
-app, something will throw: a malformed response, a bug in one widget. Without a boundary, an
-exception in one effect surfaces at whatever write triggered it.
-
-## How dxjs does it: context
-
-```ts
-import { createContext, provide, inject } from "@dxjs/core";
-
-const Locale = createContext("en");          // a key with a default value
-
-provide(Locale, "pt-AO", () => {
-  inject(Locale);                            // "pt-AO" while this function runs
-});
-inject(Locale);                              // "en" (the default)
-```
-
-- `createContext(defaultValue)` makes a context; `inject(ctx)` returns the innermost
-  provided value, or the default.
-- `provide(ctx, value, fn)` makes `value` visible **while `fn` runs synchronously**, then
-  restores the previous value. Provides nest.
-- dxjs components run once, during construction, so the idiom is: `inject` at the top of a
-  component and close over the result. A callback that runs *later* is outside `provide`.
-
-## How dxjs does it: error boundaries
-
-```ts
-createRoot(() => {
-  onError((e) => status.set("failed: " + String(e)));   // register FIRST
-  effect(() => {
-    if (bad()) throw new Error("boom");
-  });
-});
-```
-
-- `onError(handler)` registers a handler on the current owner.
-- When an effect or computed throws, dxjs walks **up the owner tree** to the nearest owner with
-  a handler and calls it (untracked). The write that triggered the effect does not throw.
-- With no handler anywhere, the error is rethrown to the caller, after every other queued
-  effect has still run.
-- A handled throw disposes whatever the failed run had created, so nothing half-built lingers.
-
-## What is special or tricky
-
-- **Register the boundary before the work** it should guard.
-- **The handler is notified, it does not render.** The idiom is to record the error in a
-  signal and let the display read that signal.
-- **A throw during the very first run** of an effect is caught too, if the boundary is in place.
-- **Context is not reactive.** To share changing state, provide a signal and read it.
-
-## What you will practise
-
-You will greet in the provided locale with nested `provide`s, contain a parse error with a
-boundary, and then write `guard`, a reusable boundary that records the last error.
+[unit.pt]
+title = "Contexto e erros"
+intro = '''
+Dois problemas de qualquer app que cresce. Há coisas de que toda a gente precisa, como a língua ou a moeda, e passá-las de função em função cansa. E há coisas que falham, e uma que falha não devia levar as outras com ela. O **contexto** resolve a primeira, e o **`onError`** a segunda.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "dxjs-u06-c1-scope"
-title = "Resolved by construction, caught by ownership"
+id = "dxjs-u06-lesson"
+title = "Hand down, and catch"
 points = 5
 difficulty = 6
 intro = '''
-Context and error boundaries both lean on structure: context on the call stack during
-construction, boundaries on the owner tree. Knowing which structure each uses tells you where
-they work.
+A value for everyone inside, and a net for whoever falls.
 '''
-body = '''
-## Context follows the call
-
-`provide` pushes a value, runs your function, and pops it. Whatever `inject` runs inside that
-call sees the value; anything that runs later (an event handler, a timer) does not. So read the
-context at construction time and keep the result:
-
-```ts
-function makeGreeter() {
-  const locale = inject(Locale);                 // read once, now
-  return (name: string) => locale + ": " + name; // the closure keeps it
-}
-```
-
-## Errors follow the owners
-
-An error in an effect looks for a handler on the effect, then its owner, then that owner's
-owner, up to the root. The first handler found wins; siblings keep working.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "dxjs-u06-d1-context"
-title = "Provide and inject a locale"
-points = 10
-difficulty = 6
-placeholder_policy = "shown"
-run_command = "node --experimental-transform-types main.ts"
+[unit.step.pt]
+title = "Passar para baixo, e apanhar"
 intro = '''
-A greeting function asks the context for the locale. Nested `provide` calls show that the
-innermost value wins, and that the previous value comes back when a `provide` ends.
+Um valor para todos os de dentro, e uma rede para quem cai.
 '''
-prompt = '''
-Create a `Locale` context, greet outside any provide, inside a `pt-AO` provide, inside a nested
-`en` provide, and after each one ends.
 
-**Why:** context is dependency injection by construction scope; seeing values come and go with
-the calls is the whole model.
+[[unit.step.lesson]]
+kind = "text"
+id = "context"
+md.en = '''
+## Context: a value for whoever is inside
+
+- `const Currency = createContext("AOA")`: creates the context, with the value for when nobody says another;
+- `provide(Currency, "EUR", () => { … })`: while that function runs, the value is this one;
+- `inject(Currency)`: gives the closest value.
+
+Whoever needs the currency asks for it. Whoever is in between does not even know that it exists.
 '''
-target = '''
+md.pt = '''
+## Contexto: um valor para quem está lá dentro
+
+- `const Currency = createContext("AOA")`: cria o contexto, com o valor para quando ninguém disser outro;
+- `provide(Currency, "EUR", () => { … })`: enquanto essa função corre, o valor é este;
+- `inject(Currency)`: dá o valor mais próximo.
+
+Quem precisa da moeda, pede-a. Quem está pelo meio nem sabe que ela existe.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "nested-context"
+code = '''
 import { createContext, provide, inject } from "@dxjs/core";
 
-const Locale = createContext("en");
+const Currency = createContext("AOA");
 
-function greet(name: string): string {
-  const locale = inject(Locale);
-  return locale === "pt-AO" ? "Olá, " + name : "Hello, " + name;
+function showDish(name: string, price: number) {
+  console.log(name, price, inject(Currency));
 }
 
-console.log(greet("Ana"));
-provide(Locale, "pt-AO", () => {
-  console.log(greet("Ana"));
-  provide(Locale, "en", () => console.log(greet("Ana")));
-  console.log(greet("Ana"));
+function showMenu() {
+  showDish("fish", 2500);
+}
+
+showMenu();
+provide(Currency, "EUR", () => {
+  showMenu();
+  provide(Currency, "USD", showMenu);
+  showMenu();
 });
-console.log(greet("Ana"));
+showMenu();
 '''
-line_comments = [
-  "Imports the three context functions.",
-  "",
-  "A context whose default value is `\"en\"`.",
-  "",
-  "A function that depends on the locale without taking it as an argument.",
-  "`inject` returns the innermost provided value, or the default.",
-  "Chooses the greeting for the current locale.",
-  "Closes the function.",
-  "",
-  "Nothing is provided yet, so the default applies: prints `Hello, Ana`.",
-  "Provides `pt-AO` while the function runs.",
-  "Inside: prints `Olá, Ana`.",
-  "A nested provide overrides it: prints `Hello, Ana`.",
-  "The nested value is gone again: prints `Olá, Ana`.",
-  "Closes the outer provide; the previous value is restored.",
-  "Back to the default: prints `Hello, Ana`.",
-]
-explanation = '''
-The output alternated `Hello, Ana` and `Olá, Ana` exactly as the calls nested: each `provide`
-set a value for the duration of its function and restored the previous one on the way out.
+output = '''
+fish 2500 AOA
+fish 2500 EUR
+fish 2500 USD
+fish 2500 EUR
+fish 2500 AOA
+'''
+note.en = '''
+`showMenu` never talks about money. When a `provide` ends, the previous value comes back.
+'''
+note.pt = '''
+O `showMenu` nunca fala de moeda. Quando um `provide` acaba, volta o valor anterior.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "dxjs-u06-d2-boundary"
-title = "Contain an error"
-points = 10
-difficulty = 6
-placeholder_policy = "shown"
-run_command = "node --experimental-transform-types main.ts"
-intro = '''
-An effect parses a number and throws on bad input. A boundary registered on the root catches
-the throw and records it in a signal, so the write that caused it completes normally.
-'''
-prompt = '''
-Inside a root, register an `onError` boundary and an effect that throws on input that is not a
-number. Feed it a bad value, then a good one, printing the status after each.
+[[unit.step.lesson]]
+kind = "text"
+id = "early"
+md.en = '''
+## Ask early
 
-**Why:** a boundary turns an exception into state the app can show, and keeps the rest of the
-app running.
+The value only exists **while** the function of `provide` runs. A click or a timer come later, when it is already gone. So do `inject` right at the beginning, and keep the result in a constant.
 '''
-target = '''
-import { signal, effect, onError, createRoot } from "@dxjs/core";
+md.pt = '''
+## Pede cedo
 
-const input = signal("42");
-const status = signal("ok");
+O valor só existe **enquanto** a função do `provide` corre. Um clique ou um temporizador vêm mais tarde, quando ele já lá não está. Por isso faz o `inject` logo no início, e guarda o resultado numa constante.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "early-late"
+code = '''
+import { createContext, provide, inject } from "@dxjs/core";
+
+const Currency = createContext("AOA");
+
+function makeButtons() {
+  const currency = inject(Currency);
+  return {
+    early: () => console.log("early:", currency),
+    late: () => console.log("late:", inject(Currency)),
+  };
+}
+
+const buttons = provide(Currency, "EUR", makeButtons);
+buttons.early();
+buttons.late();
+'''
+output = '''
+early: EUR
+late: AOA
+'''
+note.en = '''
+The two buttons were created in the same place. `late` only asked after `provide` had ended, and received the default value, without any error to warn you.
+'''
+note.pt = '''
+Os dois botões foram criados no mesmo sítio. O `late` só pediu depois de o `provide` acabar, e recebeu o valor por omissão, sem nenhum erro que te avisasse.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "live-context"
+code = '''
+import { signal, effect, createContext, provide, inject } from "@dxjs/core";
+
+const Language = createContext<() => string>(() => "en");
+
+function greeting(name: string) {
+  const language = inject(Language);
+  effect(() => console.log(language() === "pt" ? "Bom dia," : "Good morning,", name));
+}
+
+const language = signal("en");
+provide(Language, language, () => {
+  greeting("Ana");
+  greeting("Rui");
+});
+language.set("pt");
+'''
+output = '''
+Good morning, Ana
+Good morning, Rui
+Bom dia, Ana
+Bom dia, Rui
+'''
+note.en = '''
+The context by itself does not warn anybody. For a value that changes, put the **signal** in the context: it is the signal that warns.
+'''
+note.pt = '''
+O contexto, por si, não avisa ninguém. Para um valor que muda, põe a **signal** no contexto: quem avisa é a signal.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "errors"
+md.en = '''
+## When an effect fails
+
+An error in an effect comes out in the place that **wrote** to the signal, which has nothing to do with the matter. `onError((error) => { … })` puts a net in the current owner: the errors of the effects inside fall there, and the write goes on as if nothing had happened.
+
+Put the net **before** the effects.
+'''
+md.pt = '''
+## Quando um effect falha
+
+Um erro num effect sai no sítio que **escreveu** na signal, que não tem nada a ver com o assunto. O `onError((error) => { … })` põe uma rede no dono actual: os erros dos effects de dentro caem lá, e a escrita segue como se nada fosse.
+
+Põe a rede **antes** dos effects.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "without-net"
+code = '''
+import { signal, effect, createRoot } from "@dxjs/core";
+
+const quantity = signal("1");
 
 createRoot(() => {
-  onError((e) => status.set("error: " + (e as Error).message));
   effect(() => {
-    const n = Number(input());
-    if (Number.isNaN(n)) throw new Error("not a number: " + input());
-    status.set("ok");
-    console.log("parsed", n);
+    if (Number.isNaN(Number(quantity()))) throw new Error("not a number: " + quantity());
+    console.log("quantity", Number(quantity()));
   });
 });
 
-input.set("x7");
-console.log(status());
-input.set("7");
-console.log(status());
+quantity.set("two");
+console.log("the program goes on");
 '''
-line_comments = [
-  "Imports `onError` with the other primitives.",
-  "",
-  "The raw text to parse.",
-  "The status the app would display.",
-  "",
-  "A root, so the boundary and the effect have an owner.",
-  "The boundary, registered first: errors from below are recorded in `status`.",
-  "The effect that does the risky work.",
-  "Reads and converts the input (`input` becomes a dependency).",
-  "Throws on text that is not a number.",
-  "On success, clears any previous error.",
-  "Prints `parsed 42` on the first run.",
-  "Closes the effect.",
-  "Closes the root.",
-  "",
-  "The effect throws; the boundary catches it and this write completes normally.",
-  "Prints `error: not a number: x7`.",
-  "The effect runs again (it still depends on `input`): prints `parsed 7`.",
-  "The status was reset: prints `ok`.",
+error = "not a number: two"
+fixed = '''
+import { signal, effect, onError, createRoot } from "@dxjs/core";
+
+const quantity = signal("1");
+
+createRoot(() => {
+  onError((error) => console.log("caught:", (error as Error).message));
+  effect(() => {
+    if (Number.isNaN(Number(quantity()))) throw new Error("not a number: " + quantity());
+    console.log("quantity", Number(quantity()));
+  });
+});
+
+quantity.set("two");
+console.log("the program goes on");
+'''
+note.en = '''
+In the first one, `quantity.set` blew up, and the last line never ran. In the second one, the error fell in the net.
+'''
+note.pt = '''
+No primeiro, foi o `quantity.set` que rebentou, e a última linha nunca correu. No segundo, o erro caiu na rede.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "error-as-state"
+code = '''
+import { signal, effect, onError, createRoot } from "@dxjs/core";
+
+const quantity = signal("1");
+const problem = signal("");
+
+createRoot(() => {
+  onError((error) => problem.set((error as Error).message));
+  effect(() => {
+    const n = Number(quantity());
+    if (Number.isNaN(n)) throw new Error("not a number: " + quantity());
+    problem.set("");
+    console.log("quantity", n);
+  });
+  effect(() => console.log("message:", problem() || "(none)"));
+});
+
+quantity.set("two");
+quantity.set("3");
+'''
+output = '''
+quantity 1
+message: (none)
+message: not a number: two
+quantity 3
+message: (none)
+'''
+note.en = '''
+It is the usual way: the error becomes a signal, and the page shows it as it shows any other. The effect that failed is still alive, and the next value woke it up.
+'''
+note.pt = '''
+É a maneira habitual: o erro passa a ser uma signal, e a página mostra-o como mostra outra qualquer. O effect que falhou continua vivo, e o valor seguinte acordou-o.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "way-up"
+code = '''
+import { signal, effect, onError, createRoot } from "@dxjs/core";
+
+const price = signal(1);
+let caught = "";
+createRoot(() => {
+  onError((error) => { caught = (error as Error).message; });
+  effect(() => {
+    if (price() < 0) throw new Error("negative price");
+  });
+});
+price.set(-5);
+console.log(caught);
+'''
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "price", value = "\"signal(1)\"" },
+  { name = "caught", value = "\"\"" },
 ]
-explanation = '''
-The output was `parsed 42`, `error: not a number: x7`, `parsed 7` and `ok`. The throw never
-escaped `input.set("x7")`: the boundary turned it into state, and the effect kept working for
-the next value.
+[unit.step.lesson.frames.note]
+en = "The net stays in the root, waiting."
+pt = "A rede fica na raiz, à espera."
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "price", value = "\"signal(1)\"" },
+  { name = "caught", value = "\"\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The effect runs, and it goes well."
+pt = "O effect corre, e corre bem."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "price", value = "\"signal(-5)\"" },
+  { name = "caught", value = "\"\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The write wakes up the effect."
+pt = "A escrita acorda o effect."
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "price", value = "\"signal(-5)\"" },
+  { name = "caught", value = "\"\"" },
+]
+[unit.step.lesson.frames.note]
+en = "It throws the error. dxjs looks for a net: in the effect there is none; it goes up to its owner."
+pt = "Lança o erro. O dxjs procura uma rede: no effect não há; sobe ao dono dele."
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "price", value = "\"signal(-5)\"" },
+  { name = "caught", value = "\"negative price\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The root has one. The error stays here, and `price.set` ends normally."
+pt = "A raiz tem uma. O erro fica aqui, e o `price.set` acaba normalmente."
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "which-net"
+question.en = "The root has an `onError`, and an effect inside creates another effect, after calling its own `onError`. The innermost one fails. Who receives the error?"
+question.pt = "A raiz tem um `onError`, e um effect lá dentro cria outro effect, depois de chamar o seu próprio `onError`. O mais de dentro falha. Quem recebe o erro?"
+options = [
+  { en = "The net of the outer effect: the closest one, going up", pt = "A rede do effect de fora: a mais próxima, a subir" },
+  { en = "The two nets", pt = "As duas redes" },
+  { en = "The one of the root: it was put there first", pt = "A da raiz: foi posta primeiro" },
+]
+answer = 0
+why.en = "It goes up from owner to owner, and stops at the first net."
+why.pt = "Sobe de dono em dono, e pára na primeira rede."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "Create a context", pt = "Criar um contexto" },
+    { en = "`const Currency = createContext(\"AOA\")`", pt = "`const Currency = createContext(\"AOA\")`" },
+  ],
+  [
+    { en = "Give a value to everyone inside", pt = "Dar um valor a todos os de dentro" },
+    { en = "`provide(Currency, \"EUR\", () => { … })`", pt = "`provide(Currency, \"EUR\", () => { … })`" },
+  ],
+  [
+    { en = "Ask for it", pt = "Pedi-lo" },
+    { en = "`const currency = inject(Currency)`, at the beginning", pt = "`const currency = inject(Currency)`, no início" },
+  ],
+  [
+    { en = "A value that changes", pt = "Um valor que muda" },
+    { en = "Put a signal in the context", pt = "Pôr uma signal no contexto" },
+  ],
+  [
+    { en = "Catch the errors of the effects", pt = "Apanhar os erros dos effects" },
+    { en = "`onError((error) => { … })`, before them", pt = "`onError((error) => { … })`, antes deles" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "dxjs-u06-x2-printer"
+title = "The wrong currency"
+points = 15
+difficulty = 6
+task = "fix"
+entry = "createPrinter"
+intro = "It asks for the currency when it is already too late."
+run_command = "node --experimental-transform-types main.ts"
+instructions = '''
+`createPrinter(print)` gives back a function that prints prices in the currency of the context: `ticket("fish", 2500)` prints `fish: 2500 EUR`. When the ticket is printed after `provide` has ended, `AOA` always comes out. **Fix** it.
+
+- the currency is the one that was in the context when the printer was **created**;
+- two printers created in two contexts do not mix.
+'''
+starter = '''
+import { createContext, inject } from "@dxjs/core";
+
+export const Currency = createContext("AOA");
+
+export function createPrinter(print: (text: string) => void) {
+  return function ticket(dish: string, price: number) {
+    print(dish + ": " + price + " " + inject(Currency));
+  };
+}
+'''
+tests = '''
+import { provide as provideForTest } from "@dxjs/core";
+
+dxt.test("without a context, the usual currency", () => {
+  const out: string[] = [];
+  createPrinter((t) => out.push(t))("fish", 2500);
+  dxt.equal(out, ["fish: 2500 AOA"]);
+});
+
+dxt.test("prints later, in the currency of when it was created", () => {
+  const out: string[] = [];
+  const ticket = provideForTest(Currency, "EUR", () => createPrinter((t) => out.push(t)));
+  ticket("fish", 25);
+  dxt.equal(out, ["fish: 25 EUR"]);
+});
+
+dxt.test("two printers do not mix", () => {
+  const out: string[] = [];
+  const print = (t: string) => out.push(t);
+  const euro = provideForTest(Currency, "EUR", () => createPrinter(print));
+  const dollar = provideForTest(Currency, "USD", () => createPrinter(print));
+  euro("tea", 2);
+  dollar("tea", 3);
+  euro("rice", 4);
+  dxt.equal(out, ["tea: 2 EUR", "tea: 3 USD", "rice: 4 EUR"]);
+});
+
+dxt.test("the context of the ticket does not matter", () => {
+  const out: string[] = [];
+  const ticket = createPrinter((t) => out.push(t));
+  provideForTest(Currency, "USD", () => ticket("tea", 300));
+  dxt.equal(out, ["tea: 300 AOA"]);
+});
+'''
+hints = [
+  { en = "When does the line with `inject` run?", pt = "Quando é que corre a linha do `inject`?" },
+  { en = "`const currency = inject(Currency);` before the `return`.", pt = "`const currency = inject(Currency);` antes do `return`." },
+]
+[unit.step.pt]
+title = "A moeda errada"
+intro = "Pede a moeda quando já é tarde demais."
+instructions = '''
+O `createPrinter(print)` devolve uma função que imprime preços na moeda do contexto: o `ticket("fish", 2500)` imprime `fish: 2500 EUR`. Quando o talão é impresso depois de o `provide` acabar, sai sempre `AOA`. **Corrige-o**.
+
+- a moeda é a que estava no contexto quando a impressora foi **criada**;
+- duas impressoras criadas em dois contextos não se misturam.
+'''
+[unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
+solution = '''
+import { createContext, inject } from "@dxjs/core";
+
+export const Currency = createContext("AOA");
+
+export function createPrinter(print: (text: string) => void) {
+  const currency = inject(Currency);
+  return function ticket(dish: string, price: number) {
+    print(dish + ": " + price + " " + currency);
+  };
+}
+'''
+justification = '''
+The context is read once, when the printer is created. Each ticket only joins the text.
+'''
+justification_pt = '''
+O contexto é lido uma vez, quando a impressora é criada. Cada talão só junta o texto.
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "dxjs-u06-x3-panels"
+title = "One fails, the others go on"
+points = 20
+difficulty = 6
+task = "complete"
+entry = "runPanels"
+intro = "A net for each panel, and the name of the one that fell."
+run_command = "node --experimental-transform-types main.ts"
+instructions = '''
+**Complete** `runPanels(panels)`. Each panel is `{ name, run }`, and `run()` creates its effects.
+
+- each panel runs in its **own root**, with its own net;
+- `failures()` gives an object with the message of each panel that failed: `{ weather: "no network" }`. It is a reactive read. If the same one fails again, the last message stays;
+- `dispose()` closes all the panels.
+
+A root inside another does not close with it: you have to keep the `dispose` of each one.
+'''
+starter = '''
+import { signal, onError, createRoot } from "@dxjs/core";
+
+export type Panel = { name: string; run: () => void };
+
+export function runPanels(panels: Panel[]) {
+  const failures = signal<Record<string, string>>({});
+  const stops = panels.map((panel) =>
+    createRoot((dispose) => {
+      // TODO: the net of this panel, and then run it
+      return dispose;
+    }),
+  );
+  return {
+    failures: () => failures(),
+    dispose() {
+      // TODO: close them all
+    },
+  };
+}
+'''
+tests = '''
+import {
+  signal as signalForTest,
+  effect as effectForTest,
+  computed as computedForTest,
+} from "@dxjs/core";
+
+dxt.test("nobody fails", () => {
+  let ran = 0;
+  const all = runPanels([
+    { name: "a", run: () => ran++ },
+    { name: "b", run: () => ran++ },
+  ]);
+  dxt.equal([ran, all.failures()], [2, {}]);
+});
+
+dxt.test("one that fails at once does not stop the others", () => {
+  const seen: string[] = [];
+  const all = runPanels([
+    {
+      name: "weather",
+      run: () => {
+        effectForTest(() => {
+          throw new Error("no network");
+        });
+      },
+    },
+    {
+      name: "news",
+      run: () => {
+        effectForTest(() => {
+          seen.push("news");
+        });
+      },
+    },
+  ]);
+  dxt.equal(all.failures(), { weather: "no network" });
+  dxt.equal(seen, ["news"]);
+});
+
+dxt.test("says who failed later, and keeps the last message", () => {
+  const n = signalForTest(0);
+  const failsAt = (limit: number) => () => {
+    effectForTest(() => {
+      if (n() >= limit) throw new Error("reached " + n());
+    });
+  };
+  const all = runPanels([
+    { name: "one", run: failsAt(1) },
+    { name: "two", run: failsAt(2) },
+  ]);
+  const count = computedForTest(() => Object.keys(all.failures()).length);
+  dxt.equal(count(), 0);
+  n.set(1);
+  dxt.equal(all.failures(), { one: "reached 1" });
+  dxt.equal(count(), 1);
+  n.set(2);
+  dxt.equal(all.failures(), { one: "reached 2", two: "reached 2" });
+});
+
+dxt.test("dispose closes them all", () => {
+  const n = signalForTest(0);
+  const seen: string[] = [];
+  const follow = (name: string) => ({
+    name,
+    run: () => {
+      effectForTest(() => {
+        seen.push(name + n());
+      });
+    },
+  });
+  const all = runPanels([follow("a"), follow("b")]);
+  all.dispose();
+  n.set(1);
+  dxt.equal(seen, ["a0", "b0"]);
+});
+'''
+hints = [
+  { en = "`onError` before `panel.run()`, and both inside the root.", pt = "O `onError` antes do `panel.run()`, e os dois dentro da raiz." },
+  { en = "`failures.update((f) => ({ ...f, [panel.name]: message }))` writes a new object.", pt = "O `failures.update((f) => ({ ...f, [panel.name]: message }))` escreve um objecto novo." },
+]
+[unit.step.pt]
+title = "Um falha, os outros continuam"
+intro = "Uma rede por cada painel, e o nome do que caiu."
+instructions = '''
+**Completa** o `runPanels(panels)`. Cada painel é `{ name, run }`, e o `run()` cria os effects dele.
+
+- cada painel corre na **sua raiz**, com a sua rede;
+- o `failures()` dá um objecto com a mensagem de cada painel que falhou: `{ weather: "no network" }`. É uma leitura reactiva. Se o mesmo falhar outra vez, fica a última mensagem;
+- o `dispose()` fecha os painéis todos.
+
+Uma raiz dentro de outra não fecha com ela: tens de guardar o `dispose` de cada uma.
+'''
+[unit.step.gabarito]
+time = "O(n)"
+space = "O(n)"
+solution = '''
+import { signal, onError, createRoot } from "@dxjs/core";
+
+export type Panel = { name: string; run: () => void };
+
+export function runPanels(panels: Panel[]) {
+  const failures = signal<Record<string, string>>({});
+  const stops = panels.map((panel) =>
+    createRoot((dispose) => {
+      onError((error) => {
+        const message = error instanceof Error ? error.message : String(error);
+        failures.update((f) => ({ ...f, [panel.name]: message }));
+      });
+      panel.run();
+      return dispose;
+    }),
+  );
+  return {
+    failures: () => failures(),
+    dispose() {
+      for (const stop of stops) stop();
+    },
+  };
+}
+'''
+justification = '''
+One root and one net for each of the n panels. A failure copies the object of the messages, which has at most n.
+'''
+justification_pt = '''
+Uma raiz e uma rede por cada um dos n painéis. Uma falha copia o objecto das mensagens, que tem no máximo n.
 '''
 
 [[unit.step]]
 kind = "challenge"
 id = "dxjs-u06-x1-guard"
-title = "A reusable error boundary"
+title = "A reusable net"
 points = 25
 difficulty = 6
+task = "write"
 entry = "guard"
-intro = '''
-Wrapping work in a root with a boundary, and exposing the error as a reactive value, is a
-pattern worth naming. `guard` runs any reactive setup under a boundary and reports the last
-error it caught.
-'''
+intro = "Any work, with its errors turned into state."
+run_command = "node --experimental-transform-types main.ts"
 instructions = '''
-## Your turn
+**Write** `guard(run)`:
 
-Implement `guard`:
-
-```ts
-export function guard(run: () => void): {
-  error: () => string | null;   // the last error's message, or null
-  dispose: () => void;
-}
-```
-
-- Create a **root**, register an **`onError`** handler in it, then call `run()` inside the root,
-  so every effect and computed `run` creates is owned by it.
-- When something under the root throws, `error()` becomes the message: `e.message` for an
-  `Error`, `String(e)` for anything else. Until then it is `null`. It is a reactive read.
-- A throw must not escape the write that triggered it, and the other effects keep working.
-- `dispose()` disposes the root: nothing created by `run` runs afterwards.
+- it creates a **root**, puts an **`onError`** in it, and only then calls `run()`, inside the root;
+- `error()` is `null` until something fails. Then it is the message: `e.message` for an `Error`, and `String(e)` for anything else. It is a reactive read;
+- the error does not come out in the write that caused it, and the other effects go on;
+- `dispose()` closes the root: nothing that `run` created runs again.
 '''
 starter = '''
 import { signal, onError, createRoot } from "@dxjs/core";
@@ -2260,8 +4726,24 @@ dxt.test("dispose stops everything run created", () => {
   dxt.equal(seen, [0]);
 });
 '''
+hints = [
+  { en = "In JavaScript you can throw anything, even a text: `e instanceof Error` tells you which case it is.", pt = "Em JavaScript pode lançar-se qualquer coisa, até um texto: o `e instanceof Error` diz-te qual é o caso." },
+  { en = "The signal of the error is created inside the root, before the `onError`.", pt = "A signal do erro cria-se dentro da raiz, antes do `onError`." },
+]
+[unit.step.pt]
+title = "Uma rede que se reutiliza"
+intro = "Um trabalho qualquer, com os erros passados a estado."
+instructions = '''
+**Escreve** o `guard(run)`:
 
+- cria uma **raiz**, põe-lhe um **`onError`**, e só depois chama o `run()`, dentro da raiz;
+- o `error()` é `null` até alguma coisa falhar. Depois é a mensagem: `e.message` para um `Error`, e `String(e)` para outra coisa qualquer. É uma leitura reactiva;
+- o erro não sai na escrita que o causou, e os outros effects continuam;
+- o `dispose()` fecha a raiz: nada do que o `run` criou volta a correr.
+'''
 [unit.step.gabarito]
+time = "O(1)"
+space = "O(1)"
 solution = '''
 import { signal, onError, createRoot } from "@dxjs/core";
 
@@ -2275,14 +4757,11 @@ export function guard(run: () => void) {
   });
 }
 '''
-time = "O(1)"
-space = "O(1)"
 justification = '''
-`guard` adds one root, one handler and one signal: **O(1)** time and space on top of whatever
-`run` builds. Correctness comes from the order: the handler is registered on the root *before*
-`run()`, so every effect created by `run` has the root as its owner and its errors walk up to
-that handler. The write that triggered a failing effect returns normally, the error becomes
-state, and `dispose()` tears the whole subtree down at once.
+One root, one net and one signal, whatever `run` creates. The order is what counts: the net is there before the first effect.
+'''
+justification_pt = '''
+Uma raiz, uma rede e uma signal, seja o que for que o `run` crie. A ordem é o que conta: a rede já lá está antes do primeiro effect.
 '''
 
 [[unit]]
