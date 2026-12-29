@@ -59,7 +59,7 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K7d | Podman: 1 a 5 (as mesmas matérias, com o que o Podman tem de diferente) | 5 | feita (#674, 2026-12-27); provas abaixo |
 | K7e | Podman: 6 a 10 (volumes, redes e pods, Compose, testes de saúde, tamanho e cache) | 5 | feita (#675, 2026-12-29); provas abaixo |
 | K8a | Kubernetes: o «Correr» das lições, com e sem cluster (avaliador 0.13.0) | código | feita (#676, 2026-12-29); provas abaixo |
-| K8b | Kubernetes: 1 a 6 (objectos, Pods, Deployments, Services, configuração, sondas) | 6 | em PR (2026-12-27); provas abaixo |
+| K8b | Kubernetes: 1 a 6 (objectos, Pods, Deployments, Services, configuração, sondas) | 6 | feita (#677, 2026-12-29); provas abaixo |
 | K8c | Kubernetes: 7 a 11 (recursos, namespaces, Ingress, Kustomize, projecto final) | 5 | em PR (2026-12-28); provas abaixo |
 | K8d | Kubernetes: 12 a 18, no cluster de prática | 7 | por fazer |
 | K9 | Dxjs, Seiva e Delonix | 12 + 7 + 9 | por fazer |
