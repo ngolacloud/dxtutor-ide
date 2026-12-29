@@ -1763,6 +1763,28 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (Object.values(out).some(v => !v)) throw new Error("base door: " + JSON.stringify({ ...out, left }));
       return out;
     });
+    // 2026-12-29: the activity bar and the status bar in the app's own engine — every view reachable (on the bar or behind
+    // «…»), the gear in sight and its menu inside the window, no empty item, and the branch, the encoding and the counts drawn
+    await step("frameBars", async () => {
+      const seen = (e: Element | null): boolean => !!e && e.getBoundingClientRect().height > 0 && e.getBoundingClientRect().bottom <= innerHeight + 1;
+      const acts = [...document.querySelectorAll<HTMLElement>("#activity .act:not(.act-more)")], out: Record<string, unknown> = {};
+      const over = acts.filter(a => a.classList.contains("over")).length;
+      out.reachable = acts.every(a => a.classList.contains("over") || seen(a)) && (over > 0) === !!document.querySelector("#activity .act-more");
+      const gear = document.querySelector<HTMLElement>('#activity .act[data-pane="settings"]');
+      out.gear = seen(gear);
+      gear?.click();
+      const menu = document.querySelector(".menu-pop");
+      out.menu = seen(menu) && menu!.querySelectorAll(".mi").length === 7;
+      services.menus!.closeMenus();
+      out.noEmpty = [...document.querySelectorAll<HTMLElement>(".status .si")].every(e => !e.offsetWidth || !!e.textContent?.trim() || !!e.querySelector("svg"));
+      out.problems = document.querySelectorAll("#st-prob svg.ico").length === 2;
+      const key = Object.keys(workspaceStore.files)[0], tab0 = editorStore.currentTabId;
+      if (key) services.tabs!.openPath(key);
+      out.encoding = document.getElementById("st-enc")?.textContent === "UTF-8";
+      if (tab0) services.tabs!.show(tab0);
+      if (Object.values(out).some(v => !v)) throw new Error("frame bars: " + JSON.stringify({ ...out, over, h: innerHeight }));
+      return { ...out, over, h: innerHeight };
+    });
     await step("terminalUI", async () => { await realTerm("echo ui-line"); await new Promise(r => setTimeout(r, 300)); return [...document.querySelectorAll("#term .line")].some(d => d.textContent === "ui-line"); });
     // feature `termgit` (migrada de app.ts para features/termgit.ts nesta sessão): handler
     // `git` do terminal (XC.git). Só os sub-comandos de leitura — status/log/branch/diff/push
@@ -3486,7 +3508,15 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const n = await sh("docker", ["images", "-q"]).catch(() => null);
       if (!n || n.code !== 0) return { skipped: "no Docker answers on this machine" };
       if (!out.connected || (n.stdout.trim() && out.images < 1)) throw new Error("containers: " + JSON.stringify(out));
-      return out;
+      /* the Remote Explorer lists the same containers, and the volumes `docker volume ls` gives */
+      const lines = async (...a: string[]) => (await sh("docker", a)).stdout.split("\n").filter(Boolean).length;
+      const want = [await lines("ps", "-aq"), await lines("volume", "ls", "-q")];
+      goPane("remote");
+      document.querySelector<HTMLElement>('#pane-remote [data-remote="refresh"]')?.click();
+      const counts = () => [...document.querySelectorAll("#pane-remote .scm-grp .cnt")].slice(-2).map(e => Number(e.textContent));
+      const remote = await wait(() => JSON.stringify(counts()) === JSON.stringify(want), 20000);
+      if (!remote) throw new Error("remote explorer: " + JSON.stringify({ want, got: counts() }));
+      return { ...out, remote: want };
     });
     // dev-container (ADR-0006, R5b): a sessão real do backend (devcontainer_session_up/down) sobre
     // um devcontainer.json com uma imagem que já existe nesta máquina (sem descarregar nada).
@@ -3610,6 +3640,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const side = document.querySelector(".side");
       if (side && !document.getElementById("pane-remote")) side.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-remote"></div>');
       renderRemotePane();
+      document.querySelector<HTMLElement>('#pane-remote [data-remote="refresh"]')?.click(); // another step may have read the hosts already
       const el = () => document.getElementById("pane-remote")?.textContent || "";
       const status = () => { const b = document.querySelector('#pane-remote [data-remote="test"][data-host="dx-selftest"]'); return b?.closest(".scm-row")?.querySelector(".pth")?.textContent || ""; };
       const listed = await wait(() => had ? !/A ler o/.test(el()) : /nobody@127\.0\.0\.1:9/.test(status()), 10000);
@@ -3622,6 +3653,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         if (!hadDir) await sh("rmdir", [home + "/.ssh"]);
       }
       const local = document.querySelector("#pane-remote .scm-row .nm")?.textContent || "";
+      if (!listed || (!had && !/^✖/.test(tested))) throw new Error("remote: " + JSON.stringify({ hadConfig: had, listed, tested }));
       return { hadConfig: had, listed, local, tested };
     });
     await step("llmNoKey", async () => { try { await desktopSample("hi"); return "unexpected"; } catch (e) { return String((e as Error) && (e as Error).message || e).slice(0, 120); } });

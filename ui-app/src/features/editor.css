@@ -7,7 +7,6 @@
   .tabs::-webkit-scrollbar{display:none}
   .tab{display:flex;align-items:center;gap:7px;padding:0 11px;height:36px;font-size:12.5px;color:var(--fg-muted);border-right:1px solid var(--seam);flex:none;max-width:220px}
   .tab:hover{color:var(--fg)} .tab.active{background:var(--bg-editor);color:var(--fg);position:relative}
-  .tab.active::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--accent-grad)}
   .tab .ic.rs{color:#dea584}.tab .ic.css{color:var(--blue)}.tab .ic.chat{color:var(--accent-hover)}
   .tab .x{width:17px;height:17px;display:grid;place-items:center;border-radius:var(--r-ctl);color:var(--fg-muted);margin-left:1px}
   .tab .x:hover{background:var(--bg-hover);color:var(--fg)}

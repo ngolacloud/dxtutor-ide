@@ -58,6 +58,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   delete desktopPorts.remote;
+  delete desktopPorts.runtime;
   vi.restoreAllMocks();
 });
 
@@ -99,6 +100,28 @@ describe("Remote Explorer", () => {
     (pane().querySelector('[data-remote="del"][data-host="ops@edge-02"]') as HTMLElement).click();
     expect(INF.ENVS.ssh).toEqual([]);
     expect(pane().querySelector('[data-remote="del"]')).toBeNull();
+  });
+
+  it("os contentores e os volumes do runtime ligado; sem ligação, um botão para ligar", async () => {
+    const shell = vi.fn();
+    let on = false;
+    desktopPorts.remote = { config: async () => ({ text: "" }), connect: vi.fn(), test: vi.fn(), local: () => "me@box" };
+    desktopPorts.infra = { rtConnect: async () => { on = true; INF.ENVS.rtOn = true; } };
+    desktopPorts.runtime = { shell, list: async () => on ? { containers: [{ name: "web<1>", image: "nginx", status: "Up 2 hours", running: true }, { name: "old", image: "redis", status: "Exited (0)", running: false }], volumes: [{ name: "pgdata", driver: "local" }] } : null };
+    INF.ENVS.rtOn = false;
+    (await import("../src/features/remote")).renderRemotePane();
+    await vi.waitFor(() => expect(pane().textContent).toContain("No container runtime connected."));
+    (pane().querySelector('[data-remote="runtime"]') as HTMLElement).click();
+    await vi.waitFor(() => expect(pane().textContent).toMatch(/Containers2.*web<1>.*Up 2 hours.*old.*Volumes1.*pgdata/s));
+    const shells = pane().querySelectorAll<HTMLElement>('[data-remote="shell"]');
+    expect(shells).toHaveLength(1); // só num contentor a correr
+    shells[0].click();
+    expect(shell).toHaveBeenCalledWith("web<1>");
+    desktopPorts.runtime.list = async () => { throw new Error("daemon gone"); };
+    (pane().querySelector('[data-remote="refresh"]') as HTMLElement).click();
+    await vi.waitFor(() => expect(pane().textContent).toContain("daemon gone"));
+    delete desktopPorts.infra;
+    INF.ENVS.rtOn = false;
   });
 
   it("sem ~/.ssh/config, diz que não há hosts; um erro de leitura diz-se", async () => {

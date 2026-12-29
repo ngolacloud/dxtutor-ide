@@ -5,7 +5,7 @@ export const EDITOR_MESSAGES = {
   en: {
     proposalLines: "These lines are a Co-Dev proposal: accept or reject them first",
     openFileFirst: "Open a file first",
-    plainText: "Text",
+    plainText: "Text", tabs: "Tabs", spaces: "Spaces: {n}",
     openFile: "Open file",
     noDifferences: "No differences.",
     headVsTree: "HEAD ↔ working tree",
@@ -14,7 +14,7 @@ export const EDITOR_MESSAGES = {
   ptAO: {
     proposalLines: "Estas linhas são uma proposta do Co-Dev: aceita ou rejeita primeiro",
     openFileFirst: "Abre um ficheiro primeiro",
-    plainText: "Texto",
+    plainText: "Texto", tabs: "Tabs", spaces: "Espaços: {n}",
     openFile: "Abrir ficheiro",
     noDifferences: "Sem diferenças.",
     headVsTree: "HEAD ↔ área de trabalho",

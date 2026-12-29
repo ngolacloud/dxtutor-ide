@@ -23,7 +23,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Novo projecto: um projecto completo a partir dos templates do Delonix](#novo-projecto-um-projecto-completo-a-partir-dos-templates-do-delonix) — 2 acções
 - [RUN: correr o projecto como ele diz que corre](#run-correr-o-projecto-como-ele-diz-que-corre) — 5 acções
 - [A barra de título: minimizar, maximizar, fechar, arrastar e redimensionar](#a-barra-de-titulo-minimizar-maximizar-fechar-arrastar-e-redimensionar) — 2 acções
-- [Personalizar o layout: o que a moldura mostra e onde fica cada parte](#personalizar-o-layout-o-que-a-moldura-mostra-e-onde-fica-cada-parte) — 3 acções
+- [Personalizar o layout: o que a moldura mostra e onde fica cada parte](#personalizar-o-layout-o-que-a-moldura-mostra-e-onde-fica-cada-parte) — 4 acções
 - [Botão direito numa pasta do explorador: o fluxo do projecto à mão](#botao-direito-numa-pasta-do-explorador-o-fluxo-do-projecto-a-mao) — 2 acções
 - [Agentes externos: outras CLIs de código ao lado do Co-Dev](#agentes-externos-outras-clis-de-codigo-ao-lado-do-co-dev) — 5 acções
 - [Sessões: projectos, worktrees, conversas do Co-Dev e agentes num só sítio](#sessoes-projectos-worktrees-conversas-do-co-dev-e-agentes-num-so-sitio) — 2 acções
@@ -4150,11 +4150,12 @@ Arrastar a barra de título move a janela; um clique duplo nela maximiza ou rest
 
 A barra de título tem a pesquisa, os interruptores das três zonas (barra lateral, painel inferior, Co-Dev) e o «Personalizar o layout…», que abre um diálogo com tudo o resto: esconder a barra de menus, a barra de actividade ou a barra de estado, pôr a barra lateral à direita, alinhar o painel inferior, abrir a caixa de comandos ao centro, centrar o editor, e os modos Zen e ecrã inteiro. O que escolhes fica guardado nesta máquina.
 
-<sub>Código: `ui-app/src/features/layout/`, `ui-app/src/features/shell.css`, `ui-app/src/app/styles.ts` · revisto em 2026-12-01</sub>
+<sub>Código: `ui-app/src/features/layout/`, `ui-app/src/features/shell.css`, `ui-app/src/features/shell.ts`, `ui-app/src/features/manage-menu.ts`, `ui-app/src/app/styles.ts` · revisto em 2026-12-29</sub>
 
 | Acção | Onde |
 |---|---|
 | [Personalizar o layout](#personalizar-o-layout) | barra de título › «Personalizar o layout…» · paleta › Ver: Personalizar o layout… · menu View › Personalizar o layout… |
+| [A barra de actividade, a engrenagem e a barra de estado](#a-barra-de-actividade-a-engrenagem-e-a-barra-de-estado) | barra de actividade (à esquerda) · barra de actividade › engrenagem · barra de estado (ao fundo) |
 | [Alinhar o painel inferior](#alinhar-o-painel-inferior) | «Personalizar o layout…» › Posição › Alinhamento do painel · paleta › Ver: Alinhar o painel ao centro / Justificar o painel / Alinhar o painel à esquerda / à direita |
 | [Pesquisar a partir da barra de título](#pesquisar-a-partir-da-barra-de-titulo) | barra de título › ícone da lupa |
 
@@ -4190,6 +4191,35 @@ Abre o diálogo com três secções: o que está visível, onde fica cada parte 
 - O ecrã inteiro aparece desligado, com o motivo, quando a plataforma não o oferece.
 
 <sub>Cobre: `layout:open`, `layout:close`, `layout:toggle`, `layout:choose`, `layout:reset`, `cmd:View: Customize Layout…`, `cmd:View: Toggle Menu Bar`, `cmd:View: Toggle Activity Bar`, `cmd:View: Toggle Status Bar`, `cmd:View: Move Primary Side Bar to the Other Side`, `cmd:View: Toggle Centered Layout`, `cmd:View: Toggle Zen Mode`, `cmd:View: Toggle Full Screen`</sub>
+
+### A barra de actividade, a engrenagem e a barra de estado
+
+**Onde:** barra de actividade (à esquerda) · barra de actividade › engrenagem · barra de estado (ao fundo)
+
+A barra de actividade abre as vistas, pela ordem do VS Code e depois as do dxtutor; a conta e a engrenagem ficam ao fundo. A engrenagem abre um menu com a paleta, as Definições, as extensões, os atalhos, os temas, o layout e as actualizações. A barra de estado diz, à esquerda, a ligação remota, o ramo, a distância ao upstream e os problemas; à direita, o que é do ficheiro (autor da linha, posição, indentação, codificação, linguagem) e do Co-Dev.
+
+**Como usar**
+
+1. Carrega num ícone para abrir a vista; outra vez para recolher a barra lateral.
+2. Numa janela baixa, as vistas que não cabem estão no «…».
+3. Carrega na engrenagem para o menu; Ctrl+, abre logo as Definições.
+4. Carrega no «2↓ 1↑» para abrir o Source Control, onde estão o fetch, o pull e o push.
+
+**Fluxo (por dentro)**
+
+1. A moldura mede a barra a cada mudança de altura e esconde as vistas de baixo para cima até caber; a aberta nunca se esconde.
+2. O «↓ ↑» vem das mesmas refs do Commit Graph e volta a ler-se quando o ramo ou o commit dele muda.
+
+**Dicas**
+
+- Um item da barra de estado sem nada para dizer não ocupa espaço.
+
+**Limites**
+
+- O «↓ ↑» conta face ao que o último fetch trouxe, e só aparece na app desktop, num ramo com upstream.
+- A codificação é sempre UTF-8: o IDE não abre texto noutra. As actualizações só aparecem na app desktop.
+
+<sub>Cobre: `chrome:goPane`</sub>
 
 ### Alinhar o painel inferior
 

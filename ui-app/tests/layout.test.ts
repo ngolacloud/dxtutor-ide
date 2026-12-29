@@ -214,7 +214,7 @@ describe("a feature ligada", () => {
     await load();
     const ids = Array.from(document.querySelectorAll(".tb-right > *")).map((e) => e.id || e.className);
     expect(ids.indexOf("tgl-search")).toBe(0);
-    expect(ids.indexOf("tgl-layout")).toBe(ids.indexOf("tgl-agent") + 1);
+    expect(ids.slice(0, 5)).toEqual(["tgl-search", "tgl-layout", "tgl-side", "tgl-panel", "tgl-agent"]);
     expect(document.getElementById("tgl-layout")!.innerHTML).toContain("<svg");
   });
 

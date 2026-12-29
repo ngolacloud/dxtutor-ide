@@ -7,8 +7,8 @@ export const LAYOUT_NOTES: FeatureNotes = {
   title: "Personalizar o layout: o que a moldura mostra e onde fica cada parte",
   summary:
     "A barra de título tem a pesquisa, os interruptores das três zonas (barra lateral, painel inferior, Co-Dev) e o «Personalizar o layout…», que abre um diálogo com tudo o resto: esconder a barra de menus, a barra de actividade ou a barra de estado, pôr a barra lateral à direita, alinhar o painel inferior, abrir a caixa de comandos ao centro, centrar o editor, e os modos Zen e ecrã inteiro. O que escolhes fica guardado nesta máquina.",
-  code: ["ui-app/src/features/layout/", "ui-app/src/features/shell.css", "ui-app/src/app/styles.ts"],
-  updated: "2026-12-01",
+  code: ["ui-app/src/features/layout/", "ui-app/src/features/shell.css", "ui-app/src/features/shell.ts", "ui-app/src/features/manage-menu.ts", "ui-app/src/app/styles.ts"],
+  updated: "2026-12-29",
   actions: [
     {
       title: "Personalizar o layout",
@@ -46,6 +46,28 @@ export const LAYOUT_NOTES: FeatureNotes = {
         "cmd:View: Toggle Status Bar", "cmd:View: Move Primary Side Bar to the Other Side",
         "cmd:View: Toggle Centered Layout", "cmd:View: Toggle Zen Mode", "cmd:View: Toggle Full Screen",
       ],
+    },
+    {
+      title: "A barra de actividade, a engrenagem e a barra de estado",
+      where: ["barra de actividade (à esquerda)", "barra de actividade › engrenagem", "barra de estado (ao fundo)"],
+      what:
+        "A barra de actividade abre as vistas, pela ordem do VS Code e depois as do dxtutor; a conta e a engrenagem ficam ao fundo. A engrenagem abre um menu com a paleta, as Definições, as extensões, os atalhos, os temas, o layout e as actualizações. A barra de estado diz, à esquerda, a ligação remota, o ramo, a distância ao upstream e os problemas; à direita, o que é do ficheiro (autor da linha, posição, indentação, codificação, linguagem) e do Co-Dev.",
+      howTo: [
+        "Carrega num ícone para abrir a vista; outra vez para recolher a barra lateral.",
+        "Numa janela baixa, as vistas que não cabem estão no «…».",
+        "Carrega na engrenagem para o menu; Ctrl+, abre logo as Definições.",
+        "Carrega no «2↓ 1↑» para abrir o Source Control, onde estão o fetch, o pull e o push.",
+      ],
+      flow: [
+        "A moldura mede a barra a cada mudança de altura e esconde as vistas de baixo para cima até caber; a aberta nunca se esconde.",
+        "O «↓ ↑» vem das mesmas refs do Commit Graph e volta a ler-se quando o ramo ou o commit dele muda.",
+      ],
+      tips: ["Um item da barra de estado sem nada para dizer não ocupa espaço."],
+      limits: [
+        "O «↓ ↑» conta face ao que o último fetch trouxe, e só aparece na app desktop, num ramo com upstream.",
+        "A codificação é sempre UTF-8: o IDE não abre texto noutra. As actualizações só aparecem na app desktop.",
+      ],
+      covers: ["chrome:goPane"],
     },
     {
       title: "Alinhar o painel inferior",

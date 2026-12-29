@@ -120,6 +120,10 @@ test("blame on the caret line, the line's history, stashes, worktrees and the in
   await expect(page.locator("#ed-hl .bl-inline")).toContainText("Rui");
   await expect(page.locator("#ed-hl .bl-inline")).toContainText("fix the eof token");
   await expect(page.locator("#st-blame")).toContainText("Rui");
+  // the status bar: the branch and how far it is from its upstream, the indentation and the encoding of the file
+  await expect(page.locator("#st-sync")).toHaveText("0↓ 1↑");
+  await expect(page.locator("#st-indent")).toHaveText("Spaces: 4");
+  await expect(page.locator("#st-enc")).toHaveText("UTF-8");
   await page.screenshot({ path: test.info().outputPath("a4-blame.png") });
 
   // a click opens that line's history
