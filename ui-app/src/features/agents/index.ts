@@ -18,10 +18,8 @@ import { makeSetup } from "./application/setup-service";
 import type { InstallPart } from "./domain/setup";
 import { CONFIG_MESSAGES, type ConfigKey } from "./ui/config-messages";
 import { configHtml, ownFormHtml } from "./ui/config-view";
-import { tauriAcp, tauriAgents, tauriAudit, tauriPty, tauriSetup } from "./infrastructure/tauri";
-import { makeAcpRuns } from "./application/acp-service";
+import { tauriAgents, tauriAudit, tauriPty, tauriSetup } from "./infrastructure/tauri";
 import { acpCommand, speaksAcp } from "./domain/acp";
-import { makeAcpViews } from "./ui/acp-view";
 import { desktopApp, paletteCommand, pick, workspacePort } from "./infrastructure/legacy-bridge";
 import { renderStrip } from "./ui/strip-view";
 import { makeAgentTerminals } from "./ui/terminal";
@@ -46,28 +44,6 @@ export const agents = makeAgents({
   notifier: { toast },
   copy,
 });
-
-/* W4: os agentes que falam o Agent Client Protocol escrevem pelo editor (a revisão de hunks do Co-Dev) */
-export const acp = makeAcpRuns({
-  backend: tauriAcp(desktopApp),
-  human: { approve: (r) => requestApproval(r) },
-  choose: (title, options) => pick(title, options),
-  audit: tauriAudit(),
-  workspace: workspacePort,
-  notifier: { toast },
-  copy,
-  hunks: (session, review) => services.proposals?.externalHunks(session, review) ?? null,
-  // ADR-0010 A1: a entrada na conta é no programa do fabricante, num terminal do dxtutor
-  signIn: async (agent) => { const r = await agents.signIn(agent); if (r) openRun(r); },
-  cliOf: async (agent) => (await agents.detect(true)).find((c) => c.id === agent),
-});
-tauriAcp(desktopApp).onEvent((e) => { void acp.handle(e); });
-const acpViews = makeAcpViews(acp, (k, p) => t(k as AgentsKey, p));
-VIEW.xacp = (tab, host) => acpViews.mount(tab.id, host);
-function openAcp(id: string): void {
-  const r = acp.get(id);
-  if (r) openTab({ id: r.id, title: `${r.label} · ACP`, kind: "xacp" });
-}
 
 const terminals = makeAgentTerminals(agents, {
   warn: (r) => t("tabWarn", { label: r.label }),
@@ -112,14 +88,12 @@ let installed = false;
 let tick: ReturnType<typeof setInterval> | null = null;
 function draw(): void {
   const runs = agents.runs();
-  const acpRuns = acp.runs();
-  renderStrip({ runs, acp: acpRuns, leftovers: agents.leftovers(), canStart: installed && !!workspacePort.root(), now: Date.now(), t });
-  const live = runs.some((r) => r.exitedAt === null) || acpRuns.some((r) => !r.stopped);
+  renderStrip({ runs, leftovers: agents.leftovers(), canStart: installed && !!workspacePort.root(), now: Date.now(), t });
+  const live = runs.some((r) => r.exitedAt === null);
   if (live && !tick) tick = setInterval(draw, 1000);
   if (!live && tick) { clearInterval(tick); tick = null; }
 }
 agents.onChange(draw);
-acp.onChange(draw);
 
 async function refreshInstalled(): Promise<void> {
   if (!agents.available() || !workspacePort.root()) { installed = false; draw(); return; }
@@ -128,7 +102,7 @@ async function refreshInstalled(): Promise<void> {
 }
 
 /* ───── lançar: que agente, e onde ───── */
-async function startFlow(agentId?: string, where?: "folder" | "worktree" | "acp"): Promise<void> {
+async function startFlow(agentId?: string, where?: "folder" | "worktree" | "codev"): Promise<void> {
   if (!agents.available() || !workspacePort.root()) { toast(t("needFolder")); return; }
   const clis = await agents.detect();
   const id =
@@ -144,17 +118,16 @@ async function startFlow(agentId?: string, where?: "folder" | "worktree" | "acp"
   const w =
     where ??
     // C3: um agente da pessoa é um programa do protocolo: num terminal não dizia nada
-    (cli?.own ? "acp" : null) ??
+    (cli?.own ? "codev" : null) ??
     (await pick(t("pickWhere", { label: cli?.label ?? id }), [
+      // um agente que fala ACP conversa no painel do Co-Dev; sem o adaptador, o Co-Dev diz como o instalar
+      ...(cli?.acp ? [{ id: "codev", label: t("whereCodev"), detail: speaksAcp(cli) ? t("whereCodevD", { command: acpCommand(cli.acp) }) : t("whereCodevMissing", { program: cli.acp.program }) }] : []),
       { id: "folder", label: t("whereFolder"), detail: t("whereFolderD") },
       { id: "worktree", label: t("whereWorktree"), detail: t("whereWorktreeD", { branch: `agent/${id}-N` }) },
-      // W4: pelo editor, quando a CLI fala ACP (o adaptador instalado)
-      ...(cli && speaksAcp(cli) && cli.acp ? [{ id: "acp", label: t("whereAcp"), detail: t("whereAcpD", { command: acpCommand(cli.acp) }) }] : []),
     ]));
   if (!w) return;
-  if (w === "acp") {
-    const r = cli ? await acp.start(cli) : null;
-    if (r) openAcp(r.id);
+  if (w === "codev") {
+    services.codev?.useAccount(id, cli?.label ?? id);
     return;
   }
   let from: string | null = null;
@@ -189,27 +162,6 @@ registerActions({
     },
   },
   "agents:clean": { click: (c) => { c.stop(); void agents.removeWorktree(c.on); } },
-  "agents:acp-open": { click: (c) => openAcp(c.on) },
-  "agents:acp-send": { click: (c) => acpViews.send(c.on) },
-  "agents:acp-cancel": { click: (c) => { void acp.cancel(c.on); } },
-  "agents:acp-login": { click: (c) => { void acp.signIn(c.on); } },
-  "agents:acp-retry": {
-    click: (c) => {
-      void acp.retry(c.on).then((r) => {
-        if (!r || r.id === c.on) return;
-        if (tabOf(c.on)) closeTab(c.on);
-        openAcp(r.id);
-      });
-    },
-  },
-  "agents:acp-stop": { click: (c) => { c.stop(); void acp.stop(c.on); } },
-  "agents:acp-dismiss": {
-    click: (c) => {
-      c.stop();
-      if (tabOf(c.on)) closeTab(c.on);
-      acp.dismiss(c.on);
-    },
-  },
 });
 
 /** C3: o que está escrito no formulário; limpa-se só quando o agente fica guardado. */
@@ -236,6 +188,16 @@ document.addEventListener("dx:workspace", () => {
   void refreshInstalled();
 });
 
+/** O passo a dar no programa de cada fabricante, dito quando o terminal da entrada abre. */
+const LOGIN_HINT: Record<string, AgentsKey> = {
+  "claude-code": "loginHintClaude", "gemini-cli": "loginHintGemini", "codex-cli": "loginHintCodex", opencode: "loginHintOpencode",
+};
+async function signInWithHint(agent: string): Promise<void> {
+  const before = new Set(agents.runs().map((r) => r.id));
+  await setup.signIn(agent);
+  if (LOGIN_HINT[agent] && agents.runs().some((r) => r.agent === agent && !before.has(r.id))) toast(t(LOGIN_HINT[agent]));
+}
+
 services.agents = {
   runs: () => agents.runs(),
   open: (id: string) => { const r = agents.get(id); if (r) openRun(r); },
@@ -244,7 +206,7 @@ services.agents = {
   config: mountConfig,
   states: () => setup.rows()?.map((r) => ({ id: r.cli.id, label: r.cli.label, state: r.state })) ?? null,
   onConfig: (f) => setup.onChange(f),
-  signIn: (agent) => setup.signIn(agent),
+  signIn: signInWithHint,
   probe: (agent) => setup.probe(agent),
   leftovers: () => agents.leftovers().map((w) => ({ key: w.key, branch: w.branch ?? w.key, path: w.path })),
 };

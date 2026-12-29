@@ -114,6 +114,8 @@ export function makeAgentChat(deps: AgentChatDeps) {
   const noTools = new Set<string>();
   const key = (): string => `${deps.provider()}|${deps.model()}${deps.engine ? `|${deps.engine()}` : ""}`;
   let turn: Turn | null = null;
+  /** the messages sent so far: which `send` is the latest */
+  let sends = 0;
   /* RF-S08 (F3.3): the plan `exit_plan` proposed in this session and the files written since it */
   let planSteps: PlanStep[] = [];
   let planTouched: string[] = [];
@@ -440,6 +442,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
    *  was made); `opts.text`: what the model receives when it is more than what the person wrote (the IDE context). */
   async function send(q: string, images?: AgentImage[], opts?: { echoed?: boolean; text?: string }): Promise<boolean> {
     let fallback = false;
+    const mine = ++sends;
     if (!opts?.echoed) presenter.userMessage(images?.length ? `${q}\n\n🖼 ${images.map((i) => i.name).join(", ")}` : q);
     const card = presenter.thinking(deps.speaker());
     presenter.beginRun("Agente Co-Dev");
@@ -481,8 +484,11 @@ export function makeAgentChat(deps: AgentChatDeps) {
     } catch (e: unknown) {
       presenter.liveError(card, false, undefined, e instanceof Error ? e.message : String(e));
     } finally {
-      turn = null;
-      presenter.endRun();
+      // the turn of a conversation closed meanwhile can end late: it never touches the turn that came after it
+      if (mine === sends) {
+        turn = null;
+        presenter.endRun();
+      }
       await deps.reloadFromDisk().catch(() => undefined);
       presenter.refreshCtx();
       presenter.scrollMsgs();

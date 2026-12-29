@@ -13,6 +13,7 @@
 mod acp_audit;
 mod acp_host;
 mod acp_sessions;
+mod acp_tools;
 mod acp_turn;
 mod acp_verify;
 pub mod agent;
