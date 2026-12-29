@@ -321,6 +321,11 @@ fn check_course(
                             e(r, format!("{at}: {why}"));
                         }
                     }
+                    if tutor_core::delonixlesson::applies(c) {
+                        for why in tutor_core::delonixlesson::problems(s) {
+                            e(r, format!("{at}: {why}"));
+                        }
+                    }
                     if tutor_core::toolcheck::containerfile_language(&c.language) {
                         for why in tutor_core::podlesson::problems(c, s) {
                             e(r, format!("{at}: {why}"));

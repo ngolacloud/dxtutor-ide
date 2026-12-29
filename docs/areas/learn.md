@@ -77,7 +77,7 @@ cpp, sql.
   linguagem sem plugin.
 - **Lições interactivas** (`tutor_core::lesson`; no Rust, todas as unidades: `u1` a `u26` e as de bases de dados `udb1` a `udb6`; no Go, todas as unidades: `u1` a `u20` e
   `udb1` a `udb6`; no Python, todas as unidades: `py-u01` a `py-u28` e `py-udb1` a `py-udb6`; no TypeScript, todas as unidades:
-  `ts-u01` a `ts-u28` e `ts-udb1` a `ts-udb6`; no Java, todas as unidades: `java-u01` a `java-u34`; no C#, todas as unidades: `cs-u01` a `cs-u34`; no Kotlin, todas as unidades: `kt-u01` a `kt-u34`; no C++, todas as unidades: `cpp-u01` a `cpp-u28` e `cpp-udb1` a `cpp-udb6`; no SQL, todas as unidades: `sql-u01` a `sql-u28` e `sql-udb1` a `sql-udb6`; no Swift, todas as unidades: `sw-u01` a `sw-u34`; no Django, todas as unidades: `dj-u01` a `dj-u09`; no Docker, todas as unidades: `dk-u1` a `dk-u10`; no Podman, todas as unidades: `pm-u1` a `pm-u10`; no Kubernetes, todas as unidades: `k8s-u1` a `k8s-u18`): um passo
+  `ts-u01` a `ts-u28` e `ts-udb1` a `ts-udb6`; no Java, todas as unidades: `java-u01` a `java-u34`; no C#, todas as unidades: `cs-u01` a `cs-u34`; no Kotlin, todas as unidades: `kt-u01` a `kt-u34`; no C++, todas as unidades: `cpp-u01` a `cpp-u28` e `cpp-udb1` a `cpp-udb6`; no SQL, todas as unidades: `sql-u01` a `sql-u28` e `sql-udb1` a `sql-udb6`; no Swift, todas as unidades: `sw-u01` a `sw-u34`; no Django, todas as unidades: `dj-u01` a `dj-u09`; no Docker, todas as unidades: `dk-u1` a `dk-u10`; no Podman, todas as unidades: `pm-u1` a `pm-u10`; no Kubernetes, todas as unidades: `k8s-u1` a `k8s-u18`; no Dxjs, todas as unidades: `dxjs-u01` a `dxjs-u12`; na Seiva, todas as unidades: `sv-u1` a `sv-u7`): um passo
   `concept` com `[[unit.step.lesson]]` (text/note/run/fail/trace/ask/table) abre num leitor a toda a largura no lugar do
   `body`. Cada texto é `{en, pt}` e o curso segue a língua da IDE (`[unit.pt]`, `[unit.step.pt]`, `justification_pt`): o backend manda as
   duas e só o `learn/domain/lesson.ts` (`localizeCourse`) escolhe, ao ler (`course()`; o `LOCALE` ainda não existe no eval).
@@ -87,6 +87,8 @@ cpp, sql.
   provada). UI: `application/lesson-session.ts` (estado por passo, uma corrida por bloco), `ui/lesson-view.ts`; um bloco redesenha-se
   sozinho. No `mdFull` o código em linha sai tal como foi escrito,
   também dentro de negrito/itálico (`tests/md-inline-code.test.ts`).
+  Uma lição não recebe as `dependencies` da `[build]` do curso (só os drills e os desafios): repete as linhas de que os programas dela
+  precisam no seu próprio `dependencies` (a Seiva).
   Testes: `cargo test -p tutor-core lesson`, `-p tutor-grade`, `-p dxtutor-ide a_forbidden_answer`, `tests/learn.lessons.test.ts`,
   `e2e/learn-lesson.e2e.ts`.
 - **Código com realce nos textos do curso** (2026-12-02): o markdown do Learning Track (enunciado, leitura, conceitos,
@@ -168,15 +170,17 @@ cpp, sql.
   Kubernetes** (K8a; `tutor_core::kubelesson` lê o programa, `tutor_eval::kube_lesson` corre-o) só usa o cluster de prática se
   tiver um comando dele; sem nenhum, o leitor do dxtutor (`tutor_core::manifest`: esquema da v1.36 e referências entre os
   objectos do programa) procura os erros e o `kubectl kustomize` mostra o que se enviaria. O `get` sem `-o` e com `-o jsonpath`
-  é só das lições: o `check_live` recusa-o num `[[live]]`. As unidades
+  é só das lições: o `check_live` recusa-o num `[[live]]`. **O de uma lição do Delonix** (K9d1; `tutor_core::delonixlesson` lê o
+  programa, `tutor_eval::delonix_lesson` corre-o) corre os dois comandos das verificações, `manifest render` e `compose config`, com a
+  mesma caixa e as mesmas guardas; nada fala com o motor. As unidades
   12–18 do Kubernetes são **ao vivo** (`tutor_core::livecheck`: `apply`, `get -o json|yaml`, `rollout status|undo|history`,
   `wait --for=condition`, `logs`; `manifest_problems` antes de cada `apply`: só tipos com namespace, sem `hostPath`/
   `hostPort`/privilegiados, só as imagens do curso) no cluster de prática da IDE no Delonix (acima), num namespace novo
   por avaliação (`dxt-<passo>-…`, apagado no fim); as `[[check]]` que não lêem saídas ao vivo correm antes e, falhando,
   o cluster nem é tocado. As imagens de prática são o `[build] dependencies` (`registo/repo:tag@sha256`,
   `CacheKind::Images`/`Cluster`), puxadas pelo digest no «Prepare course»; a avaliação nunca puxa. Ferramenta em falta
-  = erro com o que instalar. Testes: `cargo test -p tutor-core toolcheck tool_course podcmd containerfile livecheck kubelesson manifest`,
-  `-p tutor-eval tool_runner engine_proxy container_lesson kube_lesson`, `-p tutor-course-env`, `-p tutor-plugins --test tool_courses`,
+  = erro com o que instalar. Testes: `cargo test -p tutor-core toolcheck tool_course podcmd containerfile livecheck kubelesson delonixlesson manifest`,
+  `-p tutor-eval tool_runner engine_proxy container_lesson kube_lesson delonix_lesson`, `-p tutor-course-env`, `-p tutor-plugins --test tool_courses`,
   `tests/learn.tools.test.ts`, `tests/learn.cluster.test.ts`; guia em `docs/plugins/README.md`.
 - **Curso de Odoo (Learn P3c):** `courses/odoo/` (framework `odoo`, linguagem de avaliação `odoo-module`)
   constrói o `l10n_ao` (PGC, impostos, posições fiscais, NIF, províncias) e o `l10n_ao_hr`

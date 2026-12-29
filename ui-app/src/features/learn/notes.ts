@@ -88,7 +88,7 @@ export const LEARN_NOTES: FeatureNotes = {
       what: "O curso oficial do dxjs, o motor de interfaces reactivas da NgolaCloud: 12 unidades, das signals, computeds e effects ao `@dxjs/query`, ao `@dxjs/forms`, aos templates `html`, aos componentes e a uma app de tarefas. Os exercícios escrevem-se em TypeScript e correm contra o dxjs 1.3.0 verdadeiro.",
       howTo: [
         "Escolhe o cartão Dxjs na secção «Frameworks & tools» e os níveis que queres.",
-        "Lê o texto de conceitos de cada unidade, escreve os drills linha a linha e resolve os desafios; quatro deles são projectos de vários ficheiros.",
+        "Abre a lição de cada unidade (em inglês ou em português), corre e muda os programas, e resolve os três desafios; quatro deles são projectos de vários ficheiros.",
         "Escreve `import { signal } from \"@dxjs/core\"` como num projecto real: o curso traz a biblioteca.",
       ],
       flow: [

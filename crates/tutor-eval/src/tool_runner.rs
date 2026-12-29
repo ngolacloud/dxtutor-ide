@@ -576,7 +576,7 @@ fn compose_guard(work: &Path, file: &str) -> std::result::Result<(), String> {
     Ok(())
 }
 
-fn guard(cmd: &ToolCommand, work: &Path) -> std::result::Result<(), String> {
+pub(crate) fn guard(cmd: &ToolCommand, work: &Path) -> std::result::Result<(), String> {
     match cmd {
         ToolCommand::KubectlKustomize { .. } => kustomize_guard(work),
         ToolCommand::DelonixComposeConfig { file, .. } => compose_guard(work, file),

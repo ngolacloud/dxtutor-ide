@@ -3586,7 +3586,7 @@ O curso oficial do dxjs, o motor de interfaces reactivas da NgolaCloud: 12 unida
 **Como usar**
 
 1. Escolhe o cartão Dxjs na secção «Frameworks & tools» e os níveis que queres.
-2. Lê o texto de conceitos de cada unidade, escreve os drills linha a linha e resolve os desafios; quatro deles são projectos de vários ficheiros.
+2. Abre a lição de cada unidade (em inglês ou em português), corre e muda os programas, e resolve os três desafios; quatro deles são projectos de vários ficheiros.
 3. Escreve `import { signal } from "@dxjs/core"` como num projecto real: o curso traz a biblioteca.
 
 **Fluxo (por dentro)**
