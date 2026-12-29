@@ -1105,3 +1105,21 @@ test("a revisão de um bloco: os motivos fixos do backend na língua da interfac
     "reason false src/b.rs is not in the plan you approved",
   ]);
 });
+
+test("um turno fechado que acaba tarde não apaga o turno da conversa seguinte: o pedido de permissão dela aparece", async () => {
+  const t = setup("allow");
+  let failOld!: (e: Error) => void, n = 0;
+  vi.mocked(t.gateway.start).mockImplementation(async () => `S${++n}`);
+  vi.mocked(t.gateway.send).mockImplementationOnce(() => new Promise((_, no) => { failOld = no; }));
+  const old = t.chat.send("a primeira");
+  await vi.waitFor(() => expect(failOld).toBeDefined());
+  t.chat.reset();
+  const next = t.chat.send("a segunda");
+  await vi.waitFor(() => expect(t.gateway.send).toHaveBeenCalledTimes(2));
+  failOld(new Error("a conversa fechou"));
+  await old;
+  t.h().approval("S2", { call: { id: "c1", name: "shell", input: {}, read_only: false, command: "ls" }, reason: "pede", dangerous: false, suggestedRule: null });
+  await vi.waitFor(() => expect(t.gateway.approve).toHaveBeenCalledWith("S2", "c1", true, undefined, false));
+  t.emit(done(), "S2");
+  expect(await next).toBe(true);
+});

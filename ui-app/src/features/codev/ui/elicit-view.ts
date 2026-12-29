@@ -103,7 +103,7 @@ export function showElicitForm(form: ElicitForm, t: T, decide: (c: ElicitChoice)
   const agent = !!form.session && isAcpSession(form.session);
   const msg = el("p", "el-msg", form.message);
   inner.append(el("h2", "", t("title", { server: form.server })), el("p", "appr-lede", t(agent ? "ledeAgent" : "lede")));
-  // as perguntas de um agente são o mesmo cartão da conversa (aqui: o separador do agente, que não a tem)
+  // as perguntas de um agente são o mesmo cartão da conversa (aqui: sem conversa aberta)
   const asked = agent ? formQuestions(form) : null;
   if (asked) {
     const card = el("div");
