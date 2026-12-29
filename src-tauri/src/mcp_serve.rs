@@ -9,6 +9,8 @@
 //!   `runbook.check`…) is not offered and is refused if asked for: an outside agent has no approval dialog here;
 //! - **every call is audited**, refused ones too (feature `acp`, action `mcp.<action>`), in the Project store of the
 //!   open folder; a call whose row cannot be written gives the agent nothing;
+//! - **the tools of a `/backlog`, a `/debug`…** (ADR-0010 A9) are the app's: this process, which has no window, only
+//!   hands their calls over to it ([`crate::acp_tools`], where their rules are), and only in the runs that have them;
 //! - **secrets are masked** in what goes back (the redaction rules and the `.env` values of the folder): the answer
 //!   goes to another vendor's model, past the redaction of our own requests.
 
@@ -49,6 +51,8 @@ pub struct Server {
     db: PathBuf,
     agent: String,
     tool: IdeTool,
+    /// the app's tools of this run, when it has any
+    app: Option<crate::acp_tools::Client>,
 }
 
 impl Server {
@@ -69,7 +73,14 @@ impl Server {
             db,
             agent,
             tool,
+            app: None,
         }
+    }
+
+    /// With the tools the app serves to this run.
+    pub fn with_app(mut self, app: Option<crate::acp_tools::Client>) -> Server {
+        self.app = app;
+        self
     }
 
     /// The answer to one JSON-RPC message (`None` for a notification).
@@ -92,7 +103,12 @@ impl Server {
                 }))
             }
             "ping" => Ok(json!({})),
-            "tools/list" => Ok(json!({"tools": [self.definition()]})),
+            "tools/list" => {
+                let mut tools = vec![self.definition()];
+                // without the app the agent still has what this process knows
+                tools.extend(self.app_tools());
+                Ok(json!({"tools": tools}))
+            }
             "tools/call" => Ok(self.call(&m["params"])),
             _ => Err((-32601, format!("method not found: {method}"))),
         };
@@ -104,7 +120,18 @@ impl Server {
         })
     }
 
-    /// The one tool, `ide`, with only the actions it offers.
+    fn app_tools(&self) -> Vec<Value> {
+        self.app
+            .as_ref()
+            .and_then(|a| {
+                a.tools()
+                    .inspect_err(|e| eprintln!("dxtutor-ide mcp-serve: {e}"))
+                    .ok()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The tool of this process, `ide`, with only the actions it offers.
     fn definition(&self) -> Value {
         let actions = allowed();
         let list = actions
@@ -136,6 +163,15 @@ impl Server {
         let text = |t: String, error: bool| json!({"content": [{"type": "text", "text": t}], "isError": error});
         let name = p["name"].as_str().unwrap_or_default();
         let input = p.get("arguments").cloned().unwrap_or_else(|| json!({}));
+        if let Some(app) = self
+            .app
+            .as_ref()
+            .filter(|_| name != IDE_TOOL && self.app_tools().iter().any(|t| t["name"] == name))
+        {
+            // asked about, recorded and masked by the app
+            let (t, error) = app.call(name, &input);
+            return text(t, error);
+        }
         let action = input["action"].as_str().unwrap_or_default().to_string();
         let offered = name == IDE_TOOL && allowed().iter().any(|(a, _)| *a == action);
         // the row is written for every call; without the store nothing runs
@@ -297,7 +333,10 @@ pub fn from_args(args: &[String]) -> Option<i32> {
         .data
         .unwrap_or_else(crate::headless::data_dir)
         .join("board.sqlite3");
-    let server = Server::new(root, db, a.agent);
+    let app = std::env::var(crate::acp_tools::ENV)
+        .ok()
+        .and_then(|v| crate::acp_tools::Client::parse(&v));
+    let server = Server::new(root, db, a.agent).with_app(app);
     let stdin = std::io::stdin();
     match serve(&server, stdin.lock(), std::io::stdout().lock()) {
         Ok(()) => Some(0),
@@ -327,6 +366,7 @@ pub fn session_server(
             "--agent".into(),
             agent.into(),
         ],
+        env: vec![],
     }
 }
 

@@ -108,7 +108,6 @@ function tabIc(t: Tab): string {
     "codev-new": "sparkle",
     "codev-wt": "scm",
     xagent: "runcircle",
-    xacp: "runcircle",
     preview: "network",
   };
   return `<span class="ic acc">${svg(m[t.kind] || (t.kind.startsWith("git-") ? "scm" : "file"))}</span>`;

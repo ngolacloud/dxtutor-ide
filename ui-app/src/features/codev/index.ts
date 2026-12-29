@@ -322,7 +322,7 @@ export function externalHunks(session: string, review: (call: string, d: HunkDec
 services.proposals = { proposeInEditor, externalHunks };
 
 /* ADR-0010 A2: a conversa pode correr num agente da conta da pessoa (ACP), com o interruptor «experimental» ligado —
-   a mesma revisão de blocos (`externalHunks`), o arranque aprovado e auditado como no separador de agentes. */
+   a mesma revisão de blocos (`externalHunks`), o arranque aprovado e auditado. */
 const acpT = translator(CODEV_ACP_MESSAGES);
 const chatViewT = translator(CODEV_CHAT_VIEW_MESSAGES);
 const agentsT = translator(AGENTS_MESSAGES);
@@ -335,6 +335,7 @@ export const acpEngine = makeAcpEngine({
   hunks: (s, review) => externalHunks(s, review),
   offered: (agent, offer) => acpOffers.learned(agent, offer),
   authRefusal: acpAuthMessage,
+  signIn: async (id) => { await services.agents?.signIn(id); },
   checks: () => ({ tests: verify.command("test")?.cmd ?? null, lint: verify.command("lint")?.cmd ?? null, mode: bridge.monolith.mode }),
   copy: (k, p) => (k in CODEV_ACP_MESSAGES.en ? acpT(k as CodevAcpKey, p) : agentsT(k as AgentsKey, p)),
 });
@@ -351,7 +352,9 @@ const acpOffers = makeAcpOffers({
 bus.on("agent:chosen", ({ id, chosen }) => void acpOffers.chosen(id, chosen));
 /** O agente da conta escolhido (`null`: o agente v2), só quando ainda está instalado. */
 const accountEngine = (): string | null => bridge.codevEngine() || null;
-const accountLabel = (id: string): string => acpAgentsKnown().find((a) => a.id === id)?.label ?? id;
+/** O nome que quem escolheu o agente já sabia: a lista dos instalados só chega depois (`useAccount`). */
+const chosenLabels = new Map<string, string>();
+const accountLabel = (id: string): string => acpAgentsKnown().find((a) => a.id === id)?.label ?? chosenLabels.get(id) ?? id;
 /** ADR-0010 G1: o motor de cada arranque pelo papel — o Planner (o `/plano`) pode ter o seu; o Coder é o do chip. */
 const installedAccount = (id: string): boolean => acpAgentsKnown().some((a) => a.id === id && !!a.command);
 const engineOf = (o?: { mode?: string; planning?: boolean; issue?: boolean }): string | null =>
@@ -403,6 +406,26 @@ export const accountName = (): string | null => {
   return id ? accountLabel(id) : null;
 };
 export const selectAccount = (id: string): void => bridge.setCodevEngine(id);
+/** «Lançar um agente… › No chat do Co-Dev»: a conversa à vista passa a ser com o agente. Escolhê-lo ali liga o
+ *  interruptor das Definições; o programa só corre no 1.º pedido, com o comando no diálogo. `fresh` recomeça a conversa
+ *  que já está aberta noutro motor (essa volta com o `/retomar`). */
+export function useAccount(id: string, label: string, shell: { busy(): boolean; fresh(): void; focus(): void }): boolean {
+  if (shell.busy()) {
+    bridge.toast(acpT("usingBusy", { label }));
+    return false;
+  }
+  chosenLabels.set(id, label);
+  if (!bridge.acpEngineOn()) bridge.setAcpEngineOn(true);
+  void acpAgents();
+  const open = codevSessions.sessionId();
+  const same = !!open && acpEngine.agentOf(open) === id;
+  bridge.setCodevEngine(id);
+  if (open && !same) shell.fresh();
+  refreshComposer();
+  shell.focus();
+  bridge.toast(acpT("usingAccount", { label }));
+  return true;
+}
 // the composer draws the menu at once: with the switch on, the installed agents are read when the app opens
 if (bridge.acpEngineOn() && bridge.isDesktop()) void acpAgents();
 /** As Definições: o interruptor (o host é preenchido depois de ler as CLIs instaladas; só no desktop). */
@@ -1066,6 +1089,7 @@ export const codevEngine = {
   /** o compositor: os agentes da conta e a escolha */
   account: accountChoices,
   selectAccount,
+  useAccount,
   chooseAccountOption,
   askAccountOptions,
   /** ADR-0010 G1: quem faz cada papel (as Definições): o Coder é a mesma escolha do chip; o Planner, a sua */
@@ -1104,7 +1128,7 @@ const elicit = makeElicit({
   failed: (error) => elicitT("failed", { error }),
 });
 /* as perguntas de um agente da conta (o `AskUserQuestion` do Claude Code) são um cartão na conversa dele; o que não é
-   só escolhas, ou não tem conversa aberta (o separador do agente), fica no diálogo */
+   só escolhas, ou não tem conversa aberta, fica no diálogo */
 function askInConversation(f: ElicitForm): boolean {
   const asked = f.session && isAcpSession(f.session) ? formQuestions(f) : null;
   if (!f.session || !asked) return false;

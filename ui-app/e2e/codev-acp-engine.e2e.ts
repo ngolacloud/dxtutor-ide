@@ -228,3 +228,29 @@ test("choosing a model again leaves the agent of the account: the chip shows the
   await expect(page.locator("#cc-model")).not.toHaveText(/your account|a tua conta/);
   expect(await page.evaluate(() => localStorage.getItem("dx2.codevEngine"))).toBeNull();
 });
+
+test("ADR-0010 A8: an ACP agent started from «+ Agent» talks in the Co-Dev chat, with no other chat or tab", async ({ page }) => {
+  await boot(page);
+  // the switch of Settings off: choosing the agent here turns it on
+  await page.evaluate(() => localStorage.removeItem("dx2.codevAcp"));
+  const tabs = await page.locator("#tabs .tab").count();
+  await page.locator('#ag-agents [data-action="agents:start"]').click();
+  await page.locator("#pal-list .pi", { hasText: "Gemini CLI" }).click();
+  const where = page.locator("#pal-list .pi", { hasText: /In the Co-Dev chat|No chat do Co-Dev/ });
+  await expect(where).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("acp-where.png") });
+  await where.click();
+  await expect(page.locator("#cc-model")).toHaveText(/Gemini CLI · (your account|a tua conta)/);
+  await expect(page.locator("#ag-input")).toBeFocused();
+  expect(await page.locator("#tabs .tab").count()).toBe(tabs);
+  expect(await callsOf(page, "agents_acp_start")).toEqual([]);
+
+  // the first request starts it, with the exact command, and it answers in the same conversation
+  await page.locator("#ag-input").fill("change the greeting to hello");
+  await page.locator("#ag-input").press("Enter");
+  await expect(page.locator("#approval .appr-cmd")).toHaveText("/usr/bin/gemini --acp");
+  await page.locator("#approval #appr-ok").click();
+  await expect(page.locator("#ag-msgs")).toContainText("I will change the greeting.");
+  expect(await page.locator("#tabs .tab").count()).toBe(tabs);
+  await page.screenshot({ path: test.info().outputPath("acp-in-codev.png") });
+});

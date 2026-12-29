@@ -1242,6 +1242,7 @@ dependencies = [
  "cairo-rs",
  "chacha20poly1305",
  "futures-util",
+ "getrandom 0.4.4",
  "libc",
  "local-ip-address",
  "objc2-app-kit",
