@@ -21,5 +21,5 @@ O dxtutor IDE é um ambiente de desenvolvimento para macOS, Windows e Linux. Jun
 4. [Conhece a interface](./interface).
 
 ::: info Sobre esta documentação
-Descreve a versão em desenvolvimento (0.8). Se usas a última versão publicada, algumas funcionalidades podem ainda não estar lá. As imagens são da app em macOS, com a interface em português.
+Descreve a versão em desenvolvimento (0.9). Se usas a última versão publicada, algumas funcionalidades podem ainda não estar lá. As imagens são da app em macOS, com a interface em português.
 :::

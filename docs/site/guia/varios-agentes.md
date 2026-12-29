@@ -18,7 +18,15 @@ Vê [Rever e integrar](/referencia/accoes/integration).
 
 ## Outras CLIs de agentes
 
-Na paleta, **Agents: Lançar um Agente…** abre o Claude Code, o Codex CLI, o Gemini CLI, o Aider ou o OpenCode num separador, na pasta aberta ou numa worktree só dele. Fechar o separador não pára o agente.
+Carrega em **+ Agente**, por cima da conversa, ou escolhe **Agents: Lançar um Agente…** na paleta. Depois diz onde queres trabalhar com ele:
+
+| Onde | O que acontece |
+|---|---|
+| **No chat do Co-Dev** | Conversas com o agente no painel do Co-Dev, com a revisão por blocos. É a opção dos agentes que falam o Agent Client Protocol (ACP), como o Claude Code, o Codex e o Gemini CLI |
+| Na pasta aberta | O programa do agente abre num terminal, num separador |
+| Numa worktree só dele | O mesmo, numa cópia do projecto com o seu ramo |
+
+Fechar o separador de um agente em terminal não o pára.
 
 ::: warning Correm com as regras deles
 Um agente externo é o programa do fabricante, com a tua conta. Trabalha fora da sandbox, das permissões e da protecção de segredos do dxtutor.
@@ -26,7 +34,18 @@ Um agente externo é o programa do fabricante, com a tua conta. Trabalha fora da
 
 ## O Co-Dev na tua conta
 
-Com **Definições › Agentes › Permitir os agentes da minha conta**, uma conversa do Co-Dev pode correr num agente instalado. A conversa e a revisão por blocos são as mesmas; o uso conta no plano da tua conta. É experimental.
+Uma conversa do Co-Dev pode correr num agente que já tens instalado, com a tua conta e sem chave de API. O chat é o mesmo: não se abre outro. O uso conta no teu plano. É experimental.
+
+1. Em **+ Agente**, escolhe o agente e **No chat do Co-Dev**. Também o podes escolher no botão do modelo, na caixa de escrita.
+2. Escreve o pedido na conversa. Na primeira mensagem, o dxtutor mostra o comando que vai correr e pede a tua aprovação.
+3. Se o agente pedir que entres na conta, o programa dele abre num terminal. Entra lá e envia a mensagem outra vez.
+4. Aceita ou recusa no editor cada bloco que ele escreve.
+
+Para voltar ao teu modelo, escolhe-o no botão do modelo.
+
+::: info O que continua no modelo com chave
+O `/backlog`, o `/project`, o `/debug`, o `/pricing` e a arquitectura usam ferramentas do dxtutor que o agente da conta ainda não tem. Para estes, precisas de um [modelo ligado](./modelos).
+:::
 
 ## Saber quem precisa de ti
 
