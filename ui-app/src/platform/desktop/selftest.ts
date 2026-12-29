@@ -591,9 +591,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     await wait(() => !!cell("RGBCELL") && !!cell("REDCELL"), 8000);
     const css = (e: Element | null | undefined, k: string) => (e ? getComputedStyle(e).getPropertyValue(k) : "missing");
     const out = { rgb: css(cell("RGBCELL"), "color"), red: css(cell("REDCELL"), "color"), rows: css(pane()?.querySelector(".xterm-rows"), "color"), cell: css(cell("RGBCELL"), "display"),
-      slider: css(pane()?.querySelector(".xterm-scrollable-element > .scrollbar > .slider"), "background-color"), blocks: pane()?.querySelectorAll("style").length };
+      slider: css(pane()?.querySelector(".xterm-scrollable-element > .scrollbar > .slider"), "background-color"), blocks: pane()?.querySelectorAll("style").length,
+      /* the last column stays inside the pane, beside the list of terminals too */
+      over: Math.max(...[...document.querySelectorAll<HTMLElement>(".xt-pane:not(.xt-hide)")].map((p) => p.querySelector(".xterm-screen")!.getBoundingClientRect().right - p.getBoundingClientRect().right)) };
     const none = ["missing", "rgba(0, 0, 0, 0)"];
-    if (out.rgb !== "rgb(10, 200, 30)" || none.includes(out.red) || out.red === out.rows || out.cell !== "inline-block" || none.includes(out.slider) || out.blocks) throw new Error("terminalStyles: " + JSON.stringify(out));
+    if (out.rgb !== "rgb(10, 200, 30)" || none.includes(out.red) || out.red === out.rows || out.cell !== "inline-block" || none.includes(out.slider) || out.blocks || !(out.over <= 0)) throw new Error("terminalStyles: " + JSON.stringify(out));
     return out;
   });
   /* the optional «VS Code escuro» theme reaches a terminal that is already open, and leaving it puts the colours back */
@@ -3538,7 +3540,26 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const counts = () => [...document.querySelectorAll("#pane-remote .scm-grp .cnt")].slice(-2).map(e => Number(e.textContent));
       const remote = await wait(() => JSON.stringify(counts()) === JSON.stringify(want), 20000);
       if (!remote) throw new Error("remote explorer: " + JSON.stringify({ want, got: counts() }));
-      return { ...out, remote: want };
+      /* its terminal button opens a shell inside a container: one of the run's own, from an image that is already here */
+      const img = baseImage((await sh("docker", ["images", "--format", "{{.Repository}}:{{.Tag}}"])).stdout);
+      if (!img || !R.term) return { ...out, remote: want, shell: "no local base image" };
+      const name = `dxtutor-selftest-${Date.now().toString(36)}`, I = () => R.term!.inspect();
+      const up = await sh("docker", ["run", "-d", "--rm", "--name", name, "--hostname", "dxselftest", "--entrypoint", "sleep", img, "300"]);
+      if (up.code !== 0) throw new Error("docker run: " + up.stderr.trim().split("\n").pop());
+      try {
+        document.querySelector<HTMLElement>('#pane-remote [data-remote="refresh"]')?.click();
+        const button = () => document.querySelector<HTMLElement>(`#pane-remote [data-remote="shell"][data-host="${name}"]`);
+        if (!(await wait(() => !!button(), 20000))) throw new Error("remote explorer: the new container has no terminal button");
+        button()!.click();
+        const id = () => I().terminals.find((t) => t.label === name)?.id ?? "";
+        const prompt = await wait(() => !!id() && /[$#] ?$/.test(I().text(id())), 15000);
+        I().write(id(), "echo in:$(cat /etc/hostname):$((6*7))\r");
+        const inside = await wait(() => I().text(id()).includes("in:dxselftest:42"), 10000);
+        const text = I().text(id()).slice(-200);
+        I().write(id(), "exit\r");
+        if (!prompt || !inside) throw new Error("container terminal: " + JSON.stringify({ prompt, inside, text }));
+        return { ...out, remote: want, shell: { image: img, prompt, inside } };
+      } finally { await sh("docker", ["rm", "-f", name]).catch(() => undefined); }
     });
     // dev-container (ADR-0006, R5b): a sessão real do backend (devcontainer_session_up/down) sobre
     // um devcontainer.json com uma imagem que já existe nesta máquina (sem descarregar nada).
