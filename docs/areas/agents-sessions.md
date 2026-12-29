@@ -154,8 +154,8 @@ chat; 4: pré-visualização localhost e quotas).
   de conversa fora do Co-Dev.** Testes: `tests/agents.acp.test.ts`, `e2e/codev-acp-engine.e2e.ts`, passo `acpAuth`.
 - **O Co-Dev num agente da conta (ADR-0010 A2, `codev/application/acp-engine.ts`):** com o interruptor «Agentes da tua
   conta (experimental)» (`dx2.codevAcp`) o menu do modelo oferece os agentes instalados que falam ACP; escolhido um
-  (`dx2.codevEngine`), `routedGateway` abre as conversas simples nele (`codev-acp:<run>`) e as que precisam das
-  ferramentas do dxtutor no agente v2. Os mesmos `agents_acp_*`, o mesmo arranque aprovado e auditado. **GOTCHA:** o
+  (`dx2.codevEngine`), `routedGateway` abre as conversas nele (`codev-acp:<run>`); só uma conversa guardada do
+  agente v2 volta ao v2. Os mesmos `agents_acp_*`, o mesmo arranque aprovado e auditado. **GOTCHA:** o
   `acp://event` tem um só ouvinte, o Co-Dev, que ignora as corridas que não abriu — um segundo tem
   de fazer o mesmo. **GOTCHA:** a revisão do editor encontra um bloco pelo id (`<chamada>:<n>`), por isso as chamadas revistas
   numeram-se uma vez por processo (`acp::NEXT_CALL`), não por corrida: duas conversas seguidas que começavam ambas em
@@ -168,8 +168,16 @@ chat; 4: pré-visualização localhost e quotas).
   `Checkpoints` do v2, por `mark` (sem commit nem ref: não há volta atrás). A linha «N ficheiros alterados» e o painel são
   os do v2. **GOTCHA:** a página PEDE-O (`agents_acp_turn_diff`) quando o `agents_acp_prompt` responde, em vez de o
   receber por evento: o evento e a resposta do comando não têm ordem garantida, e o turno fecha com a resposta.
-  O que fica do agente v2 sem par (as acções do `ide` que mudam, o `backlog_propose`, os modos) espera
-  pela decisão do dono no ADR-0010 («Paridade com o agente v2»). Testes: `tests/codev.acp-engine.test.ts`,
+  **As ferramentas do dxtutor (A9, `src-tauri/src/acp_tools.rs`):** o /backlog, o /project, o /debug, o /pricing e a
+  arquitectura abrem a corrida com o seu âmbito (`tools`: `backlog`, `debug`, `pricing`, `architecture`). A app abre um
+  `Gate` por corrida em `127.0.0.1`, com um segredo ao acaso que chega ao `mcp-serve` pelo ambiente (nunca pela linha de
+  comando); o `mcp-serve` só passa as chamadas. As regras estão no `Gate`: só durante um turno, a `Policy` do Co-Dev decide
+  (`debugger start` pergunta em todos os modos; o Manual pergunta o que não é leitura), a linha de auditoria antes de
+  correr, segredos tapados. As instruções do comando (`extensions::expand`) vão ao agente antes do pedido (`recipe`), com a
+  tradução dos nomes das ferramentas; por isso o `/spec`, o `/reverse` e os comandos do projecto também chegam explicados. O
+  âmbito fica com a conversa guardada, e retomá-la devolve-lhe as ferramentas. **Uma ferramenta nova para o agente da conta
+  entra aqui, nunca no `mcp-serve` sem regras.** O que fica sem par (as acções do `ide` que mudam, os modos) está no
+  ADR-0010 («Paridade com o agente v2»). Testes: `cargo test -p dxtutor-ide --lib acp_tools`, o passo `acpTools`, `tests/codev.acp-engine.test.ts`,
   `e2e/codev-acp-engine.e2e.ts` e os passos `acpEngine` (o `gemini` falso responde ao `session/prompt`; o contexto no 1.º
   pedido) e `acpShell` (ele muda um ficheiro pela própria shell).
 - Testes: `cargo test -p dxtutor-ide --lib agents::` (um repositório real: ramo novo, ramo antigo saltado),

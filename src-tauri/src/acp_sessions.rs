@@ -27,6 +27,9 @@ pub struct Saved {
     pub messages: usize,
     pub created: u64,
     pub updated: u64,
+    /// ADR-0010 A9: what it is for ([`crate::acp_tools::SCOPES`]): taken up again, it keeps its tools
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scopes: Vec<String>,
 }
 
 /// One line of the page's list; `id` is what a start with `resume` takes.
@@ -58,6 +61,7 @@ fn load(file: &Path) -> Result<Vec<Saved>, String> {
 pub fn note_in(
     file: &Path,
     (agent, session, root): (&str, &str, &str),
+    scopes: &[String],
     text: &str,
     now: u64,
     redactor: &Redactor,
@@ -87,6 +91,7 @@ pub fn note_in(
             messages: 1,
             created: now,
             updated: now,
+            scopes: scopes.to_vec(),
         }),
     }
     all.sort_by_key(|s| std::cmp::Reverse(s.updated));
@@ -102,7 +107,12 @@ pub fn note_in(
     std::fs::rename(&tmp, file).map_err(|e| e.to_string())
 }
 
-pub fn note(agent: &str, session: &str, root: &Path, text: &str) -> Result<(), String> {
+pub fn note(
+    (agent, session): (&str, &str),
+    root: &Path,
+    scopes: &[String],
+    text: &str,
+) -> Result<(), String> {
     let Some(file) = STORE.get() else {
         return Ok(());
     };
@@ -115,7 +125,7 @@ pub fn note(agent: &str, session: &str, root: &Path, text: &str) -> Result<(), S
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    note_in(file, (agent, session, &root), text, now, &redactor)
+    note_in(file, (agent, session, &root), scopes, text, now, &redactor)
 }
 
 fn id_of(s: &Saved) -> String {
@@ -144,12 +154,12 @@ pub fn list(root: &Path) -> Result<Vec<Listed>, String> {
     STORE.get().map_or(Ok(vec![]), |f| list_in(f, root))
 }
 
-/// The agent's session id of the listed conversation `id`: only one dxtutor kept, of this agent and this folder.
-pub fn find(id: &str, agent: &str, root: &Path) -> Result<String, String> {
+/// The listed conversation `id`, to take up again: only one dxtutor kept, of this agent and this folder.
+pub fn find(id: &str, agent: &str, root: &Path) -> Result<Saved, String> {
     list(root)?
         .into_iter()
         .find(|l| l.id == id && l.saved.agent == agent)
-        .map(|l| l.saved.session)
+        .map(|l| l.saved)
         .ok_or_else(|| "esta conversa já não está na lista desta pasta".into())
 }
 
@@ -247,7 +257,9 @@ mod tests {
         let f = d.path().join("cfg").join("acp-sessions.json");
         let root = canonical(d.path());
         let r = Redactor::default();
-        let say = |s: &str, t: &str, at| note_in(&f, ("codex-cli", s, &root), t, at, &r);
+        let say = |s: &str, t: &str, at| {
+            note_in(&f, ("codex-cli", s, &root), &["debug".into()], t, at, &r)
+        };
         say(
             "s1",
             &format!("[dxtutor] You are…\n\n{REQUEST}\nfix  the\nbug"),
@@ -266,6 +278,7 @@ mod tests {
                 ("acp:codex-cli:s2", "another", 1)
             ]
         );
+        assert_eq!(l[0].saved.scopes, ["debug"]);
         assert!(list_in(&f, Path::new("/")).unwrap().is_empty());
         #[cfg(unix)]
         {

@@ -3648,6 +3648,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     /* 2026-12-22: o agente da conta muda um ficheiro pela PRÓPRIA shell (como o Claude Code fez ao dono): o que o
        comando escreveu é reposto e volta como blocos no editor; o agente lê-o no pedido seguinte */
     await step("acpShell", () => acpShellProbe());
+    /* ADR-0010 A9: /backlog, /project, /pricing, /debug e a arquitectura no agente da conta, sem chave de API */
+    await step("acpTools", () => acpToolsProbe());
     // ADR-0010 C1: as Definições de cada agente ACP — testar, entrar, escolher o modelo, instalar (npm falso)
     await step("acpSetup", () => acpSetupProbe());
     /* ADR-0010 C4: na caixa de escrita, o modelo e o esforço que o agente anuncia (perguntados sem um pedido), guardados e
@@ -4403,9 +4405,12 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     /* o turno não interessa aqui (é do «acpEngine»): pára-se e começa-se outra conversa, como uma pessoa, para nenhum
        pedido de permissão dele ficar à vista do passo seguinte */
     codevEngine.agentReset();
-    document.querySelector<HTMLElement>('[data-action="chrome:newChat"]')?.click();
-    const cleared = await wait(() => !document.querySelector("#ag-msgs .gate .gb.pri"), 3000);
+    // «New conversation» is refused while the turn is still ending: a person clicks it once it has
     await Promise.race([second, new Promise((r) => setTimeout(r, 8000))]);
+    const cleared = await wait(() => {
+      document.querySelector<HTMLElement>('[data-action="chrome:newChat"]')?.click();
+      return !document.querySelector("#ag-msgs .gate .gb.pri");
+    }, 8000);
     if (prev.acp === null) localStorage.removeItem("dx2.codevAcp"); else localStorage.setItem("dx2.codevAcp", prev.acp);
     if (prev.engine === null) localStorage.removeItem("dx2.codevEngine"); else localStorage.setItem("dx2.codevEngine", prev.engine);
     if (loginRun) agents.dismiss(loginRun.id);
@@ -4597,6 +4602,83 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       || out.permRow !== "allowed: agent gemini-cli: execute → Allow (allow_once) «run the tests» by human"
       || !String((out.slot as { session?: string } | null)?.session ?? "").startsWith("codev-acp:") || (out.inSessions as number) < 1)
       throw new Error("acpEngine: " + JSON.stringify(out));
+    return out;
+  }
+
+  /* ADR-0010 A9: cada comando abre a conversa no agente da conta (nunca no modelo com chave), leva as instruções dele, e
+     o agente chama as ferramentas do dxtutor pelo servidor MCP: o backlog fica no ficheiro e no cartão da conversa, o
+     plano do Project e o desenho mostram-se, os preços respondem, e lançar o depurador pergunta (recusado: nada corre). */
+  async function acpToolsProbe(): Promise<unknown> {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const { agents } = await import("../../features/agents/index");
+    const cli = (await agents.detect(true)).find((c) => c.id === "gemini-cli");
+    if (!cli?.found || !cli.found.includes("/dxtutor-fake-agent/")) return { skipped: "no fake ACP agent on the PATH (a dxtutor-fake-agent/gemini)", found: cli?.found ?? null };
+    const fakeDir = cli.found.replace(/\/gemini$/, ""), root = R.root as string;
+    await sh(cli.found, [], { cwd: fakeDir });
+    const { codevEngine, codevSessions } = await import("../../features/codev/index");
+    const prev = { acp: localStorage.getItem("dx2.codevAcp"), engine: localStorage.getItem("dx2.codevEngine") };
+    const text = (sel: string) => document.querySelector(sel)?.textContent ?? "";
+    const session = () => String(codevSessions.slots().find((x) => x.selected)?.session ?? "");
+    const had = (await sh("sh", ["-c", `cat '${root}/.dxtutor/backlog.json' 2>/dev/null; true`])).stdout;
+    const designs: unknown[] = [];
+    const off = await (window.__TAURI__ as unknown as { event: { listen(n: string, h: (e: { payload: unknown }) => void): Promise<() => void> } }).event.listen("arch://proposal", (e) => designs.push(e.payload));
+    const starts: Record<string, { cmd: string; tools: boolean; session: string; ended: boolean }> = {};
+    const run = async (name: string, go: () => Promise<unknown> | null, during?: () => Promise<void>, fresh = true): Promise<void> => {
+      const turn = go();
+      if (!turn) throw new Error(`acpTools: ${name} asked for something else than the agent of the account`);
+      let cmd = "", tools = false;
+      if (fresh) {
+        await wait(() => !!document.querySelector("#approval .appr-cmd"), 15000);
+        cmd = text("#approval .appr-cmd");
+        tools = /dxtutor's own tools|ferramentas do dxtutor/.test(text("#approval"));
+        document.querySelector<HTMLElement>("#approval #appr-ok")?.click();
+      }
+      await during?.();
+      const ended = await Promise.race([turn.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 30000))]);
+      starts[name] = { cmd, tools, session: session().replace(/\d+$/, ""), ended };
+    };
+    let cards = { backlog: false, project: false }, asked = "", onDisk: string, raw: string;
+    try {
+      codevEngine.toggleAcp(true);
+      codevEngine.setRole("code", "gemini-cli");
+      await sh("rm", ["-f", `${fakeDir}/tools.jsonl`]);
+      await run("backlog", () => codevEngine.agentBacklog("/backlog a selftest shop"));
+      cards = { ...cards, backlog: await wait(() => text("#ag-msgs").includes("Selftest shop"), 5000) };
+      onDisk = (await sh("sh", ["-c", `cat '${root}/.dxtutor/backlog.json' 2>/dev/null; true`])).stdout;
+      const plans = () => document.querySelectorAll('#ag-msgs [data-action="codev-backlog:create"]').length;
+      await run("project", () => codevEngine.agentBacklog("/project kanban"), undefined, false);
+      cards = { ...cards, project: await wait(() => plans() > 0, 5000) };
+      await run("pricing", () => codevEngine.agentPricing("/pricing a selftest shop"));
+      await run("debug", () => codevEngine.agentDebug("/debug it crashes"), async () => {
+        const gate = () => [...document.querySelectorAll<HTMLElement>("#ag-msgs .gate")].find((g) => g.querySelector(".gb.pri"));
+        await wait(() => !!gate(), 20000);
+        asked = (gate()?.parentElement?.textContent ?? "").slice(0, 400);
+        [...(gate()?.querySelectorAll<HTMLElement>(".gb") ?? [])].find((b) => !b.classList.contains("pri"))?.click();
+      });
+      codevEngine.agentReset();
+      await run("architecture", () => codevEngine.chat("desenha a arquitectura ARCHTURN"));
+      await wait(() => designs.length > 0, 5000);
+      raw = (await sh("sh", ["-c", `cat '${fakeDir}/tools.jsonl' 2>/dev/null; true`])).stdout.trim();
+    } finally {
+      off();
+      codevEngine.agentReset();
+      if (prev.acp === null) localStorage.removeItem("dx2.codevAcp"); else localStorage.setItem("dx2.codevAcp", prev.acp);
+      if (prev.engine === null) localStorage.removeItem("dx2.codevEngine"); else localStorage.setItem("dx2.codevEngine", prev.engine);
+      if (had) await sh("sh", ["-c", `cat > '${root}/.dxtutor/backlog.json'`], { stdin: had }); else await sh("rm", ["-f", `${root}/.dxtutor/backlog.json`]);
+      await sh("rm", ["-f", `${fakeDir}/tools.jsonl`]);
+    }
+    const turns = raw.split("\n").filter(Boolean).map((l) => JSON.parse(l) as { turn: string; tools: string[]; calls: Array<{ tool: string; error: boolean; text: string }> });
+    const said = turns.map((t) => `${t.tools.join("+")} → ${t.calls.map((c) => `${c.tool}:${c.error ? "error" : "ok"}`).join(",")}`);
+    const rows = (await projectClient().audit(root, null) as Array<{ tool: string | null; command: string | null; outcome: string | null }>)
+      .filter((r) => r.tool === "acp" && (r.command ?? "").includes("dxtutor's tool")).map((r) => `${r.outcome}: ${r.command}`);
+    const out = { starts, cards, saved: onDisk.includes("Selftest shop"), asked, designs: designs.length, said, last: turns.map((t) => t.calls.map((c) => c.text.slice(0, 160))), rows: rows.slice(-8) };
+    const want = ["ide+backlog_propose+project_propose → backlog_propose:ok", "ide+backlog_propose+project_propose → project_propose:ok",
+      "ide+pricing → pricing:ok", "ide+debugger → debugger:ok,debugger:error", "ide+arch_propose → arch_propose:ok"];
+    const all = Object.entries(starts);
+    if (all.length !== 5 || all.some(([n, s]) => s.session !== "codev-acp:acp-" || !s.ended || (n !== "project" && (!s.cmd.includes("dxtutor-fake-agent/gemini --acp") || !s.tools)))
+      || !cards.backlog || !cards.project || !out.saved || !/debugger start selftest_never_runs/.test(asked) || designs.length !== 1
+      || JSON.stringify(said) !== JSON.stringify(want) || !rows.some((r) => r.startsWith("denied") && r.includes("debugger start")))
+      throw new Error("acpTools: " + JSON.stringify(out));
     return out;
   }
 

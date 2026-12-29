@@ -217,10 +217,13 @@ export function parseAgentError(payload: unknown, unknown = "erro desconhecido")
   return { session: payload.session, error: str(payload.error) ? payload.error : unknown };
 }
 
+const OWN_TOOLS = ["arch_propose", "backlog_propose", "project_propose", "debugger", "pricing"];
 /** Rótulo curto de uma chamada para a linha de ferramenta: `$ cargo test`, `src/a.rs`, … */
 export function describeCall(name: string, input: Record<string, unknown>, command?: string | null): string {
   const s = (k: string): string => (str(input[k]) ? (input[k] as string) : "");
   if (command) return "$ " + command;
+  // ADR-0010 A9: one of dxtutor's tools an account agent asked for: the request says it in one line
+  if (OWN_TOOLS.includes(name) && s("description")) return s("description");
   switch (name) {
     // a command the policy let through arrives without its preview: the card still says what runs
     case "bash":

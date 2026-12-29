@@ -43,8 +43,14 @@ Uma conversa do Co-Dev pode correr num agente que já tens instalado, com a tua 
 
 Para voltar ao teu modelo, escolhe-o no botão do modelo.
 
+O `/backlog`, o `/project`, o `/debug`, o `/pricing` e os pedidos de arquitectura também correm neste agente, sem chave de API:
+
+- As propostas de backlog, de Project e de desenho aparecem no dxtutor. Só valem quando as aceitas.
+- O `/debug` usa o depurador do dxtutor, à tua vista. Lançar um programa pergunta-te sempre.
+- O programa do agente pode pedir também a sua própria permissão antes de usar estas ferramentas.
+
 ::: info O que continua no modelo com chave
-O `/backlog`, o `/project`, o `/debug`, o `/pricing` e a arquitectura usam ferramentas do dxtutor que o agente da conta ainda não tem. Para estes, precisas de um [modelo ligado](./modelos).
+As revisões que a autonomia pede sozinha precisam de um [modelo ligado](./modelos), porque nesse momento ninguém está lá para aprovar o comando do agente.
 :::
 
 ## Saber quem precisa de ti

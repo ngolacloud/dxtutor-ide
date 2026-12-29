@@ -2,12 +2,12 @@
 // arranque aprovado e auditado (sem auditoria não corre), as permissões de uma vez, o fim do turno e o encaminhador
 // entre o agente v2 e o ACP.
 import { test, expect } from "vitest";
-import { acpDone, acpIdeContext, acpOption, acpPermission, acpPromptText, acpUpdateEvents, isAcpSession, type AcpToolInfo } from "../src/features/codev/domain/acp-engine";
+import { acpDone, acpIdeContext, acpOption, acpPermission, acpPromptText, acpScopes, acpUpdateEvents, isAcpSession, type AcpToolInfo } from "../src/features/codev/domain/acp-engine";
 import { makeAcpEngine, routedGateway, type AcpAudit, type AcpChecks, type AcpEngineBackend } from "../src/features/codev/application/acp-engine";
 import { makeAcpOffers } from "../src/features/codev/application/acp-offers";
 import { currentName, effortOption, modelOption, parseOffer, type AcpOffer } from "../src/features/codev/domain/acp-offer";
 import type { AgentGateway } from "../src/features/codev/application/ports";
-import type { AgentEvent, ApprovalRequest } from "../src/features/codev/domain/agent-events";
+import { describeCall, type AgentEvent, type ApprovalRequest } from "../src/features/codev/domain/agent-events";
 
 const text = (t: string) => ({ type: "text", text: t });
 
@@ -75,13 +75,13 @@ function rig(o: { approve?: boolean; audit?: boolean; stopReason?: string; fails
   let reviewer: ((call: string, d: Array<{ hunk: string; accept: boolean }>) => Promise<void>) | null = null;
   const backend: AcpEngineBackend = {
     available: () => true,
-    start: async (root, agent, command, issue, where, resume) => {
+    start: async (root, agent, command, issue, where, resume, tools) => {
       if (resume) {
         calls.push(`resume ${root} ${agent} ${resume}`);
         return { run: "r1", label: "Gemini CLI", command, root, images: true, history: [{ role: "user", text: "olá", tools: [] }] };
       }
       const wt = where?.worktree ? ` worktree${where.project ? ` ${where.project}` : ""}` : "";
-      calls.push(`start ${root} ${agent} ${command}${issue ? ` issue ${issue}` : ""}${wt}`);
+      calls.push(`start ${root} ${agent} ${command}${issue ? ` issue ${issue}` : ""}${wt}${tools?.length ? ` tools ${tools.join()}` : ""}`);
       return { run: "r1", label: "Gemini CLI", command, root };
     },
     prompt: async (run, t, images, checks) => {
@@ -269,11 +269,13 @@ test("o encaminhador: sem agente da conta tudo é do v2; com ele as conversas si
   ready = null;
   const s = await g.start(o);
   expect(s).toBe("codev-acp:r1");
-  expect(await g.start({ ...o, backlog: true })).toBe("v2-1");
+  // A9: com o agente da conta escolhido, nenhum comando volta ao modelo com chave
+  expect(await g.start({ ...o, backlog: true })).toBe("codev-acp:r1");
+  expect(r.calls.at(-2)).toContain("tools backlog");
   await g.send(s, "olá");
   await g.send("v2-1", "olá");
   expect(r.calls).toContain(`prompt r1 ${acpIdeContext("/w")}\nolá`);
-  expect(v2calls).toEqual(["start claude", "start claude backlog", "send v2-1 olá"]);
+  expect(v2calls).toEqual(["start claude", "send v2-1 olá"]);
   expect(await g.interject!(s, "mais")).toBe(false); // a meio do turno não entra: vai na fila
 });
 
@@ -291,9 +293,10 @@ test("ADR-0010 G1: o encaminhador escolhe pelo papel — o /plano vai ao motor d
   const o = { root: "/w", provider: "claude", model: "m", effort: "high", testCmd: null, lintCmd: null, mode: "assist" };
   expect(await g.start(o)).toBe("v2-1");
   expect(await g.start({ ...o, planning: true })).toBe("codev-acp:r1");
-  // as sessões com ferramentas do dxtutor ficam no v2, mesmo do Planner (e nem se pergunta o motor)
-  expect(await g.start({ ...o, planning: true, backlog: true })).toBe("v2-1");
-  expect(asked).toEqual([{ mode: "assist", planning: undefined, issue: false }, { mode: "assist", planning: true, issue: false }]);
+  // A9: uma sessão de backlog segue o mesmo papel; uma conversa guardada do v2 retoma-se nele (nem se pergunta o motor)
+  expect(await g.start({ ...o, backlog: true })).toBe("v2-1");
+  expect(await g.start({ ...o, planning: true, resume: "20261229-1" })).toBe("v2-1");
+  expect(asked).toEqual([{ mode: "assist", planning: undefined, issue: false }, { mode: "assist", planning: true, issue: false }, { mode: "assist", planning: undefined, issue: false }]);
   expect(v2opts.every((x) => !("planning" in x))).toBe(true);
 });
 
@@ -594,4 +597,32 @@ test("ADR-0010 A8: a conta que caduca a meio da conversa diz-se com as palavras 
   const other = rig({ fails: true });
   await expect(other.engine.gateway.send(await other.start(), "olá")).rejects.toThrow(/^o agente saiu/);
   expect(other.calls.some((c) => c.startsWith("signIn"))).toBe(false);
+});
+
+test("ADR-0010 A9: /backlog, /project, /debug, /pricing e a arquitectura correm no agente da conta com as ferramentas do dxtutor", async () => {
+  const o = { root: "/w", provider: "acp:gemini", model: "gemini", effort: "high", testCmd: null, lintCmd: null, mode: "assist" };
+  for (const [flag, tools] of [["backlog", "backlog"], ["debug", "debug"], ["pricing", "pricing"], ["architecture", "architecture"]] as const) {
+    const r = rig();
+    await r.engine.gateway.start({ ...o, [flag]: true });
+    expect(r.calls).toContain(`start /w gemini /usr/bin/gemini --experimental-acp tools ${tools}`);
+  }
+  // uma conversa simples não leva nenhuma
+  const plain = rig();
+  await plain.start();
+  expect(plain.calls).toContain("start /w gemini /usr/bin/gemini --experimental-acp");
+  expect(acpScopes({ debug: true, architecture: true })).toEqual(["architecture", "debug"]);
+});
+
+test("ADR-0010 A9: o comando do dxtutor leva o contexto mesmo que o agente tenha um com o mesmo nome", async () => {
+  const r = rig({ offered: () => undefined, options: async () => ({ options: [], commands: [{ name: "debug", description: "d" }], refused: [] }) });
+  const o = { root: "/w", provider: "acp:gemini", model: "gemini", effort: "high", testCmd: null, lintCmd: null, mode: "assist" };
+  const s = await r.engine.gateway.start({ ...o, debug: true });
+  await new Promise((f) => setTimeout(f));
+  await r.engine.gateway.send(s, "/debug rebenta");
+  expect(r.calls).toContain(`prompt r1 ${acpIdeContext("/w")}\n/debug rebenta`);
+  // lançar o depurador: pergunta o dxtutor, e não é um comando de shell
+  r.emit({ run: "r1", kind: "permission", request: "tool-1", own: "lança o teste x", toolCall: { toolCallId: "tool-1", kind: "debugger", title: "debugger start x" }, options: [{ optionId: "y", name: "Allow", kind: "allow_once" }] });
+  expect(r.approvals.at(-1)?.[1]).toMatchObject({ reason: "lança o teste x", call: { name: "debugger", command: null, input: { description: "debugger start x" } } });
+  const call = r.approvals.at(-1)![1].call;
+  expect(describeCall(call.name, call.input, call.command)).toBe("debugger start x");
 });

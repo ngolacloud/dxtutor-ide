@@ -771,23 +771,26 @@ Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalad
 
 **Fluxo (por dentro)**
 
-1. `routedGateway` (application/acp-engine.ts) escolhe o motor quando a sessão começa: com um agente da conta escolhido (`dx2.codevEngine`, só com `dx2.codevAcp`), as conversas simples vão ao `makeAcpEngine`; depois, cada sessão vai a quem a abriu.
+1. `routedGateway` (application/acp-engine.ts) escolhe o motor quando a sessão começa: com um agente da conta escolhido (`dx2.codevEngine`, só com `dx2.codevAcp`), as conversas vão ao `makeAcpEngine`; depois, cada sessão vai a quem a abriu.
 2. O arranque: `agents_acp_start` com a linha do catálogo (`acpCommand`), o diálogo partilhado e a auditoria `agents.acp.start` antes e com o resultado — sem auditoria não corre. A sessão é `codev-acp:<corrida>`.
-3. As `session/update` do `acp://event` viram eventos do Co-Dev (`domain/acp-engine.ts`: texto, raciocínio, ferramentas `acp_<kind>`, plano); os blocos vão à revisão do editor por `externalHunks`; o fim do turno é o `stopReason` do `agents_acp_prompt`.
-4. As perguntas do agente (`AskUserQuestion`, por `elicitation/create`) chegam pelo `codev-agent://elicit` e respondem-se no cartão (`ui/question-card.ts`): «Saltar» deixa-o continuar sem resposta e parar o turno cancela a pergunta.
-5. Uma permissão responde-se com a opção de uma vez (`allow_once`/`reject_once`); «sempre» nunca é a resposta do dxtutor (sem «uma vez», recusa e a conversa diz porquê).
+3. O /backlog, o /project, o /debug, o /pricing e a arquitectura levam as ferramentas do dxtutor (`acpScopes` → `tools` do `agents_acp_start`): a app serve-as só a essa corrida (`src-tauri/src/acp_tools.rs`), o servidor `dxtutor` do agente (`mcp-serve`) passa-lhe as chamadas, e as instruções do comando seguem com o pedido.
+4. As `session/update` do `acp://event` viram eventos do Co-Dev (`domain/acp-engine.ts`: texto, raciocínio, ferramentas `acp_<kind>`, plano); os blocos vão à revisão do editor por `externalHunks`; o fim do turno é o `stopReason` do `agents_acp_prompt`.
+5. As perguntas do agente (`AskUserQuestion`, por `elicitation/create`) chegam pelo `codev-agent://elicit` e respondem-se no cartão (`ui/question-card.ts`): «Saltar» deixa-o continuar sem resposta e parar o turno cancela a pergunta.
+6. Uma permissão responde-se com a opção de uma vez (`allow_once`/`reject_once`); «sempre» nunca é a resposta do dxtutor (sem «uma vez», recusa e a conversa diz porquê).
 
 **Dicas**
 
 - A conversa num agente da conta aparece na faixa dos Co-Devs, nas «Sessions» e na caixa «Precisa de ti» como as outras.
 - «/retomar» mostra também as conversas com os agentes da conta desta pasta, com o nome do agente. A conversa fica guardada no programa dele; as de uma issue recomeçam pelo Project.
+- O /backlog, o /project, o /debug, o /pricing e os pedidos de arquitectura correm neste agente, sem chave de API: as propostas aparecem na conversa ou no Studio, e o /debug usa o depurador do IDE à tua vista. Lançar um programa no depurador pergunta-te sempre.
 - As imagens anexadas seguem com a mensagem, se o agente as aceitar; se não, a conversa diz que foi sem elas.
 - Quando aceitas alterações de código, os testes e o lint do projecto correm no fim do turno, na sandbox do dxtutor (no Manual pergunta antes). Se falharem, o agente propõe uma correcção, uma só vez. Nada é desfeito.
 
 **Limites**
 
 - Só na app desktop, com uma pasta aberta. Sem pasta, o Co-Dev não cria o projecto sozinho nem responde pelo chat sem ferramentas (os dois pediam uma chave de API): diz que falta a pasta, com o botão «Abrir pasta…» (`accountFolder`, `reasonFor` em domain/engine-reason.ts).
-- As sessões que precisam das ferramentas do dxtutor (/backlog, /project, /debug, /pricing, a arquitectura) continuam no agente v2; uma issue, na própria pasta ou na worktree dela, vai ao agente da conta só se o escolheres no papel Issues.
+- O programa do agente pode pedir a sua própria permissão antes de usar uma ferramenta do dxtutor, além da pergunta do dxtutor: são duas regras diferentes. Alguns programas também limitam o tempo de uma ferramenta: um projecto que demore muito a compilar pode passar esse limite no /debug.
+- Uma issue, na própria pasta ou na worktree dela, vai ao agente da conta só se o escolheres no papel Issues.
 - O programa do agente corre fora da política, da sandbox e da redacção do dxtutor; os comandos que ele corre sozinho não passam pela revisão de blocos.
 - O dxtutor não mede o uso do teu plano: o contador de custo não conta estas conversas.
 
@@ -808,7 +811,7 @@ Com o interruptor ligado e pelo menos um agente instalado, escolhes quem faz cad
 **Fluxo (por dentro)**
 
 1. `domain/role-engines.ts`: `roleOf` dá o papel de um arranque (o `/plano` chega com `planning`); `engineForRole` dá o motor escolhido — `dx2.codevEngine` para o Coder, `dx2.codevPlanEngine` para o Planner.
-2. `routedGateway` (application/acp-engine.ts) chama-o em cada `start`; as sessões com ferramentas do dxtutor continuam no agente v2, seja qual for o papel.
+2. `routedGateway` (application/acp-engine.ts) chama-o em cada `start`; o /backlog, o /project, o /debug, o /pricing e a arquitectura seguem o papel do Coder.
 3. Antes de começar, `application/role-choice.ts` relê os agentes instalados e pergunta ao programa se entraste (`agents_check`); quando falta alguma coisa, ou o agente só o diz ao abrir a sessão, abre a lista com as alternativas. Fechá-la não começa nada.
 4. Desligar o interruptor esquece as escolhas dos quatro papéis.
 
@@ -819,7 +822,7 @@ Com o interruptor ligado e pelo menos um agente instalado, escolhes quem faz cad
 **Limites**
 
 - Vale para as conversas novas: um /plano numa conversa já aberta fica no motor dela.
-- O /backlog, o /project, o /debug, o /pricing e as revisões que a autonomia pede ficam no modelo com chave de API (as issues e o revisor têm papéis seus, abaixo).
+- As revisões que a autonomia pede ficam no modelo com chave de API (as issues e o revisor têm papéis seus, abaixo).
 - O «Fornecedor de cada papel», em Definições › Co-Dev, ainda não escolhe modelos: só mostra a cor e a estimativa de uso de cada papel.
 
 <sub>Cobre: `codev:engine-role-code`, `codev:engine-role-plan`</sub>

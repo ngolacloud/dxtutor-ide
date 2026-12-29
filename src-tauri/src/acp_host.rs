@@ -46,6 +46,7 @@ use tutor_agent::types::Image;
 
 use crate::acp_audit::{Answered, Decided, DecisionLog, Reviewed};
 use crate::acp_sessions::{Replay, REQUEST};
+use crate::acp_tools::{Gate, Toolbox};
 use crate::acp_turn::Turns;
 use crate::acp_verify::{Commands, Next, Verifier};
 use crate::codev_agent::verify::Work;
@@ -104,6 +105,8 @@ pub struct Wires {
     pub resume: Option<String>,
     /// ADR-0010 A7: the conversation is kept in the list of the ones that can be taken up again
     pub keep: bool,
+    /// ADR-0010 A9: the dxtutor tools of this conversation (`None`: a plain one)
+    pub tools: Option<Toolbox>,
 }
 
 impl Wires {
@@ -123,6 +126,7 @@ impl Wires {
             folder: None,
             resume: None,
             keep: false,
+            tools: None,
         }
     }
 }
@@ -260,6 +264,30 @@ impl RunHost {
         command: &str,
         ask: Option<&str>,
     ) -> Result<(), String> {
+        let what = format!("dxtutor's final check ({tool})");
+        self.own(id, tool, command, ask, what)
+    }
+
+    /// ADR-0010 A9: may the agent call `tool`, one of dxtutor's own ([`crate::acp_tools`])? As [`RunHost::own_check`].
+    pub fn own_call(
+        &self,
+        id: &str,
+        tool: &str,
+        shown: &str,
+        ask: Option<&str>,
+    ) -> Result<(), String> {
+        let what = format!("dxtutor's tool ({tool})");
+        self.own(id, tool, shown, ask, what)
+    }
+
+    fn own(
+        &self,
+        id: &str,
+        tool: &str,
+        command: &str,
+        ask: Option<&str>,
+        what: String,
+    ) -> Result<(), String> {
         let option = |id: &str, name: &str, kind: &str| PermissionOption {
             option_id: id.into(),
             name: name.into(),
@@ -286,7 +314,7 @@ impl RunHost {
             .iter()
             .find(|o| matches!(&answer, Ok(Some(a)) if a == &o.option_id));
         let mut row = Answered::of(&call, None, None, chosen, answer.is_err());
-        row.kind = format!("dxtutor's final check ({tool})");
+        row.kind = what;
         row.by_rule = ask.is_none();
         let allowed = row.allowed;
         let logged = (self.log)(&Decided::Permission(row));
@@ -1027,6 +1055,20 @@ pub struct Run {
     /// the agent takes images in a prompt
     images: bool,
     verifier: Verifier,
+    /// ADR-0010 A9: the dxtutor tools it has, and what they are for
+    gate: Option<Arc<Gate>>,
+    scopes: Vec<String>,
+}
+
+/// A session that did not open leaves nothing listening.
+struct Opening(Option<Arc<Gate>>);
+
+impl Drop for Opening {
+    fn drop(&mut self) {
+        if let Some(g) = &self.0 {
+            g.close();
+        }
+    }
 }
 
 /// ADR-0010 A1: an error that means «sign in first», for the UI: the prefix and a JSON object with the
@@ -1111,8 +1153,8 @@ pub fn start_with(
     root: &Path,
     cmd: Command,
     shown: String,
-    wires: Wires,
-    mcp: Vec<tutor_agent::acp::McpStdio>,
+    mut wires: Wires,
+    mut mcp: Vec<tutor_agent::acp::McpStdio>,
 ) -> Result<Started, String> {
     if !root.is_absolute() || !root.is_dir() {
         return Err(format!("not a folder: {}", root.display()));
@@ -1132,7 +1174,13 @@ pub fn start_with(
             return Err("esta conversa já está aberta noutro painel".into());
         }
     }
+    let tools = wires.tools.take();
+    let scopes = tools.as_ref().map(|t| t.scopes.clone()).unwrap_or_default();
     let host = Arc::new(RunHost::new(&id, label, &root, wires));
+    let mut opening = Opening(tools.map(|t| {
+        mcp.iter_mut().for_each(|m| m.env.push(t.env()));
+        t.serve(host.clone(), crate::codev_elicit::acp_session(&id))
+    }));
     let client = Client::spawn(cmd, host.clone())?;
     let init = client
         .initialize()
@@ -1171,6 +1219,8 @@ pub fn start_with(
         keep,
         images,
         verifier: Verifier::default(),
+        gate: opening.0.take(),
+        scopes,
     });
     RUNS.lock().unwrap().insert(id.clone(), run);
     Ok(Started {
@@ -1205,6 +1255,7 @@ pub fn start(
     data: Option<&Path>,
     issue: Option<&str>,
     resume: Option<String>,
+    tools: Option<Toolbox>,
 ) -> Result<Started, String> {
     let issue = issue.map(str::trim).filter(|k| !k.is_empty());
     if worktree.is_some() && issue.is_none() {
@@ -1219,6 +1270,11 @@ pub fn start(
         }
         _ => vec![],
     };
+    if tools.is_some() && mcp.is_empty() {
+        return Err(
+            "the dxtutor tools of this conversation have no server to reach the agent".into(),
+        );
+    }
     // the folder as the Project store knows it (the path the person opened)
     let log = crate::acp_audit::project_log(agent, root, data);
     let changes = issue.map(|k| crate::acp_audit::project_changes(agent, root, data, k));
@@ -1238,6 +1294,7 @@ pub fn start(
         resume,
         // a conversation on an issue starts again from the Project
         keep: issue.is_none(),
+        tools,
     };
     start_with(agent, label, at, cmd, shown, wires, mcp)
 }
@@ -1293,6 +1350,7 @@ pub fn start_reviewer(
         folder: Some(board.to_path_buf()),
         resume: None,
         keep: false,
+        tools: None,
     };
     start_with(agent, label, dir, cmd, line, wires, vec![])
 }
@@ -1355,9 +1413,23 @@ pub fn turn(
     } else {
         r.host.turns.begin()
     };
-    let mut out = r.say(text, images);
+    if let Some(g) = &r.gate {
+        g.begin(checks.map(|c| c.mode.as_str()));
+    }
+    let theirs: Vec<String> = {
+        let c = r.host.commands.lock().unwrap();
+        c.iter().map(|c| c.name.clone()).collect()
+    };
+    let asked = crate::acp_sessions::persons(text);
+    let recipe = crate::acp_tools::recipe(&r.folder, &r.scopes, &theirs, asked);
+    let ours = recipe.is_some();
+    if let Some(recipe) = recipe {
+        r.host.note(recipe);
+    }
+    let mut out = r.say(text, images, ours);
     if out.is_ok() && r.keep {
-        if let Err(error) = crate::acp_sessions::note(&r.agent, &r.session, r.host.root(), text) {
+        let who = (r.agent.as_str(), r.session.as_str());
+        if let Err(error) = crate::acp_sessions::note(who, r.host.root(), &r.scopes, text) {
             r.host
                 .send("notice", json!({ "code": "not_kept", "error": error }));
         }
@@ -1370,24 +1442,28 @@ pub fn turn(
             Next::Fix(note) => {
                 fixes += 1;
                 changed = r.host.work(|w| w.files.len());
-                out = r.say(&note, &[]);
+                out = r.say(&note, &[], false);
                 if out.as_deref() != Ok("end_turn") {
                     r.verifier.fix_stopped(&r.host, c);
                 }
             }
         }
     }
+    if let Some(g) = &r.gate {
+        g.end();
+    }
     r.host.turns.end(begun);
     out.map_err(|e| auth_refusal(&r.agent, &r.label, &r.methods, e))
 }
 
 impl Run {
-    /// One prompt of a turn, after what the agent must hear first.
-    fn say(&self, text: &str, images: &[Image]) -> Result<String, String> {
+    /// One prompt of a turn, after what the agent must hear first. `ours`: a command of dxtutor, whose instructions
+    /// go before it even if the agent has one with that name.
+    fn say(&self, text: &str, images: &[Image], ours: bool) -> Result<String, String> {
         let r = self;
         // what dxtutor did with the shell's writes of the last turn goes first
         // (an agent's own command only works at the very start of the prompt: the notes wait for the next one)
-        let notes = if is_command(text, &r.host.commands.lock().unwrap()) {
+        let notes = if !ours && is_command(text, &r.host.commands.lock().unwrap()) {
             vec![]
         } else {
             r.host.take_notes()
@@ -1424,6 +1500,9 @@ pub fn turn_file(
 pub fn cancel(run: &str) -> Result<(), String> {
     let r = get(run)?;
     r.verifier.cancel.store(true, Ordering::Relaxed);
+    if let Some(g) = &r.gate {
+        g.end();
+    }
     r.host.abandon();
     r.client.cancel(&r.session)
 }
@@ -1451,6 +1530,9 @@ pub fn stop_keeping(run: &str, keep_worktree: bool) -> Result<(), String> {
         .remove(run)
         .ok_or_else(|| format!("no ACP agent running with the id {run}"))?;
     r.verifier.cancel.store(true, Ordering::Relaxed);
+    if let Some(g) = &r.gate {
+        g.close();
+    }
     r.host.abandon();
     r.client.kill();
     if let Some(close) = &r.on_close {
@@ -1464,6 +1546,9 @@ pub fn stop_all() {
     let runs: Vec<_> = RUNS.lock().unwrap().drain().collect();
     for (id, r) in runs {
         r.verifier.cancel.store(true, Ordering::Relaxed);
+        if let Some(g) = &r.gate {
+            g.close();
+        }
         r.host.abandon();
         r.client.kill();
         if let Some(close) = &r.on_close {

@@ -89,19 +89,27 @@ pub trait Host: Send + Sync + 'static {
 }
 
 /// A local MCP server for the agent's session (ACP `McpServerStdio`): the agent starts `command` with `args` and
-/// speaks MCP to it over stdio. No environment is passed: what the server needs is on its command line.
-#[derive(Clone, Debug, PartialEq)]
+/// speaks MCP to it over stdio. `env` is for what other users of the machine must not read on a command line.
+#[derive(Clone, PartialEq)]
 pub struct McpStdio {
     pub name: String,
     pub command: String,
     pub args: Vec<String>,
+    pub env: Vec<(String, String)>,
 }
 
 /// The params of a `session/new` in `cwd` with the MCP servers `mcp`.
 pub fn new_session_params(cwd: &Path, mcp: &[McpStdio]) -> Value {
     let servers: Vec<Value> = mcp
         .iter()
-        .map(|m| json!({"name": m.name, "command": m.command, "args": m.args, "env": []}))
+        .map(|m| {
+            let env: Vec<Value> = m
+                .env
+                .iter()
+                .map(|(k, v)| json!({"name": k, "value": v}))
+                .collect();
+            json!({"name": m.name, "command": m.command, "args": m.args, "env": env})
+        })
         .collect();
     json!({"cwd": cwd.display().to_string(), "mcpServers": servers})
 }
@@ -1303,6 +1311,7 @@ mod tests {
             name: "dxtutor".into(),
             command: "/bin/dx".into(),
             args: vec!["mcp-serve".into(), "--root".into(), "/p".into()],
+            env: vec![("KEY".into(), "v".into())],
         };
         let with = new_session_params_meta(Path::new("/p"), &[], Some(&json!({"x": 1})));
         assert_eq!(with["_meta"], json!({"x": 1}));
@@ -1312,7 +1321,8 @@ mod tests {
         let v = new_session_params(Path::new("/p"), &[m]);
         assert_eq!(
             v["mcpServers"],
-            json!([{"name": "dxtutor", "command": "/bin/dx", "args": ["mcp-serve", "--root", "/p"], "env": []}])
+            json!([{"name": "dxtutor", "command": "/bin/dx", "args": ["mcp-serve", "--root", "/p"],
+                "env": [{"name": "KEY", "value": "v"}]}])
         );
     }
 

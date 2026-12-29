@@ -83,6 +83,7 @@ test("outro erro do arranque não abre a lista, e sem agente escolhido nada se p
   const w = routed({ choice: r.choice });
   await expect(w.g("boom").start(OPTS)).rejects.toThrow("rebentou");
   expect(await w.g(null).start(OPTS)).toBe("v2-1");
-  expect(await w.g("claude").start({ ...OPTS, backlog: true })).toBe("v2-1");
+  // uma conversa guardada do agente v2 volta a ele, seja qual for o agente escolhido agora
+  expect(await w.g("claude").start({ ...OPTS, resume: "20261229-1" })).toBe("v2-1");
   expect(r.asked).toEqual([]);
 });

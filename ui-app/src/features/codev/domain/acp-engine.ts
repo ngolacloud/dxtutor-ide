@@ -149,6 +149,24 @@ export function acpOption(options: AcpPermissionAsk["options"], allow: boolean):
   return options.find((o) => o.kind === (allow ? "allow_once" : "reject_once"))?.optionId ?? null;
 }
 
+/** ADR-0010 A9: para que é uma conversa que leva ferramentas do dxtutor — os nomes que o backend conhece
+ *  (`acp_tools::SCOPES`) — e a ferramenta de cada uma, dita no diálogo do arranque. */
+export type AcpScope = "architecture" | "backlog" | "debug" | "pricing";
+export const ACP_TOOLS: Record<AcpScope, string> = {
+  architecture: "arch_propose",
+  backlog: "backlog_propose, project_propose",
+  debug: "debugger",
+  pricing: "pricing",
+};
+export function acpScopes(o: { architecture?: boolean; backlog?: boolean; debug?: boolean; pricing?: boolean }): AcpScope[] {
+  return (Object.keys(ACP_TOOLS) as AcpScope[]).filter((k) => !!o[k]);
+}
+/** Os comandos que o dxtutor explica ao agente, mesmo que ele tenha um com o mesmo nome. */
+export function acpOwnCommand(word: string | undefined, scopes: readonly AcpScope[]): boolean {
+  const s = word === "project" ? "backlog" : word;
+  return !!s && s !== "architecture" && (scopes as readonly string[]).includes(s);
+}
+
 /** O que o agente da conta tem de saber do dxtutor antes do 1.º pedido (2026-12-22): o programa dele não sabe que corre
  *  dentro de um IDE em que o código só muda pelo editor. Sem isto, o `claude-agent-acp` editava pela própria shell
  *  (`python3 -c`, `sed`, `cat >`) e nada chegava à revisão de blocos. Vai em inglês (é para o modelo, não para a pessoa)
@@ -178,8 +196,11 @@ export function acpSaved(raw: unknown): SessionSummary[] {
 /** O agente de uma conversa guardada (`acp:<agente>:<sessão dele>`); `null`: é uma do agente v2. */
 export const acpSavedAgent = (id: string | null | undefined): string | null => /^acp:([^:]+):./.exec(id ?? "")?.[1] ?? null;
 
-/** A7: o dxtutor (não o agente) pergunta antes de correr uma verificação do projecto no fim do turno. */
+/** A7: o dxtutor (não o agente) pergunta antes de correr uma verificação do projecto no fim do turno; A9: ou antes de uma
+ *  ferramenta sua que o agente pediu (lançar o depurador): não é um comando, por isso não leva o «$ …». */
 export function acpOwnCheck(p: AcpPermissionAsk, tool: string, reason: string): ApprovalRequest {
+  if (tool !== "run_tests" && tool !== "lint")
+    return { call: { id: p.request, name: tool, input: { description: p.title }, read_only: false, command: null }, reason, dangerous: false, suggestedRule: null };
   return { call: { id: p.request, name: tool, input: {}, read_only: false, command: p.title }, reason, dangerous: false, suggestedRule: null };
 }
 
