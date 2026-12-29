@@ -81,7 +81,7 @@ prepare = true
 dependencies = [
   "docker.io/library/nginx:1.27.5-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10",
   "docker.io/library/nginx:1.28.0-alpine@sha256:30f1c0d78e0ad60901648be663a710bdadf19e4c10ac6782c235200619158284",
-  "docker.io/library/busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec",
+  "docker.io/library/busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028",
 ]
 
 [[unit]]
@@ -10117,109 +10117,503 @@ spec:
 [[unit]]
 id = "k8s-u12-rollout"
 title = "On a real cluster: a Deployment rolls out"
-level = "advanced"
+intro = '''
+Until now dxtutor read your files. From here on a real Kubernetes answers: a small cluster on your machine. You send a Deployment, wait for its Pods, and change the version while the site is still open.
+'''
 difficulty = 12
-intro = "Your manifests meet a real API server, scheduler and kubelet: watch a Deployment roll out, then upgrade it."
-concepts = '''
-Until now every manifest was checked by reading it. From this unit on, your files are **applied to a
-real cluster** and the checks look at what Kubernetes actually did.
+level = "advanced"
 
-**The practice cluster.** It is a one-node Kubernetes v1.36.4 that dxtutor creates on your machine
-with **Delonix** in kind mode (the same node image as kind, "Kubernetes in Docker", without Docker):
-the node is a container that runs the control plane — API server, scheduler, controller manager,
-etcd — and a kubelet with containerd. dxtutor keeps it apart from everything else on your machine:
-its own Delonix storage and its own kubeconfig (yours is never read or changed). Nothing is
-downloaded while grading — the images the units use were downloaded once when you prepared the
-course, checked by digest, and loaded into the node. The grader itself runs in the course's
-container and asks dxtutor for each `kubectl`; dxtutor checks the command and the manifest again
-before running it.
-
-**A fresh namespace per check.** Every time you check a live step, the grader creates a namespace
-(`dxt-<step>-<random>`), applies your files there with `kubectl apply -f`, waits for what the step
-asks, reads the result with `kubectl get … -o json`, and deletes the namespace. So leave
-`metadata.namespace` out of your manifests: the namespace is the grader's choice.
-
-**What happens on apply.** The API server validates the Deployment and stores it. The Deployment
-controller creates a **ReplicaSet** for the Pod template; the ReplicaSet creates the Pods; the
-scheduler puts each Pod on the node; the kubelet pulls (here: finds) the image and starts the
-containers; when the readiness probe passes, the Pod is **Ready** and counts as *available*.
-`kubectl rollout status deployment/web` waits for exactly that: every desired replica updated and
-available.
-
-**An upgrade is a new ReplicaSet.** Change anything in the Pod template — the image tag, say — and
-the Deployment creates a *second* ReplicaSet and moves replicas from the old one to the new one,
-within the limits of the strategy: `maxSurge` extra Pods at most, `maxUnavailable` fewer available
-Pods at most. The old ReplicaSet stays, scaled to 0, so that a rollback is instant. Each change of the
-template is a **revision** (`kubectl rollout history`); the annotation
-`deployment.kubernetes.io/revision` on the Deployment says which one is live.
-
-**Readiness gates the rollout.** With `maxUnavailable: 0`, a new Pod must be Ready before an old one
-is removed. A readiness probe is what tells Kubernetes "ready": without one, a Pod counts as ready
-as soon as its container starts, even if the program inside needs seconds to listen.
-
-Official docs: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/ and
-https://ngolacloud.github.io/delonix/
+[unit.pt]
+title = "Num cluster a sério: um Deployment entra em serviço"
+intro = '''
+Até agora era o dxtutor que lia os teus ficheiros. A partir daqui responde um Kubernetes a sério: um cluster pequeno, na tua máquina. Envias um Deployment, esperas pelos Pods dele, e mudas a versão com o site aberto.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "k8s-c12-cluster"
-title = "Apply, then look"
+id = "k8s-u12-lesson"
+title = "Send, wait, look"
 points = 5
-difficulty = 1
+difficulty = 12
 intro = '''
-How a live check works, and what you can do on your own machine to follow it.
+Three commands, and a change of version that nobody notices.
 '''
-body = '''
-A live check is the loop every Kubernetes engineer runs by hand:
-
-```sh
-kubectl apply -f deployment.yaml          # tell the API server what you want
-kubectl rollout status deployment/web     # wait until the cluster has it
-kubectl get deployment web -o json        # look at what is really there
-```
-
-The grader runs the same commands — only commands from a short allow-list, always against the
-practice cluster and a namespace of its own — and checks fields of the JSON it gets back, such as
-`status.readyReplicas`.
-
-Before the cluster is touched, the same structural checks as in the offline units read your YAML: a
-mistake you could see without a cluster is reported at once, and the live part only runs when they
-pass.
-
-The first live check creates the cluster (about a minute); later checks reuse it.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "k8s-d12-deployment"
-title = "A Deployment to apply"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
+[unit.step.pt]
+title = "Enviar, esperar, olhar"
 intro = '''
-The smallest Deployment worth rolling out: replicas, a selector, and a probe that says "ready".
+Três comandos, e uma mudança de versão em que ninguém repara.
 '''
-prompt = '''
-Type the manifest. It uses one of the images the practice cluster already has.
+
+[[unit.step.lesson]]
+kind = "text"
+id = "three-steps"
+md.en = '''
+## Send, wait, look
+
+People who work with Kubernetes repeat the same three steps all day:
+
+- `kubectl apply -f <file>` sends the wish;
+- `kubectl rollout status` waits until it is true;
+- `kubectl get` looks at what is there.
+
+The first one ends at once, and that surprises people. `created` means "I wrote it down", not "it is ready".
+
+The programs of this unit run in the **practice cluster** of dxtutor. Each run uses a new namespace, which is deleted at the end. The first run can take some minutes, because the cluster has to start.
 '''
-target = '''
+md.pt = '''
+## Enviar, esperar, olhar
+
+Quem trabalha com Kubernetes repete os mesmos três passos o dia todo:
+
+- `kubectl apply -f <ficheiro>` envia o desejo;
+- `kubectl rollout status` espera até ele ser verdade;
+- `kubectl get` olha para o que lá está.
+
+O primeiro acaba logo, e isso surpreende. `created` quer dizer «tomei nota», não «está pronto».
+
+Os programas desta unidade correm no **cluster de prática** do dxtutor. Cada corrida usa um namespace novo, que é apagado no fim. A primeira pode demorar alguns minutos, porque o cluster tem de arrancar.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "first-apply"
+code = '''
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: web
+  name: menu
 spec:
   replicas: 2
   selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+
+### $ kubectl apply -f app.yaml
+### $ kubectl rollout status deployment/menu
+### $ kubectl get deployment menu -o jsonpath='{.status.readyReplicas}'
+'''
+output = '''
+$ kubectl apply -f app.yaml
+deployment.apps/menu created
+$ kubectl rollout status deployment/menu
+deployment "menu" successfully rolled out
+$ kubectl get deployment menu -o jsonpath='{.status.readyReplicas}'
+2
+'''
+note.en = '''
+`-o jsonpath` shows only the field that you ask for. Here it is the number of copies that are ready. Try `kubectl get pods` as a last command: you see the table that people normally use.
+'''
+note.pt = '''
+O `-o jsonpath` mostra só o campo que pedes. Aqui é o número de cópias prontas. Experimenta `kubectl get pods` como último comando: vês a tabela que se usa normalmente.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "refused"
+code = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: lunch}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+
+### $ kubectl apply -f app.yaml
+'''
+error = "does not match template"
+fixed = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+
+### $ kubectl apply -f app.yaml
+'''
+note.en = '''
+This time the words are from Kubernetes. The Deployment looks for `app: menu`, and would create Pods with `app: lunch`. It refuses the file, and nothing is created.
+'''
+note.pt = '''
+Desta vez as palavras são do Kubernetes. O Deployment procura `app: menu`, e ia criar Pods com `app: lunch`. Recusa o ficheiro, e não cria nada.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "who-works"
+md.en = '''
+## Who does the work
+
+A Deployment does not create Pods. It creates a **ReplicaSet**, and that one creates the Pods and counts them.
+
+It looks like one step too many, until you change the version. Then the Deployment creates a **second** ReplicaSet, for the new Pods, and moves the copies from one to the other, little by little. The old one stays, with zero copies, in case you want to go back.
+'''
+md.pt = '''
+## Quem faz o trabalho
+
+Um Deployment não cria Pods. Cria um **ReplicaSet**, e é esse que cria os Pods e os conta.
+
+Parece um passo a mais, até mudares a versão. Aí o Deployment cria um **segundo** ReplicaSet, para os Pods novos, e passa as cópias de um para o outro, pouco a pouco. O antigo fica, com zero cópias, para o caso de quereres voltar atrás.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "new-version"
+code = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+
+### new.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.28.0-alpine
+
+### $ kubectl apply -f app.yaml
+### $ kubectl rollout status deployment/menu
+### $ kubectl apply -f new.yaml
+### $ kubectl rollout status deployment/menu
+### $ kubectl get replicasets -l app=menu -o jsonpath='{.items[*].spec.replicas}'
+'''
+output = '''
+$ kubectl apply -f app.yaml
+deployment.apps/menu created
+$ kubectl rollout status deployment/menu
+deployment "menu" successfully rolled out
+$ kubectl apply -f new.yaml
+deployment.apps/menu configured
+$ kubectl rollout status deployment/menu
+deployment "menu" successfully rolled out
+$ kubectl get replicasets -l app=menu -o jsonpath='{.items[*].spec.replicas}'
+0 2
+'''
+note.en = '''
+The first `apply` says `created` and the second `configured`: it is the same Deployment, changed. At the end there are two ReplicaSets, one with the two copies and one with none.
+'''
+note.pt = '''
+O primeiro `apply` diz `created` e o segundo `configured`: é o mesmo Deployment, mudado. No fim há dois ReplicaSets, um com as duas cópias e outro sem nenhuma.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "safely"
+md.en = '''
+## Without closing the door
+
+Two numbers say how the change is done:
+
+- `maxSurge`: how many copies **more** than the normal there can be;
+- `maxUnavailable`: how many copies **less**.
+
+With `maxSurge: 1` and `maxUnavailable: 0`, a new copy starts first, and an old one only leaves when the new one is ready.
+
+But when is it ready? Without a `readinessProbe`, as soon as the container starts, even if the program inside still needs ten seconds. The probe and these two numbers work together.
+'''
+md.pt = '''
+## Sem fechar a porta
+
+Dois números dizem como se faz a mudança:
+
+- `maxSurge`: quantas cópias pode haver **a mais** do que o normal;
+- `maxUnavailable`: quantas **a menos**.
+
+Com `maxSurge: 1` e `maxUnavailable: 0`, arranca primeiro uma cópia nova, e uma antiga só sai quando a nova está pronta.
+
+Mas quando é que está pronta? Sem uma `readinessProbe`, logo que o contentor arranca, mesmo que o programa lá dentro ainda precise de dez segundos. A sonda e estes dois números trabalham juntos.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "one-by-one"
+code = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 2
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.28.0-alpine
+          readinessProbe:
+            httpGet: {path: /, port: 80}
+
+### $ kubectl apply -f app.yaml
+### $ kubectl rollout status deployment/menu
+'''
+
+[[unit.step.lesson.frames]]
+line = 19
+stack = [
+  { name = "old", value = "2" },
+  { name = "new", value = "0" },
+  { name = "ready", value = "2" },
+]
+[unit.step.lesson.frames.note]
+en = "Imagine that this file arrives when two copies of 1.27.5 are running. The image is different, so there is a new version."
+pt = "Imagina que este ficheiro chega quando estão a correr duas cópias da 1.27.5. A imagem é outra, por isso há uma versão nova."
+
+[[unit.step.lesson.frames]]
+line = 9
+stack = [
+  { name = "old", value = "2" },
+  { name = "new", value = "1" },
+  { name = "ready", value = "2" },
+]
+[unit.step.lesson.frames.note]
+en = "One extra copy can start. For a moment there are three."
+pt = "Pode arrancar uma cópia a mais. Por um momento há três."
+
+[[unit.step.lesson.frames]]
+line = 20
+stack = [
+  { name = "old", value = "2" },
+  { name = "new", value = "1" },
+  { name = "ready", value = "3" },
+]
+[unit.step.lesson.frames.note]
+en = "The probe asks for the page, and gets it. Only now is the new copy ready."
+pt = "A sonda pede a página, e recebe-a. Só agora a cópia nova está pronta."
+
+[[unit.step.lesson.frames]]
+line = 10
+stack = [
+  { name = "old", value = "1" },
+  { name = "new", value = "1" },
+  { name = "ready", value = "2" },
+]
+[unit.step.lesson.frames.note]
+en = "An old one can leave, and there are never fewer than two ready."
+pt = "Já pode sair uma antiga, e nunca há menos de duas prontas."
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "old", value = "0" },
+  { name = "new", value = "2" },
+  { name = "ready", value = "2" },
+]
+[unit.step.lesson.frames.note]
+en = "The same happens with the other. People who visited the site did not notice."
+pt = "Acontece o mesmo com a outra. Quem visitou o site não reparou."
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "how-many"
+question.en = "With `replicas: 4`, `maxSurge: 1` and `maxUnavailable: 0`, how many Pods can there be during the change?"
+question.pt = "Com `replicas: 4`, `maxSurge: 1` e `maxUnavailable: 0`, quantos Pods pode haver durante a mudança?"
+options = [
+  { en = "Exactly 4, always", pt = "Exactamente 4, sempre" },
+  { en = "Between 3 and 4", pt = "Entre 3 e 4" },
+  { en = "4 or 5", pt = "4 ou 5" },
+]
+answer = 2
+why.en = "One more is allowed, and none less. That is why the machine needs space for one more."
+why.pt = "É permitido mais um, e nenhum a menos. Por isso a máquina precisa de lugar para mais um."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "Command", pt = "Comando" },
+  { en = "What it does", pt = "O que faz" },
+]
+rows = [
+  [
+    { en = "`kubectl apply -f app.yaml`", pt = "`kubectl apply -f app.yaml`" },
+    { en = "sends the file; it does not wait", pt = "envia o ficheiro; não espera" },
+  ],
+  [
+    { en = "`kubectl rollout status deployment/menu`", pt = "`kubectl rollout status deployment/menu`" },
+    { en = "waits until the copies are ready", pt = "espera até as cópias estarem prontas" },
+  ],
+  [
+    { en = "`kubectl get deployment menu`", pt = "`kubectl get deployment menu`" },
+    { en = "shows one line with the state", pt = "mostra uma linha com o estado" },
+  ],
+  [
+    { en = "`-o jsonpath='{.status.readyReplicas}'`", pt = "`-o jsonpath='{.status.readyReplicas}'`" },
+    { en = "shows only one field", pt = "mostra só um campo" },
+  ],
+  [
+    { en = "`kubectl get replicasets`", pt = "`kubectl get replicasets`" },
+    { en = "shows the versions that are kept", pt = "mostra as versões guardadas" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u12-x1-closed-door"
+title = "The site that closes"
+points = 25
+difficulty = 12
+task = "fix"
+intro = "On each new version, the visitors see an error for some seconds."
+instructions = '''
+This Deployment works, but on each new version the site stops: all the old copies leave before the new ones are ready. **Fix** it, keeping the **3** copies and the image:
+
+- the change is made with `RollingUpdate`, with **1** copy more at most, and **none** less;
+- a copy only counts as ready when the page `/` answers, on the port `http`.
+'''
+hints = [
+  { en = "`Recreate` is the opposite of what you want.", pt = "`Recreate` é o contrário do que queres." },
+  { en = "`rollingUpdate:` goes under `type:`, and `readinessProbe:` inside the container.", pt = "`rollingUpdate:` fica por baixo de `type:`, e `readinessProbe:` dentro do contentor." },
+]
+[unit.step.pt]
+title = "O site que fecha"
+intro = "Em cada versão nova, quem visita vê um erro durante uns segundos."
+instructions = '''
+Este Deployment funciona, mas em cada versão nova o site pára: saem todas as cópias antigas antes de as novas estarem prontas. **Corrige-o**, mantendo as **3** cópias e a imagem:
+
+- a mudança faz-se com `RollingUpdate`, com **1** cópia a mais no máximo, e **nenhuma** a menos;
+- uma cópia só conta como pronta quando a página `/` responde, na porta `http`.
+'''
+
+[unit.step.project]
+main = "deployment.yaml"
+readonly = []
+explanation = '''
+The numbers without the probe are not enough: a container that has just started would already count as ready.
+'''
+
+[unit.step.project.starter]
+"deployment.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
+spec:
+  replicas: 3
+  strategy:
+    type: Recreate
+  selector:
     matchLabels:
-      app: web
+      app: orders
   template:
     metadata:
       labels:
-        app: web
+        app: orders
     spec:
       containers:
-        - name: web
+        - name: orders
+          image: nginx:1.27.5-alpine
+          ports:
+            - name: http
+              containerPort: 80
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "deployment.yaml"
+path = "spec.replicas"
+equals = 3
+message = "Keep the 3 copies."
+
+[[check]]
+file = "deployment.yaml"
+path = "spec.strategy.type"
+equals = "RollingUpdate"
+message = "Recreate removes all the old copies first. Use RollingUpdate."
+
+[[check]]
+file = "deployment.yaml"
+path = "spec.strategy.rollingUpdate"
+equals = { maxSurge = 1, maxUnavailable = 0 }
+message = "rollingUpdate has maxSurge: 1 and maxUnavailable: 0."
+
+[[check]]
+file = "deployment.yaml"
+path = "spec.template.spec.containers[name=orders].image"
+equals = "nginx:1.27.5-alpine"
+message = "Keep the image."
+
+[[check]]
+file = "deployment.yaml"
+path = "spec.template.spec.containers[name=orders].readinessProbe.httpGet"
+equals = { path = "/", port = "http" }
+message = "The readinessProbe asks for / on the port http, with httpGet."
+'''
+
+[unit.step.project.solution]
+"deployment.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: orders
+  template:
+    metadata:
+      labels:
+        app: orders
+    spec:
+      containers:
+        - name: orders
           image: nginx:1.27.5-alpine
           ports:
             - name: http
@@ -10229,70 +10623,132 @@ spec:
               path: /
               port: http
 '''
-line_comments = [
-  "Deployments live in apps/v1.",
-  "The kind.",
-  "Identity…",
-  "…no namespace: the grader picks one.",
-  "Desired state:",
-  "two Pods.",
-  "Which Pods are mine?",
-  "Those whose labels match…",
-  "…app: web.",
-  "The Pod template:",
-  "its metadata…",
-  "…carries the labels…",
-  "…that the selector matches.",
-  "Its spec:",
-  "the containers.",
-  "One container, web…",
-  "…running an image the practice cluster has.",
-  "It listens on…",
-  "…a port named http…",
-  "…number 80.",
-  "Ready means:",
-  "an HTTP GET…",
-  "…of / …",
-  "…on the port named http answers 200–399.",
-]
-explanation = "Applied, this creates one ReplicaSet and two Pods; `kubectl rollout status` returns when both are Ready."
 
 [[unit.step]]
-kind = "drill"
-id = "k8s-d12-strategy"
-title = "An upgrade that never drops a Pod"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-The strategy block that decides how an upgrade moves from the old Pods to the new ones.
+kind = "challenge"
+id = "k8s-u12-x2-next-version"
+title = "The next version"
+points = 25
+difficulty = 12
+task = "complete"
+intro = "Write the change as a small recipe, without copying the file."
+instructions = '''
+**Complete** `next/kustomization.yaml`. From the Deployment of `base`, `kubectl kustomize next` has to give the next version:
+
+- the image `nginx` with the tag `1.28.0-alpine`;
+- **4** copies of `menu`;
+- everything else as in the base.
 '''
-prompt = '''
-Type the strategy fragment of a Deployment spec.
-'''
-target = '''
-spec:
-  replicas: 3
-  minReadySeconds: 2
-  revisionHistoryLimit: 5
-  strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxUnavailable: 0
-      maxSurge: 1
-'''
-line_comments = [
-  "Part of a Deployment's spec:",
-  "three replicas.",
-  "A new Pod counts as available only after 2 s Ready.",
-  "Keep five old ReplicaSets for rollbacks.",
-  "How to replace Pods:",
-  "gradually (the other type, Recreate, stops everything first).",
-  "The limits:",
-  "never fewer available Pods than replicas…",
-  "…and at most one extra Pod while upgrading.",
+hints = [
+  { en = "They are two fields that you know from unit 10.", pt = "São dois campos que conheces da unidade 10." },
+  { en = "`images` uses `name` and `newTag`; `replicas` uses `name` and `count`.", pt = "`images` usa `name` e `newTag`; `replicas` usa `name` e `count`." },
 ]
-explanation = "With these numbers an upgrade of 3 replicas runs at most 4 Pods and always keeps 3 available."
+[unit.step.pt]
+title = "A versão seguinte"
+intro = "Escreve a mudança como uma receita pequena, sem copiar o ficheiro."
+instructions = '''
+**Completa** o `next/kustomization.yaml`. A partir do Deployment de `base`, o `kubectl kustomize next` tem de dar a versão seguinte:
+
+- a imagem `nginx` com a etiqueta `1.28.0-alpine`;
+- **4** cópias do `menu`;
+- tudo o resto como na base.
+'''
+
+[unit.step.project]
+main = "next/kustomization.yaml"
+readonly = ["base/deployment.yaml", "base/kustomization.yaml"]
+explanation = '''
+The project of this unit does the same with your Deployment: a hidden recipe changes the tag, and the cluster makes the change.
+'''
+
+[unit.step.project.starter]
+"next/kustomization.yaml" = '''
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+'''
+"base/deployment.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: menu
+  template:
+    metadata:
+      labels:
+        app: menu
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+'''
+"base/kustomization.yaml" = '''
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - deployment.yaml
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["kubectl", "kustomize", "next"]
+save = "rendered.yaml"
+message = "kubectl kustomize next must build."
+
+[[check]]
+file = "next/kustomization.yaml"
+path = "resources"
+equals = ["../base"]
+message = "Keep the base as the only resource."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "metadata.name"
+equals = "menu"
+message = "The name is still menu: it is the same Deployment, with another version."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "spec.replicas"
+equals = 4
+message = "There are 4 copies: replicas, with name: menu and count: 4."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "spec.template.spec.containers[name=menu].image"
+equals = "nginx:1.28.0-alpine"
+message = "The image is nginx:1.28.0-alpine: images, with name: nginx and newTag."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "spec.selector.matchLabels"
+equals = { app = "menu" }
+message = "The selector stays as in the base."
+'''
+
+[unit.step.project.solution]
+"next/kustomization.yaml" = '''
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+images:
+  - name: nginx
+    newTag: 1.28.0-alpine
+replicas:
+  - name: menu
+    count: 4
+'''
 
 [[unit.step]]
 kind = "challenge"
@@ -10318,6 +10774,23 @@ rollout. Then it upgrades the image to `nginx:1.28.0-alpine` — a hidden `kusto
 only the tag of your Deployment, so your strategy and probe stay — applies that, and waits again. It
 reads the Deployment and its ReplicaSets: 3 ready Pods on the new image, revision 2, and the old
 ReplicaSet kept at 0 replicas. (Prepare the course once; this needs Delonix.)
+'''
+hints = [
+  { en = "The starter is missing three things: the number of copies, the port with the probe, and the strategy.", pt = "Ao ficheiro inicial faltam três coisas: o número de cópias, a porta com a sonda, e a estratégia." },
+  { en = "`strategy` and `revisionHistoryLimit` are in the column of `replicas`.", pt = "O `strategy` e o `revisionHistoryLimit` ficam na coluna de `replicas`." },
+]
+[unit.step.pt]
+title = "Entrar em serviço, e depois actualizar"
+intro = "O teu Deployment é aplicado no cluster de prática, entra em serviço, é actualizado para outra imagem e volta a entrar."
+instructions = '''
+Escreve o `deployment.yaml`: um Deployment com o nome `web` (`apps/v1`, sem namespace) que
+
+- corre **3** réplicas de Pods com a etiqueta `app: web` (no `matchLabels` do selector e no template);
+- corre um contentor `web` com a imagem `nginx:1.27.5-alpine` e uma porta com o nome `http` na `80`;
+- tem uma `readinessProbe` que faz um `httpGet` de `/` na porta `http`;
+- actualiza com `strategy.type: RollingUpdate`, `maxUnavailable: 0` e `maxSurge: 1`, e guarda `revisionHistoryLimit: 5`.
+
+**Ao vivo.** A verificação aplica o teu ficheiro num namespace novo do cluster de prática e espera que entre em serviço. Depois muda a imagem para `nginx:1.28.0-alpine`: um `kustomization.yaml` escondido muda só a etiqueta do teu Deployment, por isso a tua estratégia e a tua sonda ficam. Aplica isso, e espera outra vez. No fim lê o Deployment e os ReplicaSets dele: 3 Pods prontos com a imagem nova, a revisão 2, e o ReplicaSet antigo guardado com 0 réplicas. (Prepara o curso uma vez; isto precisa do Delonix.)
 '''
 
 [unit.step.project]
@@ -10522,154 +10995,720 @@ spec:
 [[unit]]
 id = "k8s-u13-endpoints"
 title = "Services with endpoints"
-level = "advanced"
+intro = '''
+A Service promises to find your Pods. In this unit you see if it keeps the promise: a small program inside the cluster asks for the page, and you read the list of Pods that are behind the Service at that moment.
+'''
 difficulty = 13
-intro = "A Service is only as good as its selector: see which Pods it really sends traffic to."
-concepts = '''
-A Service has no Pods of its own. It has a **selector**, and the control plane keeps a list of the
-Pods that match it — the Service's **endpoints** — up to date as Pods come and go. Traffic sent to the
-Service's stable virtual IP (or its DNS name, `web.<namespace>.svc`) is spread over those endpoints.
+level = "advanced"
 
-**EndpointSlices.** Since Kubernetes 1.21 the endpoints live in **EndpointSlice** objects
-(`discovery.k8s.io/v1`), labelled `kubernetes.io/service-name: <service>`. Each slice lists
-addresses with a `conditions.ready` flag, and the ports, already resolved: a Service whose
-`targetPort` is the *name* `http` gets the *number* each Pod declares for its port named `http`. The
-older `Endpoints` object is deprecated (v1.33+). Read the slices with
-`kubectl get endpointslices -l kubernetes.io/service-name=web -o json`.
-
-**Only Ready Pods receive traffic.** A Pod that matches the selector but fails its readiness probe
-is listed with `ready: false` and gets no traffic. That is how a rolling update hands traffic over
-safely, and why readiness probes matter.
-
-**A selector is a filter, not a name.** It selects *every* Pod in the namespace whose labels
-include all of its key/value pairs — Pods of the Deployment you meant, and also any other Pod that
-happens to carry the same labels: a debugging Pod, an old version, another team's worker. Two labels
-(`app: web`, `tier: frontend`) are safer than one. The selector of a Service can be changed later
-(unlike a Deployment's), but every change moves traffic at once.
-
-**Named ports.** Point `targetPort` at the container port's **name**. If a new version moves the
-program from port 80 to 8080, only the Pod template changes; the Service keeps working.
-
-Official docs: https://kubernetes.io/docs/concepts/services-networking/service/ and
-https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/
+[unit.pt]
+title = "Services com endereços"
+intro = '''
+Um Service promete encontrar os teus Pods. Nesta unidade vês se cumpre a promessa: um programa pequeno, dentro do cluster, pede a página, e tu lês a lista dos Pods que estão atrás do Service nesse momento.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "k8s-c13-endpoints"
-title = "Who is behind the Service?"
+id = "k8s-u13-lesson"
+title = "Who is behind the door?"
 points = 5
-difficulty = 1
+difficulty = 13
 intro = '''
-Reading a Service's endpoints tells you exactly which Pods it would send traffic to.
+The list of a Service, and what enters it without being invited.
 '''
-body = '''
-```sh
-kubectl get endpointslices -l kubernetes.io/service-name=web -o json
-```
-
-returns something like:
-
-```json
-{"items": [{
-  "ports": [{"name": "http", "port": 80, "protocol": "TCP"}],
-  "endpoints": [
-    {"addresses": ["10.244.0.7"], "conditions": {"ready": true}, "targetRef": {"kind": "Pod", "name": "web-7c9…"}},
-    {"addresses": ["10.244.0.8"], "conditions": {"ready": true}, "targetRef": {"kind": "Pod", "name": "web-7c9…"}}
-  ]
-}]}
-```
-
-Count the endpoints: if there are more than the Deployment's replicas, the selector is catching
-Pods you did not mean. In this unit's challenge, a stranger Pod shares one of your labels — the
-check counts the endpoints to see whether your Service keeps it out.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "k8s-d13-service"
-title = "A Service by port name"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
+[unit.step.pt]
+title = "Quem está atrás da porta?"
 intro = '''
-Two labels in the selector, and the target port by name.
+A lista de um Service, e o que lá entra sem ser convidado.
 '''
-prompt = '''
-Type the Service.
+
+[[unit.step.lesson]]
+kind = "text"
+id = "ask"
+md.en = '''
+## Ask from inside
+
+The address of a Service only works **inside** the cluster. To test it, you need somebody in there.
+
+This program sends a Deployment and a Service. Then it sends a **Job**, a Pod that does one task and ends (it is the subject of unit 15). The task is to ask for `http://menu`, and to repeat until somebody answers.
 '''
-target = '''
+md.pt = '''
+## Perguntar lá de dentro
+
+O endereço de um Service só funciona **dentro** do cluster. Para o testar, precisas de alguém lá dentro.
+
+Este programa envia um Deployment e um Service. Depois envia um **Job**, um Pod que faz uma tarefa e acaba (é o assunto da unidade 15). A tarefa é pedir `http://menu`, e repetir até alguém responder.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "answered"
+code = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+          ports:
+            - {name: http, containerPort: 80}
+---
 apiVersion: v1
 kind: Service
 metadata:
-  name: web
+  name: menu
+spec:
+  selector: {app: menu}
+  ports:
+    - port: 80
+      targetPort: http
+
+### ask.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ask
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: ask
+          image: busybox:1.37.0
+          command: ["sh", "-c", "until wget -qO- http://menu | grep title; do sleep 1; done"]
+
+### $ kubectl apply -f app.yaml
+### $ kubectl rollout status deployment/menu
+### $ kubectl apply -f ask.yaml
+### $ kubectl wait --for=condition=Complete job/ask --timeout=60s
+### $ kubectl logs job/ask
+'''
+output = '''
+$ kubectl apply -f app.yaml
+deployment.apps/menu created
+service/menu created
+$ kubectl rollout status deployment/menu
+deployment "menu" successfully rolled out
+$ kubectl apply -f ask.yaml
+job.batch/ask created
+$ kubectl wait --for=condition=Complete job/ask --timeout=60s
+job.batch/ask condition met
+$ kubectl logs job/ask
+<title>Welcome to nginx!</title>
+'''
+note.en = '''
+The last line comes from nginx, through the Service. The program used only the name `menu`: it does not know how many Pods there are, nor their addresses.
+'''
+note.pt = '''
+A última linha vem do nginx, através do Service. O programa só usou o nome `menu`: não sabe quantos Pods há, nem os endereços deles.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "list"
+md.en = '''
+## The list
+
+Kubernetes keeps a list of the Pods behind each Service, and changes it all the time. The list is an object, an **EndpointSlice**. Each Service has its own, with the label `kubernetes.io/service-name`.
+
+For each Pod, the list has the address and a word: is it `ready`? Only the ones that are ready receive visitors. That is why a `readinessProbe` protects your users.
+'''
+md.pt = '''
+## A lista
+
+O Kubernetes guarda uma lista dos Pods que estão atrás de cada Service, e muda-a a toda a hora. A lista é um objecto, um **EndpointSlice**. Cada Service tem a sua, com a etiqueta `kubernetes.io/service-name`.
+
+Para cada Pod, a lista tem o endereço e uma palavra: está pronto (`ready`)? Só os que estão prontos recebem visitas. É por isso que uma `readinessProbe` protege quem usa o site.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "stranger"
+code = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu
+spec:
+  selector: {app: menu}
+  ports:
+    - port: 80
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: old-test
+  labels: {app: menu}
+spec:
+  containers:
+    - name: test
+      image: nginx:1.27.5-alpine
+
+### ask.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ask
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: ask
+          image: busybox:1.37.0
+          command: ["sh", "-c", "until wget -qO- http://menu | grep title; do sleep 1; done"]
+
+### $ kubectl apply -f app.yaml
+### $ kubectl rollout status deployment/menu
+### $ kubectl wait --for=condition=Ready pod/old-test
+### $ kubectl apply -f ask.yaml
+### $ kubectl wait --for=condition=Complete job/ask --timeout=60s
+### $ kubectl get endpointslices -l kubernetes.io/service-name=menu -o jsonpath='{.items[*].endpoints[*].conditions.ready}'
+'''
+output = '''
+$ kubectl apply -f app.yaml
+deployment.apps/menu created
+service/menu created
+pod/old-test created
+$ kubectl rollout status deployment/menu
+deployment "menu" successfully rolled out
+$ kubectl wait --for=condition=Ready pod/old-test
+pod/old-test condition met
+$ kubectl apply -f ask.yaml
+job.batch/ask created
+$ kubectl wait --for=condition=Complete job/ask --timeout=60s
+job.batch/ask condition met
+$ kubectl get endpointslices -l kubernetes.io/service-name=menu -o jsonpath='{.items[*].endpoints[*].conditions.ready}'
+true true true
+'''
+note.en = '''
+The Deployment has two copies, and the list has three. The third is `old-test`, a Pod that somebody forgot. It has the label `app: menu`, so it receives a part of the visitors.
+'''
+note.pt = '''
+O Deployment tem duas cópias, e a lista tem três. A terceira é o `old-test`, um Pod que alguém esqueceu. Tem a etiqueta `app: menu`, por isso recebe uma parte das visitas.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "two-labels"
+tone = "tip"
+md.en = '''
+A selector is a filter, not a name: it takes **every** Pod with those labels. With two, such as `app: menu` and `tier: front`, it is more difficult for a stranger to enter. The Pod has to have all the labels of the selector, and can have more.
+'''
+md.pt = '''
+Um selector é um filtro, não um nome: apanha **todos** os Pods com essas etiquetas. Com duas, como `app: menu` e `tier: front`, é mais difícil um estranho entrar. O Pod tem de ter todas as etiquetas do selector, e pode ter mais.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "nobody"
+code = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
 spec:
   selector:
-    app: web
-    tier: frontend
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu
+spec:
+  selector: {app: lunch}
   ports:
-    - name: http
-      port: 80
-      targetPort: http
+    - port: 80
+
+### ask.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ask
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: ask
+          image: busybox:1.37.0
+          command: ["sh", "-c", "until wget -qO- http://menu | grep title; do sleep 1; done"]
+
+### $ kubectl apply -f app.yaml
+### $ kubectl rollout status deployment/menu
+### $ kubectl apply -f ask.yaml
+### $ kubectl wait --for=condition=Complete job/ask --timeout=20s
 '''
-line_comments = [
-  "Services are in the core API.",
-  "The kind.",
-  "Identity…",
-  "…its DNS name inside the namespace.",
-  "Desired state:",
-  "send traffic to Pods with…",
-  "…this label…",
-  "…and this one.",
-  "Ports:",
-  "one, named http…",
-  "…on the Service's port 80…",
-  "…to the Pods' port named http.",
+error = "timed out waiting for the condition"
+fixed = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu
+spec:
+  selector: {app: menu}
+  ports:
+    - port: 80
+
+### ask.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ask
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: ask
+          image: busybox:1.37.0
+          command: ["sh", "-c", "until wget -qO- http://menu | grep title; do sleep 1; done"]
+
+### $ kubectl apply -f app.yaml
+### $ kubectl rollout status deployment/menu
+### $ kubectl apply -f ask.yaml
+### $ kubectl wait --for=condition=Complete job/ask --timeout=60s
+'''
+note.en = '''
+Kubernetes accepted everything: a Service without Pods is valid. The list is empty, nobody answers, and the Job waits. When a Service does not answer, look at its list first.
+'''
+note.pt = '''
+O Kubernetes aceitou tudo: um Service sem Pods é válido. A lista está vazia, ninguém responde, e o Job espera. Quando um Service não responde, olha primeiro para a lista dele.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "leaves"
+code = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu
+spec:
+  selector:
+    app: menu
+    tier: front
+  ports:
+    - port: 80
+      targetPort: http
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+  labels:
+    app: menu
+    tier: front
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      ports:
+        - {name: http, containerPort: 80}
+      readinessProbe:
+        httpGet: {path: /, port: http}
+
+### $ kubectl apply -f app.yaml
+### $ kubectl wait --for=condition=Ready pod/menu
+'''
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "list", value = "[]" },
 ]
-explanation = "The EndpointSlice of this Service lists the Pods that carry both labels, with port 80 resolved from each Pod's port named http."
+[unit.step.lesson.frames.note]
+en = "The Service arrives first. Nobody has these labels yet, and the list is empty."
+pt = "O Service chega primeiro. Ainda ninguém tem estas etiquetas, e a lista está vazia."
+
+[[unit.step.lesson.frames]]
+line = 17
+stack = [
+  { name = "list", value = "[\"menu, not ready\"]" },
+]
+[unit.step.lesson.frames.note]
+en = "A Pod with the two labels appears. It enters the list, but receives nobody."
+pt = "Aparece um Pod com as duas etiquetas. Entra na lista, mas não recebe ninguém."
+
+[[unit.step.lesson.frames]]
+line = 26
+stack = [
+  { name = "list", value = "[\"menu, ready\"]" },
+]
+[unit.step.lesson.frames.note]
+en = "The page answers. From now on, visitors can come."
+pt = "A página responde. A partir de agora, podem vir visitas."
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "list", value = "[\"menu, ready\"]" },
+  { name = "port", value = "80" },
+]
+[unit.step.lesson.frames.note]
+en = "`targetPort: http` is a name. The list has the number that this Pod gives to that name. If tomorrow a version uses 8080, the Service does not change."
+pt = "`targetPort: http` é um nome. A lista tem o número que este Pod dá a esse nome. Se amanhã uma versão usar a 8080, o Service não muda."
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "fails"
+question.en = "A Pod of the Service stops passing its `readinessProbe`. What happens?"
+question.pt = "Um Pod do Service deixa de passar a sua `readinessProbe`. O que acontece?"
+options = [
+  { en = "The Service sends visitors to it, and they see errors", pt = "O Service manda-lhe visitas, e elas vêem erros" },
+  { en = "It stays in the list as not ready, and receives nobody", pt = "Fica na lista como não pronto, e não recebe ninguém" },
+  { en = "Kubernetes deletes the Pod", pt = "O Kubernetes apaga o Pod" },
+]
+answer = 1
+why.en = "Readiness only decides about visitors. When the probe passes again, the Pod receives them again."
+why.pt = "A prontidão só decide sobre as visitas. Quando a sonda voltar a passar, o Pod volta a recebê-las."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want to know", pt = "Queres saber" },
+  { en = "You use", pt = "Usas" },
+]
+rows = [
+  [
+    { en = "who is behind the Service", pt = "quem está atrás do Service" },
+    { en = "`kubectl get endpointslices -l kubernetes.io/service-name=menu`", pt = "`kubectl get endpointslices -l kubernetes.io/service-name=menu`" },
+  ],
+  [
+    { en = "which Pods the selector takes", pt = "que Pods o selector apanha" },
+    { en = "`kubectl get pods -l app=menu`", pt = "`kubectl get pods -l app=menu`" },
+  ],
+  [
+    { en = "if it answers", pt = "se responde" },
+    { en = "a Job that asks for `http://menu`", pt = "um Job que pede `http://menu`" },
+  ],
+]
 
 [[unit.step]]
-kind = "drill"
-id = "k8s-d13-labels"
-title = "Labels the selector can see"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-The Pod template of a Deployment carries the labels a Service selects.
+kind = "challenge"
+id = "k8s-u13-x1-strangers"
+title = "Uninvited"
+points = 25
+difficulty = 13
+task = "fix"
+intro = "The Service of the shop also sends visitors to the tests."
+instructions = '''
+`pods.yaml` has three Pods, and you cannot change it. The visitors of the shop should only reach `orders-1` and `orders-2`. Now some go to the Pod of the tests, and others find a closed port. **Fix** `service.yaml`:
+
+- the selector takes only the two Pods of the shop. Use **two** labels;
+- the Service receives on port `80`, and sends to the port of the Pods by its **name**.
 '''
-prompt = '''
-Type the template fragment.
-'''
-target = '''
-template:
-  metadata:
-    labels:
-      app: web
-      tier: frontend
-  spec:
-    containers:
-      - name: web
-        image: nginx:1.27.5-alpine
-        ports:
-          - name: http
-            containerPort: 80
-'''
-line_comments = [
-  "A Deployment's Pod template:",
-  "its metadata…",
-  "…its labels:",
-  "the application…",
-  "…and its tier.",
-  "Its spec:",
-  "the containers.",
-  "One container…",
-  "…with a prepared image.",
-  "Its ports:",
-  "the name a Service's targetPort can use…",
-  "…and the number it stands for.",
+hints = [
+  { en = "Look for a label that the two Pods have and the third does not.", pt = "Procura uma etiqueta que os dois Pods têm e o terceiro não." },
+  { en = "The name of the port is in `ports`, in each Pod.", pt = "O nome da porta está em `ports`, em cada Pod." },
 ]
-explanation = "Both labels must also be in the Deployment's selector, and the Service's selector picks Pods by the same labels."
+[unit.step.pt]
+title = "Sem convite"
+intro = "O Service da loja também manda visitas para os testes."
+instructions = '''
+O `pods.yaml` tem três Pods, e não o podes mudar. As visitas da loja só deviam chegar ao `orders-1` e ao `orders-2`. Agora algumas vão para o Pod dos testes, e outras encontram a porta fechada. **Corrige** o `service.yaml`:
+
+- o selector apanha só os dois Pods da loja. Usa **duas** etiquetas;
+- o Service recebe na porta `80`, e envia para a porta dos Pods pelo **nome** dela.
+'''
+
+[unit.step.project]
+main = "service.yaml"
+readonly = ["pods.yaml"]
+explanation = '''
+A Pod enters only if it has all the labels of the selector. And with the name of the port, the Service does not need to know that it is 8080.
+'''
+
+[unit.step.project.starter]
+"service.yaml" = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders
+spec:
+  selector:
+    app: orders
+  ports:
+    - port: 80
+      targetPort: 80
+'''
+"pods.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: orders-1
+  labels:
+    app: orders
+    env: shop
+spec:
+  containers:
+    - name: orders
+      image: ghcr.io/bakery/orders:2.1.0
+      ports:
+        - name: web
+          containerPort: 8080
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: orders-2
+  labels:
+    app: orders
+    env: shop
+spec:
+  containers:
+    - name: orders
+      image: ghcr.io/bakery/orders:2.1.0
+      ports:
+        - name: web
+          containerPort: 8080
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: orders-test
+  labels:
+    app: orders
+    env: test
+spec:
+  containers:
+    - name: orders
+      image: ghcr.io/bakery/orders:3.0.0
+      ports:
+        - name: web
+          containerPort: 8080
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "service.yaml"
+path = "metadata.name"
+equals = "orders"
+message = "Keep the name of the Service."
+
+[[check]]
+file = "service.yaml"
+path = "spec.selector"
+equals = { app = "orders", env = "shop" }
+message = "With app: orders alone, the Pod of the tests enters too. Add the label that only the shop has: env: shop."
+
+[[check]]
+file = "service.yaml"
+path = "spec.ports"
+len = 1
+message = "Keep one port."
+
+[[check]]
+file = "service.yaml"
+path = "spec.ports[0].port"
+equals = 80
+message = "The Service receives on port 80."
+
+[[check]]
+file = "service.yaml"
+path = "spec.ports[0].targetPort"
+equals = "web"
+message = "The Pods listen on 8080, and call that port web. Write targetPort: web."
+'''
+
+[unit.step.project.solution]
+"service.yaml" = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders
+spec:
+  selector:
+    app: orders
+    env: shop
+  ports:
+    - port: 80
+      targetPort: web
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u13-x2-ask"
+title = "Somebody to ask"
+points = 25
+difficulty = 13
+task = "complete"
+intro = "A Pod inside the cluster, to test the Service."
+instructions = '''
+**Complete** `ask.yaml`, a Job that tests the Service of `service.yaml`:
+
+- its name is `ask`, and it does not repeat a failed Pod: `backoffLimit: 0`;
+- the container `ask` has the image `busybox:1.37.0` and the command `["wget", "-qO-", "http://…"]`, with the name of the Service and its port;
+- the Pod ends for good, with `restartPolicy: Never`.
+'''
+hints = [
+  { en = "The port of the Service is not 80, so the address has to say it.", pt = "A porta do Service não é a 80, por isso o endereço tem de a dizer." },
+  { en = "`backoffLimit` is in the spec of the Job, and `restartPolicy` in the spec of the Pod.", pt = "`backoffLimit` fica no spec do Job, e `restartPolicy` no spec do Pod." },
+]
+[unit.step.pt]
+title = "Alguém que pergunte"
+intro = "Um Pod dentro do cluster, para testar o Service."
+instructions = '''
+**Completa** o `ask.yaml`, um Job que testa o Service do `service.yaml`:
+
+- o nome dele é `ask`, e não repete um Pod que falhou: `backoffLimit: 0`;
+- o contentor `ask` tem a imagem `busybox:1.37.0` e o comando `["wget", "-qO-", "http://…"]`, com o nome do Service e a porta dele;
+- o Pod acaba de vez, com `restartPolicy: Never`.
+'''
+
+[unit.step.project]
+main = "ask.yaml"
+readonly = ["service.yaml"]
+explanation = '''
+The address uses the `port` of the Service, 8000. The port of the container, `web`, is the business of the Service.
+'''
+
+[unit.step.project.starter]
+"ask.yaml" = '''
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ask
+spec:
+  template:
+    spec:
+      containers: []
+'''
+"service.yaml" = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: bread
+spec:
+  selector:
+    app: bread
+  ports:
+    - port: 8000
+      targetPort: web
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "ask.yaml"
+path = "metadata.name"
+equals = "ask"
+message = "The Job is ask."
+
+[[check]]
+file = "ask.yaml"
+path = "spec.backoffLimit"
+equals = 0
+message = "backoffLimit: 0, so that a failed Pod is not repeated."
+
+[[check]]
+file = "ask.yaml"
+path = "spec.template.spec.restartPolicy"
+equals = "Never"
+message = "restartPolicy: Never goes in the spec of the Pod, next to containers."
+
+[[check]]
+file = "ask.yaml"
+path = "spec.template.spec.containers"
+len = 1
+message = "One container, ask."
+
+[[check]]
+file = "ask.yaml"
+path = "spec.template.spec.containers[name=ask].image"
+equals = "busybox:1.37.0"
+message = "The image is busybox:1.37.0."
+
+[[check]]
+file = "ask.yaml"
+path = "spec.template.spec.containers[name=ask].command[2]"
+matches = '^http://bread:8000/?$'
+message = "The address is the name of the Service and its port: http://bread:8000."
+
+[[check]]
+file = "ask.yaml"
+path = "spec.template.spec.containers[name=ask].command"
+len = 3
+message = "The command has three words: wget, -qO- and the address."
+
+[[check]]
+file = "ask.yaml"
+path = "spec.template.spec.containers[name=ask].command[0]"
+equals = "wget"
+message = "The first word is wget."
+
+[[check]]
+file = "ask.yaml"
+path = "spec.template.spec.containers[name=ask].command[1]"
+equals = "-qO-"
+message = "The second word is -qO-, to show the page."
+'''
+
+[unit.step.project.solution]
+"ask.yaml" = '''
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ask
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: ask
+          image: busybox:1.37.0
+          command: ["wget", "-qO-", "http://bread:8000"]
+'''
 
 [[unit.step]]
 kind = "challenge"
@@ -10693,6 +11732,21 @@ Complete `app.yaml` (two documents):
 (it runs nginx too, so it is Ready). Then it applies your file, waits for the rollout, and reads the
 Service's EndpointSlice: it must list exactly your 2 Pods — Ready, on port 80 — and not the stranger.
 (Prepare the course once; this needs Delonix.)
+'''
+hints = [
+  { en = "`tier: frontend` goes in three places: the selector and the template of the Deployment, and the selector of the Service.", pt = "`tier: frontend` fica em três sítios: o selector e o template do Deployment, e o selector do Service." },
+  { en = "The port needs a name in the container and in the Service, and the probe uses it.", pt = "A porta precisa de um nome no contentor e no Service, e a sonda usa-o." },
+]
+[unit.step.pt]
+title = "Um Service que escolhe exactamente os seus Pods"
+intro = "O teu Deployment e o teu Service são aplicados ao lado de um Pod estranho que tem uma das etiquetas deles."
+instructions = '''
+Completa o `app.yaml` (dois documentos):
+
+- um Deployment `web` com **2** réplicas, com as etiquetas `app: web` e `tier: frontend` nos Pods (no selector e no template), um contentor `web` com a imagem `nginx:1.27.5-alpine`, uma porta com o nome `http` na `80`, e uma `readinessProbe` (`httpGet` de `/` em `http`);
+- um Service `web` que escolhe por **ambas** as etiquetas e liga a sua porta `80` (com o nome `http`) à porta de destino com o **nome** `http`.
+
+**Ao vivo.** A verificação aplica primeiro um Pod escondido, `stranger`, com as etiquetas `app: web` e `tier: backend` (também corre nginx, por isso está pronto). Depois aplica o teu ficheiro, espera que entre em serviço, e lê o EndpointSlice do Service: tem de ter exactamente os teus 2 Pods, prontos, na porta 80, e não o estranho. (Prepara o curso uma vez; isto precisa do Delonix.)
 '''
 
 [unit.step.project]
@@ -10891,129 +11945,584 @@ spec:
 [[unit]]
 id = "k8s-u14-probes-live"
 title = "Probes at work: a slow start and a recovery"
-level = "advanced"
+intro = '''
+In unit 6 you wrote probes. Here they ask real questions to a real program: one that is slow to start, and one that is busy for a while. You see who only waits, and who kills.
+'''
 difficulty = 14
-intro = "Watch the kubelet run your probes: survive a slow start, drop out of traffic while busy, come back without a restart."
-concepts = '''
-In the probes unit you wrote probes; here the kubelet runs them, every `periodSeconds`, and acts on
-the result. The three probes answer three different questions, and mixing them up is one of the most
-common causes of outages.
+level = "advanced"
 
-**startupProbe — "has it finished starting?"** While it has not succeeded, the other two probes do
-not run. It gets `failureThreshold × periodSeconds` seconds in total; if it never succeeds in that
-time, the container is killed and restarted. Use it for programs that need a while to start (load a
-model, warm a cache, run migrations), instead of a long `initialDelaySeconds` on the liveness probe.
-
-**livenessProbe — "is it stuck?"** After startup, each failure counts; `failureThreshold` failures in
-a row and the kubelet **kills and restarts** the container (`restartCount` goes up). It should only
-fail when a restart would help — a deadlock, not a busy moment. A liveness probe that runs during a
-slow start without a startup probe kills the container before it ever starts: a *crash loop* you
-created yourself (`CrashLoopBackOff`).
-
-**readinessProbe — "should it get traffic now?"** Failing it never restarts anything: the Pod's
-`Ready` condition becomes `False`, it is taken out of every Service's endpoints, and when the probe
-passes again it is put back. Overloaded, waiting for a dependency, draining before shutdown: those
-are readiness failures.
-
-**Probe handlers.** `httpGet` (status 200–399 passes), `tcpSocket` (the port accepts a connection),
-`grpc`, and `exec` (a command inside the container; exit code 0 passes). `exec` probes cost a
-process each time; keep them cheap.
-
-**Watching it.** `kubectl wait --for=condition=Ready pod/x` waits until the Pod is Ready;
-`--for=condition=Ready=false` waits until it is not. `status.containerStatuses[].restartCount`
-counts restarts — after a recovery that only readiness handled, it is still 0.
-
-Official docs: https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/
+[unit.pt]
+title = "As sondas a trabalhar: um arranque lento e uma recuperação"
+intro = '''
+Na unidade 6 escreveste sondas. Aqui elas fazem perguntas a sério a um programa a sério: um que arranca devagar, e um que fica ocupado durante um bocado. Vês quem só espera, e quem mata.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "k8s-c14-probes"
-title = "Three probes, three reactions"
+id = "k8s-u14-lesson"
+title = "Three questions, three answers"
 points = 5
-difficulty = 1
+difficulty = 14
 intro = '''
-What the kubelet does when each probe fails.
+A question in the wrong probe makes a program die for ever.
 '''
-body = '''
-| Probe fails… | the kubelet… | you see |
-|---|---|---|
-| startup, beyond `failureThreshold × periodSeconds` | kills and restarts the container | `restartCount` +1 |
-| liveness, `failureThreshold` times in a row | kills and restarts the container | `restartCount` +1 |
-| readiness | marks the Pod not Ready; Services stop sending traffic | `READY 0/1`, no restart |
+[unit.step.pt]
+title = "Três perguntas, três respostas"
+intro = '''
+Uma pergunta na sonda errada faz um programa morrer para sempre.
+'''
 
-In the challenge the program takes about 12 seconds to start, is busy (not ready) for about 10
-seconds a little later, and recovers by itself. The right probes make Kubernetes wait for the start,
-stop traffic while it is busy, and send it again afterwards — **without a single restart**.
+[[unit.step.lesson]]
+kind = "text"
+id = "again"
+md.en = '''
+## The three, once more
+
+- `startupProbe`: "have you finished starting?" While it does not pass, the other two **wait**;
+- `livenessProbe`: "are you stuck?" If it fails, the container is **killed** and starts again;
+- `readinessProbe`: "can you receive visitors?" If it fails, the Pod only leaves the list of the Service.
+
+The programs here are small scripts. They create the file `/tmp/ready` when they are ready, and the probes look for that file with `cat`. If the file is not there, `cat` fails, and the probe fails too.
+'''
+md.pt = '''
+## As três, outra vez
+
+- `startupProbe`: «já acabaste de arrancar?» Enquanto não passa, as outras duas **esperam**;
+- `livenessProbe`: «estás bloqueado?» Se falha, o contentor é **morto** e arranca outra vez;
+- `readinessProbe`: «podes receber visitas?» Se falha, o Pod só sai da lista do Service.
+
+Os programas daqui são scripts pequenos. Criam o ficheiro `/tmp/ready` quando estão prontos, e as sondas procuram esse ficheiro com `cat`. Se o ficheiro não existe, o `cat` falha, e a sonda também.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "slow-start"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: busybox:1.37.0
+      command: ["sh", "-c", "sleep 6; touch /tmp/ready; sleep 3600"]
+      startupProbe:
+        exec:
+          command: ["cat", "/tmp/ready"]
+        periodSeconds: 1
+        failureThreshold: 30
+      livenessProbe:
+        exec:
+          command: ["cat", "/tmp/ready"]
+        periodSeconds: 1
+        failureThreshold: 1
+
+### $ kubectl apply -f app.yaml
+### $ kubectl wait --for=condition=Ready pod/menu --timeout=60s
+### $ kubectl get pod menu -o jsonpath='{.status.containerStatuses[0].restartCount}'
+'''
+output = '''
+$ kubectl apply -f app.yaml
+pod/menu created
+$ kubectl wait --for=condition=Ready pod/menu --timeout=60s
+pod/menu condition met
+$ kubectl get pod menu -o jsonpath='{.status.containerStatuses[0].restartCount}'
+0
+'''
+note.en = '''
+The program needs 6 seconds, and the `startupProbe` gives it up to 30: `periodSeconds` times `failureThreshold`. The last line is the number of times that it started again. None.
+'''
+note.pt = '''
+O programa precisa de 6 segundos, e a `startupProbe` dá-lhe até 30: `periodSeconds` vezes `failureThreshold`. A última linha é o número de vezes que voltou a arrancar. Nenhuma.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "impatient"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: menu
+      image: busybox:1.37.0
+      command: ["sh", "-c", "sleep 6; touch /tmp/ready; sleep 3600"]
+      livenessProbe:
+        exec:
+          command: ["cat", "/tmp/ready"]
+        periodSeconds: 1
+        failureThreshold: 1
+      readinessProbe:
+        exec:
+          command: ["cat", "/tmp/ready"]
+        periodSeconds: 1
+
+### $ kubectl apply -f app.yaml
+### $ kubectl wait --for=condition=Ready pod/menu --timeout=20s
+'''
+error = "timed out waiting for the condition"
+fixed = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: menu
+      image: busybox:1.37.0
+      command: ["sh", "-c", "sleep 6; touch /tmp/ready; sleep 3600"]
+      startupProbe:
+        exec:
+          command: ["cat", "/tmp/ready"]
+        periodSeconds: 1
+        failureThreshold: 30
+      livenessProbe:
+        exec:
+          command: ["cat", "/tmp/ready"]
+        periodSeconds: 1
+        failureThreshold: 1
+      readinessProbe:
+        exec:
+          command: ["cat", "/tmp/ready"]
+        periodSeconds: 1
+
+### $ kubectl apply -f app.yaml
+### $ kubectl wait --for=condition=Ready pod/menu --timeout=60s
+'''
+note.en = '''
+The program is good. But after one second somebody asks "are you stuck?", there is no file, and Kubernetes kills it. It starts again, and the same happens. In a real cluster you see `CrashLoopBackOff`. The `startupProbe` makes the other questions wait.
+'''
+note.pt = '''
+O programa está bom. Mas ao fim de um segundo alguém pergunta «estás bloqueado?», não há ficheiro, e o Kubernetes mata-o. Arranca outra vez, e acontece o mesmo. Num cluster a sério vês `CrashLoopBackOff`. A `startupProbe` faz as outras perguntas esperarem.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "busy"
+md.en = '''
+## Busy is not stuck
+
+A program can be well and not be able to receive anybody: it is reading a big file, or waiting for the database. Killing it does not help. It loses what it was doing, and starts from zero.
+
+That is a question for the `readinessProbe`. The Pod leaves the list, the others receive the visitors, and when it is free it comes back.
+'''
+md.pt = '''
+## Ocupado não é bloqueado
+
+Um programa pode estar bem e não poder receber ninguém: está a ler um ficheiro grande, ou à espera da base de dados. Matá-lo não ajuda. Perde o que estava a fazer, e começa do zero.
+
+Essa é uma pergunta para a `readinessProbe`. O Pod sai da lista, os outros recebem as visitas, e quando está livre volta.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "busy-moment"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: busybox:1.37.0
+      command: ["sh", "-c", "touch /tmp/ready; sleep 10; rm /tmp/ready; sleep 10; touch /tmp/ready; sleep 3600"]
+      readinessProbe:
+        exec:
+          command: ["cat", "/tmp/ready"]
+        periodSeconds: 1
+        failureThreshold: 1
+
+### $ kubectl apply -f app.yaml
+### $ kubectl wait --for=condition=Ready pod/menu --timeout=60s
+### $ kubectl wait --for=condition=Ready=false pod/menu --timeout=60s
+### $ kubectl wait --for=condition=Ready pod/menu --timeout=60s
+### $ kubectl get pod menu -o jsonpath='{.status.containerStatuses[0].restartCount}'
+'''
+output = '''
+$ kubectl apply -f app.yaml
+pod/menu created
+$ kubectl wait --for=condition=Ready pod/menu --timeout=60s
+pod/menu condition met
+$ kubectl wait --for=condition=Ready=false pod/menu --timeout=60s
+pod/menu condition met
+$ kubectl wait --for=condition=Ready pod/menu --timeout=60s
+pod/menu condition met
+$ kubectl get pod menu -o jsonpath='{.status.containerStatuses[0].restartCount}'
+0
+'''
+note.en = '''
+Ready, not ready, ready again. And the program never stopped: zero restarts.
+'''
+note.pt = '''
+Pronto, não pronto, pronto outra vez. E o programa nunca parou: zero reinícios.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "timeline"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: busybox:1.37.0
+      command: ["sh", "-c", "sleep 3; touch /tmp/up /tmp/ready; sleep 5; rm /tmp/ready; sleep 3600"]
+      startupProbe:
+        exec: {command: ["cat", "/tmp/up"]}
+        periodSeconds: 1
+        failureThreshold: 20
+      livenessProbe:
+        exec: {command: ["cat", "/tmp/up"]}
+        periodSeconds: 1
+      readinessProbe:
+        exec: {command: ["cat", "/tmp/ready"]}
+        periodSeconds: 1
+        failureThreshold: 1
+
+### $ kubectl apply -f app.yaml
+### $ kubectl wait --for=condition=Ready pod/menu --timeout=60s
+'''
+
+[[unit.step.lesson.frames]]
+line = 10
+stack = [
+  { name = "second", value = "1" },
+  { name = "ready", value = "False" },
+  { name = "restarts", value = "0" },
+]
+[unit.step.lesson.frames.note]
+en = "There is no file yet. The startup probe fails, and that is allowed: it can fail 20 times."
+pt = "Ainda não há ficheiro. A sonda de arranque falha, e isso é permitido: pode falhar 20 vezes."
+
+[[unit.step.lesson.frames]]
+line = 10
+stack = [
+  { name = "second", value = "4" },
+  { name = "ready", value = "False" },
+  { name = "restarts", value = "0" },
+]
+[unit.step.lesson.frames.note]
+en = "Now it passes, and it is not asked again. The other two begin."
+pt = "Agora passa, e não volta a ser perguntada. Começam as outras duas."
+
+[[unit.step.lesson.frames]]
+line = 17
+stack = [
+  { name = "second", value = "5" },
+  { name = "ready", value = "True" },
+  { name = "restarts", value = "0" },
+]
+[unit.step.lesson.frames.note]
+en = "The Pod is ready, and receives visitors."
+pt = "O Pod está pronto, e recebe visitas."
+
+[[unit.step.lesson.frames]]
+line = 18
+stack = [
+  { name = "second", value = "9" },
+  { name = "ready", value = "False" },
+  { name = "restarts", value = "0" },
+]
+[unit.step.lesson.frames.note]
+en = "The program removes `/tmp/ready`. Only this probe looks at it, so the Pod only stops receiving visitors."
+pt = "O programa apaga o `/tmp/ready`. Só esta sonda olha para ele, por isso o Pod só deixa de receber visitas."
+
+[[unit.step.lesson.frames]]
+line = 14
+stack = [
+  { name = "second", value = "9" },
+  { name = "ready", value = "False" },
+  { name = "restarts", value = "0" },
+]
+[unit.step.lesson.frames.note]
+en = "This one looks at the other file, which is still there. Nobody is killed."
+pt = "Esta olha para o outro ficheiro, que continua lá. Ninguém é morto."
+
+[[unit.step.lesson]]
+kind = "note"
+id = "database"
+tone = "warning"
+md.en = '''
+Never ask about the database in a `livenessProbe`. If the database stops, Kubernetes kills all the copies of your site, again and again, and that does not repair the database. Ask in the `readinessProbe`.
+'''
+md.pt = '''
+Nunca perguntes pela base de dados numa `livenessProbe`. Se a base de dados pára, o Kubernetes mata todas as cópias do teu site, uma e outra vez, e isso não repara a base de dados. Pergunta na `readinessProbe`.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "how-long"
+question.en = "A program can need up to 60 seconds to start. Which `startupProbe` is enough?"
+question.pt = "Um programa pode precisar de até 60 segundos para arrancar. Que `startupProbe` chega?"
+options = [
+  { en = "`periodSeconds: 5` and `failureThreshold: 3`", pt = "`periodSeconds: 5` e `failureThreshold: 3`" },
+  { en = "`periodSeconds: 5` and `failureThreshold: 20`", pt = "`periodSeconds: 5` e `failureThreshold: 20`" },
+  { en = "`periodSeconds: 60` and `failureThreshold: 1`", pt = "`periodSeconds: 60` e `failureThreshold: 1`" },
+]
+answer = 1
+why.en = "5 times 20 gives 100 seconds, with some left. The first gives only 15. The last allows no failure at all, so one question too early kills the program."
+why.pt = "5 vezes 20 dá 100 segundos, com folga. A primeira dá só 15. A última não permite falha nenhuma, por isso uma pergunta cedo de mais mata o programa."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "Probe", pt = "Sonda" },
+  { en = "When it fails", pt = "Quando falha" },
+]
+rows = [
+  [
+    { en = "`startupProbe`", pt = "`startupProbe`" },
+    { en = "killed, only after all the attempts", pt = "morto, só depois de todas as tentativas" },
+  ],
+  [
+    { en = "`livenessProbe`", pt = "`livenessProbe`" },
+    { en = "killed, and starts again", pt = "morto, e arranca outra vez" },
+  ],
+  [
+    { en = "`readinessProbe`", pt = "`readinessProbe`" },
+    { en = "leaves the list of the Service", pt = "sai da lista do Service" },
+  ],
+  [
+    { en = "`restartCount`", pt = "`restartCount`" },
+    { en = "how many times it was started again", pt = "quantas vezes voltou a arrancar" },
+  ],
+]
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u14-x1-never-starts"
+title = "It dies before it starts"
+points = 25
+difficulty = 14
+task = "fix"
+intro = "The program needs 40 seconds, and nobody gives it that time."
+instructions = '''
+`orders` needs up to **40 seconds** to start, and then answers on `/alive`. Kubernetes kills it before that, for ever. Somebody tried to give it time in the wrong place. **Fix** `pod.yaml`:
+
+- a `startupProbe`, on the same path and port of the `livenessProbe`, asks every `5` seconds and gives the program at least 40 seconds, but not more than 120;
+- the `livenessProbe` stays, without `initialDelaySeconds`.
+'''
+hints = [
+  { en = "How many questions, one every 5 seconds, are 40 seconds?", pt = "Quantas perguntas, uma de 5 em 5 segundos, são 40 segundos?" },
+  { en = "`startupProbe:` is in the column of `livenessProbe:`, with the same `httpGet`.", pt = "`startupProbe:` fica na coluna de `livenessProbe:`, com o mesmo `httpGet`." },
+]
+[unit.step.pt]
+title = "Morre antes de arrancar"
+intro = "O programa precisa de 40 segundos, e ninguém lhos dá."
+instructions = '''
+O `orders` precisa de até **40 segundos** para arrancar, e depois responde em `/alive`. O Kubernetes mata-o antes disso, para sempre. Alguém tentou dar-lhe tempo no sítio errado. **Corrige** o `pod.yaml`:
+
+- uma `startupProbe`, no mesmo caminho e porta da `livenessProbe`, pergunta de `5` em `5` segundos e dá ao programa pelo menos 40 segundos, mas não mais de 120;
+- a `livenessProbe` fica, sem `initialDelaySeconds`.
+'''
+
+[unit.step.project]
+main = "pod.yaml"
+readonly = []
+explanation = '''
+A fixed wait is always too short or too long. The startup probe gives up to 60 seconds here, and ends as soon as the program answers.
+'''
+
+[unit.step.project.starter]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: orders
+spec:
+  containers:
+    - name: orders
+      image: ghcr.io/bakery/orders:2.1.0
+      ports:
+        - name: http
+          containerPort: 8080
+      livenessProbe:
+        httpGet:
+          path: /alive
+          port: http
+        initialDelaySeconds: 10
+        periodSeconds: 5
+        failureThreshold: 3
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=orders].startupProbe.httpGet"
+equals = { path = "/alive", port = "http" }
+message = "The startupProbe asks for /alive on the port http."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=orders].startupProbe.periodSeconds"
+equals = 5
+message = "The startupProbe asks every 5 seconds: periodSeconds: 5."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=orders].startupProbe.failureThreshold"
+one_of = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+message = "failureThreshold times 5 seconds has to give between 40 and 120: a number from 8 to 24."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=orders].livenessProbe.httpGet"
+equals = { path = "/alive", port = "http" }
+message = "Keep the livenessProbe on /alive."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=orders].livenessProbe.initialDelaySeconds"
+exists = false
+message = "The startupProbe already makes liveness wait. Remove initialDelaySeconds."
+'''
+
+[unit.step.project.solution]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: orders
+spec:
+  containers:
+    - name: orders
+      image: ghcr.io/bakery/orders:2.1.0
+      ports:
+        - name: http
+          containerPort: 8080
+      startupProbe:
+        httpGet:
+          path: /alive
+          port: http
+        periodSeconds: 5
+        failureThreshold: 12
+      livenessProbe:
+        httpGet:
+          path: /alive
+          port: http
+        periodSeconds: 5
+        failureThreshold: 3
 '''
 
 [[unit.step]]
-kind = "drill"
-id = "k8s-d14-startup"
-title = "Time to start"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-A startup probe that allows up to 40 seconds.
-'''
-prompt = '''
-Type the container's startup probe.
-'''
-target = '''
-startupProbe:
-  exec:
-    command: ["cat", "/tmp/healthy"]
-  periodSeconds: 2
-  failureThreshold: 20
-'''
-line_comments = [
-  "Has the program finished starting?",
-  "Run a command inside the container…",
-  "…that succeeds once the file exists.",
-  "Ask every 2 seconds…",
-  "…up to 20 times: 40 seconds to start.",
-]
-explanation = "Until this probe passes, liveness and readiness do not run, so the slow start is never mistaken for a hang."
+kind = "challenge"
+id = "k8s-u14-x2-waiting"
+title = "Waiting for the oven"
+points = 25
+difficulty = 14
+task = "complete"
+intro = "One file says that it is alive, and another that it can work."
+instructions = '''
+The program of `baker` keeps two files: `/tmp/alive` exists while it is well, and `/tmp/oven` only while the oven is hot. **Complete** `pod.yaml` with two probes, both with `exec` and `cat`, every `2` seconds:
 
-[[unit.step]]
-kind = "drill"
-id = "k8s-d14-readiness"
-title = "Busy is not broken"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-A liveness probe and a readiness probe that look at different things.
+- if `/tmp/alive` is missing `3` times in a row, the container starts again;
+- if `/tmp/oven` is missing `1` time, the Pod only stops receiving orders.
 '''
-prompt = '''
-Type the two probes.
-'''
-target = '''
-livenessProbe:
-  exec:
-    command: ["cat", "/tmp/healthy"]
-  periodSeconds: 2
-  failureThreshold: 1
-readinessProbe:
-  exec:
-    command: ["cat", "/tmp/ready"]
-  periodSeconds: 2
-  failureThreshold: 1
-'''
-line_comments = [
-  "Is the program stuck?",
-  "It is alive while this file exists…",
-  "…(it never goes away after startup).",
-  "Every 2 seconds;",
-  "one failure restarts the container.",
-  "Should it get traffic now?",
-  "It is ready while this other file exists…",
-  "…(it goes away while busy).",
-  "Every 2 seconds;",
-  "one failure takes it out of the endpoints — no restart.",
+hints = [
+  { en = "Which of the two should kill the program?", pt = "Qual das duas deve matar o programa?" },
+  { en = "Each probe has `exec` with `command`, then `periodSeconds` and `failureThreshold`.", pt = "Cada sonda tem `exec` com `command`, depois `periodSeconds` e `failureThreshold`." },
 ]
-explanation = "Because readiness looks at its own file, being busy only removes the Pod from traffic; liveness keeps seeing a healthy program."
+[unit.step.pt]
+title = "À espera do forno"
+intro = "Um ficheiro diz que está vivo, e outro que pode trabalhar."
+instructions = '''
+O programa do `baker` mantém dois ficheiros: `/tmp/alive` existe enquanto ele está bem, e `/tmp/oven` só enquanto o forno está quente. **Completa** o `pod.yaml` com duas sondas, ambas com `exec` e `cat`, de `2` em `2` segundos:
+
+- se o `/tmp/alive` faltar `3` vezes seguidas, o contentor arranca outra vez;
+- se o `/tmp/oven` faltar `1` vez, o Pod só deixa de receber pedidos.
+'''
+
+[unit.step.project]
+main = "pod.yaml"
+readonly = []
+explanation = '''
+A cold oven is not a reason to kill the baker. Liveness waits for three failures, because to kill is expensive; readiness can be quick, because coming back is free.
+'''
+
+[unit.step.project.starter]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: baker
+spec:
+  containers:
+    - name: baker
+      image: ghcr.io/bakery/baker:1.4.0
+      # TODO: the two probes
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=baker].livenessProbe.exec.command"
+equals = ["cat", "/tmp/alive"]
+message = "To start again is the work of the livenessProbe: cat /tmp/alive."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=baker].livenessProbe.periodSeconds"
+equals = 2
+message = "The livenessProbe asks every 2 seconds."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=baker].livenessProbe.failureThreshold"
+one_of = [3]
+message = "The livenessProbe fails after 3 times: failureThreshold: 3."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=baker].readinessProbe.exec.command"
+equals = ["cat", "/tmp/oven"]
+message = "To stop receiving is the work of the readinessProbe: cat /tmp/oven."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=baker].readinessProbe.periodSeconds"
+equals = 2
+message = "The readinessProbe asks every 2 seconds."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=baker].readinessProbe.failureThreshold"
+equals = 1
+message = "The readinessProbe fails after 1 time: failureThreshold: 1."
+'''
+
+[unit.step.project.solution]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: baker
+spec:
+  containers:
+    - name: baker
+      image: ghcr.io/bakery/baker:1.4.0
+      livenessProbe:
+        exec:
+          command: ["cat", "/tmp/alive"]
+        periodSeconds: 2
+        failureThreshold: 3
+      readinessProbe:
+        exec:
+          command: ["cat", "/tmp/oven"]
+        periodSeconds: 2
+        failureThreshold: 1
+'''
 
 [[unit.step]]
 kind = "challenge"
@@ -11039,6 +12548,22 @@ again. `/tmp/healthy` stays as long as the program runs. Keep its `command`; add
 **Live.** The check applies the Pod and waits for it to become Ready, then not Ready (the busy
 moment), then Ready again, and reads it: no restart at all. (Prepare the course once; this needs
 Delonix.)
+'''
+hints = [
+  { en = "The `livenessProbe` is already right. The other two are missing.", pt = "A `livenessProbe` já está certa. Faltam as outras duas." },
+  { en = "Two probes look at `/tmp/healthy`, and only the readiness one looks at `/tmp/ready`.", pt = "Duas sondas olham para `/tmp/healthy`, e só a de prontidão olha para `/tmp/ready`." },
+]
+[unit.step.pt]
+title = "Sobreviver ao arranque, recuperar da confusão"
+intro = "O kubelet corre as tuas sondas a sério: o Pod tem de arrancar, deixar de receber pedidos, recuperar, e nunca reiniciar."
+instructions = '''
+O `pod.yaml` tem um Pod `worker` com um contentor `app` (imagem `busybox:1.37.0`) que se porta como um programa a sério: precisa de cerca de **12 segundos** para arrancar (e então cria `/tmp/healthy` e `/tmp/ready`), corre durante 15 segundos, fica **ocupado cerca de 10 segundos** (apaga o `/tmp/ready`), e depois volta a estar pronto. O `/tmp/healthy` fica enquanto o programa corre. Mantém o `command` dele e acrescenta três sondas, todas com `exec`, `cat` e `periodSeconds: 2`:
+
+- uma `startupProbe` em `/tmp/healthy` com `failureThreshold: 20` (40 segundos para arrancar);
+- uma `livenessProbe` em `/tmp/healthy` com `failureThreshold: 1`;
+- uma `readinessProbe` em `/tmp/ready` com `failureThreshold: 1`.
+
+**Ao vivo.** A verificação aplica o Pod e espera que fique pronto, depois que deixe de estar (o momento ocupado), depois que volte a estar, e lê-o: nenhum reinício. (Prepara o curso uma vez; isto precisa do Delonix.)
 '''
 
 [unit.step.project]
@@ -11178,134 +12703,637 @@ spec:
 [[unit]]
 id = "k8s-u15-jobs"
 title = "Jobs: work that finishes"
-level = "advanced"
+intro = '''
+A site runs for ever. A backup does not: it does its work and ends, and starting it again would be a mistake. For work with an end there is another object, the **Job**, which counts the successes and repeats the failures.
+'''
 difficulty = 15
-intro = "Not everything runs forever: a Job runs Pods until enough of them succeed, retries the failures, and stops."
-concepts = '''
-A Deployment keeps Pods running forever: if one exits, it is restarted. Batch work — a migration, a
-report, a backup, a batch of images to resize — must instead **run to completion and stop**. That is
-a **Job** (`batch/v1`).
+level = "advanced"
 
-**Completions and parallelism.** A Job is done when `completions` Pods have exited successfully (exit
-code 0). `parallelism` says how many may run at the same time. `completions: 3, parallelism: 2` runs
-two Pods, then a third as soon as one finishes.
-
-**Retries.** A Pod that exits with an error counts as a failure; the Job creates a new Pod (with an
-exponential back-off) until `backoffLimit` failures, and then gives up with the condition `Failed`.
-`activeDeadlineSeconds` bounds the whole Job's run time.
-
-**restartPolicy.** A Job's Pod template must say `restartPolicy: Never` (each retry is a new Pod — the
-failed ones stay for their logs) or `OnFailure` (the kubelet restarts the container in the same Pod).
-`Always`, the Pod default, is refused for a Job.
-
-**Finished.** When the Job succeeds, its condition `Complete` becomes `True` and `status.succeeded`
-counts the successful Pods. `kubectl wait --for=condition=Complete job/x` waits for that;
-`kubectl logs job/x` prints the output of one of its Pods. Finished Jobs stay until you delete them,
-or until `ttlSecondsAfterFinished` passes.
-
-**CronJob** (`batch/v1`) creates a Job on a schedule (`"*/5 * * * *"`), with `concurrencyPolicy` and
-the history limits; its `jobTemplate` is a Job spec.
-
-Official docs: https://kubernetes.io/docs/concepts/workloads/controllers/job/
+[unit.pt]
+title = "Jobs: trabalho que acaba"
+intro = '''
+Um site corre para sempre. Uma cópia de segurança não: faz o seu trabalho e acaba, e voltar a arrancá-la seria um erro. Para trabalho com fim há outro objecto, o **Job**, que conta os sucessos e repete as falhas.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "k8s-c15-jobs"
-title = "Done means exit code 0"
+id = "k8s-u15-lesson"
+title = "Done, or try again"
 points = 5
-difficulty = 1
+difficulty = 15
 intro = '''
-How a Job decides it is finished.
+A number says if the work went well, and another when to give up.
 '''
-body = '''
-```yaml
+[unit.step.pt]
+title = "Feito, ou tenta outra vez"
+intro = '''
+Um número diz se o trabalho correu bem, e outro quando desistir.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "end"
+md.en = '''
+## A Pod that ends
+
+When a program ends, it leaves a number, the **exit code**. `0` means "it went well", and any other means "it failed".
+
+A Deployment does not care: if a container ends, it starts it again. A **Job** looks at the number:
+
+- with `0`, that Pod is done;
+- with another, it creates a new Pod and tries again.
+
+The Pod needs `restartPolicy: Never`, or `OnFailure`. The normal value, `Always`, makes no sense here, and is refused.
+'''
+md.pt = '''
+## Um Pod que acaba
+
+Quando um programa acaba, deixa um número, o **código de saída**. `0` quer dizer «correu bem», e qualquer outro quer dizer «falhou».
+
+Um Deployment não quer saber: se um contentor acaba, arranca-o outra vez. Um **Job** olha para o número:
+
+- com `0`, esse Pod está feito;
+- com outro, cria um Pod novo e tenta outra vez.
+
+O Pod precisa de `restartPolicy: Never`, ou `OnFailure`. O valor normal, `Always`, não faz sentido aqui, e é recusado.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "first-job"
+code = '''
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: report
+  name: bill
 spec:
-  completions: 3       # three successful Pods…
-  parallelism: 2       # …at most two at a time
-  backoffLimit: 2      # give up after two failed Pods
   template:
     spec:
       restartPolicy: Never
       containers:
-        - name: report
+        - name: bill
           image: busybox:1.37.0
-          command: ["sh", "-c", "echo done"]
-```
+          command: ["sh", "-c", "echo total=$((2500 + 900))"]
 
-`kubectl get job report` shows `COMPLETIONS 0/3`, `1/3`, … `3/3`. Then the `Complete` condition is
-`True`, `status.succeeded` is 3, and the Pods stay (in `Completed` state) with their logs.
+### $ kubectl apply -f app.yaml
+### $ kubectl wait --for=condition=Complete job/bill --timeout=60s
+### $ kubectl logs job/bill
+'''
+output = '''
+$ kubectl apply -f app.yaml
+job.batch/bill created
+$ kubectl wait --for=condition=Complete job/bill --timeout=60s
+job.batch/bill condition met
+$ kubectl logs job/bill
+total=3400
+'''
+note.en = '''
+You wait for `Complete`, not for `Ready`. The Pod has ended, but it stays there, and that is why you can still read what it wrote.
+'''
+note.pt = '''
+Esperas por `Complete`, e não por `Ready`. O Pod já acabou, mas fica lá, e é por isso que ainda podes ler o que escreveu.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "k8s-d15-job"
-title = "A Job that counts"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-A one-shot Job: one Pod, one result.
-'''
-prompt = '''
-Type the Job.
-'''
-target = '''
+[[unit.step.lesson]]
+kind = "fail"
+id = "always"
+code = '''
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: answer
+  name: bill
+spec:
+  template:
+    spec:
+      restartPolicy: Always
+      containers:
+        - name: bill
+          image: busybox:1.37.0
+          command: ["sh", "-c", "echo done"]
+
+### $ kubectl apply -f app.yaml
+'''
+error = "valid values: \"OnFailure\", \"Never\""
+fixed = '''
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bill
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: bill
+          image: busybox:1.37.0
+          command: ["sh", "-c", "echo done"]
+
+### $ kubectl apply -f app.yaml
+'''
+note.en = '''
+"Always start again" and "do it once" do not go together. Kubernetes says which values it accepts.
+'''
+note.pt = '''
+«Arranca sempre outra vez» e «faz uma vez» não combinam. O Kubernetes diz que valores aceita.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "numbers"
+md.en = '''
+## How many, and until when
+
+- `completions`: how many Pods have to end well. If you do not say, 1;
+- `parallelism`: how many work at the same time;
+- `backoffLimit`: how many failures it accepts before giving up. If you do not say, 6;
+- `activeDeadlineSeconds`: the total time that the Job can take.
+
+Between attempts it waits more and more: 10 seconds, 20, 40. So a big `backoffLimit` can take a long time to tell you that something is wrong.
+'''
+md.pt = '''
+## Quantos, e até quando
+
+- `completions`: quantos Pods têm de acabar bem. Se não disseres, 1;
+- `parallelism`: quantos trabalham ao mesmo tempo;
+- `backoffLimit`: quantas falhas aceita antes de desistir. Se não disseres, 6;
+- `activeDeadlineSeconds`: o tempo total que o Job pode demorar.
+
+Entre tentativas espera cada vez mais: 10 segundos, 20, 40. Por isso um `backoffLimit` grande pode demorar muito a dizer-te que alguma coisa está mal.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "three-times"
+code = '''
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bake
+spec:
+  completions: 3
+  parallelism: 2
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: bake
+          image: busybox:1.37.0
+          command: ["sh", "-c", "sleep 1; echo bread"]
+
+### $ kubectl apply -f app.yaml
+### $ kubectl wait --for=condition=Complete job/bake --timeout=60s
+### $ kubectl get job bake -o jsonpath='{.status.succeeded}'
+'''
+output = '''
+$ kubectl apply -f app.yaml
+job.batch/bake created
+$ kubectl wait --for=condition=Complete job/bake --timeout=60s
+job.batch/bake condition met
+$ kubectl get job bake -o jsonpath='{.status.succeeded}'
+3
+'''
+note.en = '''
+Two begin together. When one ends, the third begins.
+'''
+note.pt = '''
+Começam dois juntos. Quando um acaba, começa o terceiro.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "gives-up"
+code = '''
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bake
 spec:
   backoffLimit: 1
   template:
     spec:
       restartPolicy: Never
       containers:
-        - name: answer
+        - name: bake
           image: busybox:1.37.0
-          command: ["sh", "-c", "echo answer=$((6*7))"]
+          command: ["sh", "-c", "echo no flour; exit 1"]
+
+### $ kubectl apply -f app.yaml
+### $ kubectl wait --for=condition=Failed job/bake --timeout=90s
+### $ kubectl get job bake -o jsonpath='{.status.failed}'
+### $ kubectl get job bake -o jsonpath='{.status.conditions[?(@.type=="Failed")].reason}'
 '''
-line_comments = [
-  "Jobs are in batch/v1.",
-  "The kind.",
-  "Identity…",
-  "…the Job's name.",
-  "Desired state:",
-  "retry at most once.",
-  "The Pod template:",
-  "its spec:",
-  "a failed Pod is not restarted; a new one is made.",
-  "The containers:",
-  "one container…",
-  "…with a prepared image…",
-  "…that prints a result and exits 0.",
+output = '''
+$ kubectl apply -f app.yaml
+job.batch/bake created
+$ kubectl wait --for=condition=Failed job/bake --timeout=90s
+job.batch/bake condition met
+$ kubectl get job bake -o jsonpath='{.status.failed}'
+2
+$ kubectl get job bake -o jsonpath='{.status.conditions[?(@.type=="Failed")].reason}'
+BackoffLimitExceeded
+'''
+note.en = '''
+One attempt, plus the one that `backoffLimit: 1` allows: two failures, and it gives up. The program says the reason in its output, so look at the logs of the Pods.
+'''
+note.pt = '''
+Uma tentativa, mais a que o `backoffLimit: 1` permite: duas falhas, e desiste. O programa diz a razão na saída dele, por isso olha para os logs dos Pods.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "counting"
+code = '''
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bake
+spec:
+  completions: 3
+  parallelism: 2
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: bake
+          image: busybox:1.37.0
+          command: ["sh", "-c", "sleep 1; echo bread"]
+
+### $ kubectl apply -f app.yaml
+### $ kubectl wait --for=condition=Complete job/bake --timeout=60s
+'''
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "running", value = "2" },
+  { name = "done", value = "0" },
+  { name = "failed", value = "0" },
 ]
-explanation = "`kubectl logs job/answer` prints `answer=42`; the Job is Complete with `status.succeeded: 1`."
+[unit.step.lesson.frames.note]
+en = "Three are needed, but only two can work at the same time."
+pt = "São precisos três, mas só dois podem trabalhar ao mesmo tempo."
+
+[[unit.step.lesson.frames]]
+line = 15
+stack = [
+  { name = "running", value = "1" },
+  { name = "done", value = "1" },
+  { name = "failed", value = "0" },
+]
+[unit.step.lesson.frames.note]
+en = "One ends with the code 0. It counts."
+pt = "Um acaba com o código 0. Conta."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "running", value = "2" },
+  { name = "done", value = "1" },
+  { name = "failed", value = "0" },
+]
+[unit.step.lesson.frames.note]
+en = "There is space for the third."
+pt = "Há lugar para o terceiro."
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "running", value = "0" },
+  { name = "done", value = "3" },
+  { name = "failed", value = "0" },
+]
+[unit.step.lesson.frames.note]
+en = "Three good ones: the Job is `Complete`. Nobody starts again. If one had failed, the Job would have created another in its place."
+pt = "Três bons: o Job está `Complete`. Ninguém volta a arrancar. Se um tivesse falhado, o Job tinha criado outro no lugar dele."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "cron"
+md.en = '''
+## Every night
+
+A **CronJob** creates a Job at certain hours. Inside, it has a `jobTemplate`, which is a Job, and a `schedule` with five parts: minute, hour, day, month, day of the week. `"30 2 * * *"` is every day at 2:30. In quotation marks, because of the `*`.
+
+If a Job is still running when it is time for the next, `concurrencyPolicy: Forbid` skips the new one. For a backup, that is what you want.
+'''
+md.pt = '''
+## Todas as noites
+
+Um **CronJob** cria um Job a certas horas. Lá dentro tem um `jobTemplate`, que é um Job, e um `schedule` com cinco partes: minuto, hora, dia, mês, dia da semana. `"30 2 * * *"` é todos os dias às 2:30. Entre aspas, por causa do `*`.
+
+Se um Job ainda estiver a correr à hora do seguinte, `concurrencyPolicy: Forbid` salta o novo. Para uma cópia de segurança, é isso que queres.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "twice"
+tone = "warning"
+md.en = '''
+A Job can do the same work twice: the program writes the invoice, and fails on the next line. The new Pod writes it again. Write tasks that can be repeated without harm, for example "write the invoice of today if it does not exist".
+'''
+md.pt = '''
+Um Job pode fazer o mesmo trabalho duas vezes: o programa escreve a factura, e falha na linha seguinte. O Pod novo escreve-a outra vez. Escreve tarefas que se possam repetir sem estragos, por exemplo «escreve a factura de hoje se não existir».
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "schedule"
+question.en = "When does `\"0 6 * * 1\"` run?"
+question.pt = "Quando corre `\"0 6 * * 1\"`?"
+options = [
+  { en = "On Mondays at 6:00", pt = "À segunda-feira às 6:00" },
+  { en = "On the first day of the month at 6:00", pt = "No primeiro dia do mês às 6:00" },
+  { en = "Every 6 minutes", pt = "De 6 em 6 minutos" },
+]
+answer = 0
+why.en = "The order is minute, hour, day, month, day of the week. The 1 is in the last place: Monday."
+why.pt = "A ordem é minuto, hora, dia, mês, dia da semana. O 1 está no último lugar: segunda-feira."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "Field", pt = "Campo" },
+  { en = "What it says", pt = "O que diz" },
+]
+rows = [
+  [
+    { en = "`restartPolicy: Never`", pt = "`restartPolicy: Never`" },
+    { en = "each attempt is a new Pod", pt = "cada tentativa é um Pod novo" },
+  ],
+  [
+    { en = "`completions`", pt = "`completions`" },
+    { en = "how many have to end well", pt = "quantos têm de acabar bem" },
+  ],
+  [
+    { en = "`parallelism`", pt = "`parallelism`" },
+    { en = "how many at the same time", pt = "quantos ao mesmo tempo" },
+  ],
+  [
+    { en = "`backoffLimit`", pt = "`backoffLimit`" },
+    { en = "how many failures before giving up", pt = "quantas falhas antes de desistir" },
+  ],
+  [
+    { en = "`activeDeadlineSeconds`", pt = "`activeDeadlineSeconds`" },
+    { en = "the total time allowed", pt = "o tempo total permitido" },
+  ],
+  [
+    { en = "`schedule`", pt = "`schedule`" },
+    { en = "in a CronJob: minute, hour, day, month, day of the week", pt = "num CronJob: minuto, hora, dia, mês, dia da semana" },
+  ],
+]
 
 [[unit.step]]
-kind = "drill"
-id = "k8s-d15-cronjob"
-title = "On a schedule"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-A CronJob makes a Job every five minutes.
+kind = "challenge"
+id = "k8s-u15-x1-never-ends"
+title = "The backup that never ends"
+points = 25
+difficulty = 15
+task = "fix"
+intro = "A Deployment is the wrong object for this work."
+instructions = '''
+Somebody wrote the backup as a Deployment. It copies everything, ends, and Kubernetes starts it again, all day. **Fix** `backup.yaml`, making it a **Job** with the same name, image and command:
+
+- the Pod does not start again by itself: `restartPolicy: Never`;
+- it gives up after `3` failures, and after `600` seconds in total.
+
+A Job has no `replicas`, and needs no `selector`.
 '''
-prompt = '''
-Type the CronJob.
+hints = [
+  { en = "Three things change at the top: `apiVersion`, `kind`, and what is in `spec` before `template`.", pt = "Mudam três coisas em cima: `apiVersion`, `kind`, e o que está em `spec` antes de `template`." },
+  { en = "`backoffLimit` and `activeDeadlineSeconds` take the place of `replicas` and `selector`.", pt = "`backoffLimit` e `activeDeadlineSeconds` ficam no lugar de `replicas` e `selector`." },
+]
+[unit.step.pt]
+title = "A cópia que nunca acaba"
+intro = "Um Deployment é o objecto errado para este trabalho."
+instructions = '''
+Alguém escreveu a cópia de segurança como um Deployment. Copia tudo, acaba, e o Kubernetes arranca-a outra vez, o dia todo. **Corrige** o `backup.yaml`, fazendo dele um **Job** com o mesmo nome, imagem e comando:
+
+- o Pod não volta a arrancar sozinho: `restartPolicy: Never`;
+- desiste ao fim de `3` falhas, e ao fim de `600` segundos ao todo.
+
+Um Job não tem `replicas`, e não precisa de `selector`.
 '''
-target = '''
+
+[unit.step.project]
+main = "backup.yaml"
+readonly = []
+explanation = '''
+The `template` is almost the same, because both objects create Pods. What changes is who looks after them: one wants them always alive, and the other wants them to end well.
+'''
+
+[unit.step.project.starter]
+"backup.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backup
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backup
+  template:
+    metadata:
+      labels:
+        app: backup
+    spec:
+      containers:
+        - name: backup
+          image: ghcr.io/bakery/backup:1.2.0
+          command: ["/bin/backup", "--all"]
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "backup.yaml"
+path = "kind"
+equals = "Job"
+message = "Work that ends is a Job."
+
+[[check]]
+file = "backup.yaml"
+path = "apiVersion"
+equals = "batch/v1"
+message = "A Job is in batch/v1."
+
+[[check]]
+file = "backup.yaml"
+path = "metadata.name"
+equals = "backup"
+message = "Keep the name."
+
+[[check]]
+file = "backup.yaml"
+path = "spec.replicas"
+exists = false
+message = "A Job has no replicas."
+
+[[check]]
+file = "backup.yaml"
+path = "spec.selector"
+exists = false
+message = "A Job makes its own selector. Remove it."
+
+[[check]]
+file = "backup.yaml"
+path = "spec.backoffLimit"
+equals = 3
+message = "It gives up after 3 failures: backoffLimit: 3."
+
+[[check]]
+file = "backup.yaml"
+path = "spec.activeDeadlineSeconds"
+equals = 600
+message = "It has 600 seconds in total: activeDeadlineSeconds: 600."
+
+[[check]]
+file = "backup.yaml"
+path = "spec.template.spec.restartPolicy"
+equals = "Never"
+message = "restartPolicy: Never goes in the spec of the Pod."
+
+[[check]]
+file = "backup.yaml"
+path = "spec.template.spec.containers[name=backup].image"
+equals = "ghcr.io/bakery/backup:1.2.0"
+message = "Keep the image."
+
+[[check]]
+file = "backup.yaml"
+path = "spec.template.spec.containers[name=backup].command"
+equals = ["/bin/backup", "--all"]
+message = "Keep the command."
+'''
+
+[unit.step.project.solution]
+"backup.yaml" = '''
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: backup
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app: backup
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: backup
+          image: ghcr.io/bakery/backup:1.2.0
+          command: ["/bin/backup", "--all"]
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u15-x2-every-night"
+title = "Every night"
+points = 25
+difficulty = 15
+task = "complete"
+intro = "A CronJob is a Job with a clock."
+instructions = '''
+**Complete** `report.yaml`, a CronJob with the name `report`:
+
+- it runs every day at **23:15**;
+- if the one of the day before is still running, it does **not** begin another;
+- its Pod has `restartPolicy: OnFailure`, and a container `report` with the image `ghcr.io/bakery/report:1.0.0`.
+'''
+hints = [
+  { en = "In the schedule, the minute comes before the hour.", pt = "No horário, o minuto vem antes da hora." },
+  { en = "`concurrencyPolicy` is in the column of `schedule`, and `restartPolicy` in the column of `containers`.", pt = "`concurrencyPolicy` fica na coluna de `schedule`, e `restartPolicy` na coluna de `containers`." },
+]
+[unit.step.pt]
+title = "Todas as noites"
+intro = "Um CronJob é um Job com relógio."
+instructions = '''
+**Completa** o `report.yaml`, um CronJob com o nome `report`:
+
+- corre todos os dias às **23:15**;
+- se o do dia anterior ainda estiver a correr, **não** começa outro;
+- o Pod dele tem `restartPolicy: OnFailure`, e um contentor `report` com a imagem `ghcr.io/bakery/report:1.0.0`.
+'''
+
+[unit.step.project]
+main = "report.yaml"
+readonly = []
+explanation = '''
+There are three objects, one inside the other: the CronJob creates Jobs, each Job creates Pods. If you do not say `timeZone`, the hour is the one of the cluster, which is normally UTC.
+'''
+
+[unit.step.project.starter]
+"report.yaml" = '''
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: ping
+  name: report
 spec:
-  schedule: "*/5 * * * *"
+  schedule: "* * * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers: []
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "report.yaml"
+path = "kind"
+equals = "CronJob"
+message = "The object is a CronJob."
+
+[[check]]
+file = "report.yaml"
+path = "metadata.name"
+equals = "report"
+message = "The name is report."
+
+[[check]]
+file = "report.yaml"
+path = "spec.schedule"
+matches = '^15 23 \* \* \*$'
+message = "Every day at 23:15 is \"15 23 * * *\": the minute comes first."
+
+[[check]]
+file = "report.yaml"
+path = "spec.concurrencyPolicy"
+equals = "Forbid"
+message = "concurrencyPolicy: Forbid skips the new one when the other is still running."
+
+[[check]]
+file = "report.yaml"
+path = "spec.jobTemplate.spec.template.spec.restartPolicy"
+equals = "OnFailure"
+message = "restartPolicy: OnFailure goes in the spec of the Pod."
+
+[[check]]
+file = "report.yaml"
+path = "spec.jobTemplate.spec.template.spec.containers"
+len = 1
+message = "One container, report."
+
+[[check]]
+file = "report.yaml"
+path = "spec.jobTemplate.spec.template.spec.containers[name=report].image"
+equals = "ghcr.io/bakery/report:1.0.0"
+message = "The container report has the image ghcr.io/bakery/report:1.0.0."
+'''
+
+[unit.step.project.solution]
+"report.yaml" = '''
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: report
+spec:
+  schedule: "15 23 * * *"
   concurrencyPolicy: Forbid
   jobTemplate:
     spec:
@@ -11313,29 +13341,9 @@ spec:
         spec:
           restartPolicy: OnFailure
           containers:
-            - name: ping
-              image: busybox:1.37.0
-              command: ["sh", "-c", "date"]
+            - name: report
+              image: ghcr.io/bakery/report:1.0.0
 '''
-line_comments = [
-  "CronJobs are in batch/v1 too.",
-  "The kind.",
-  "Identity…",
-  "…the name.",
-  "Desired state:",
-  "every five minutes (cron syntax, quoted).",
-  "Skip a run while the previous one is still running.",
-  "The Job to create each time:",
-  "its spec…",
-  "…its Pod template…",
-  "…and the Pod spec:",
-  "restart the container in place on failure.",
-  "The containers:",
-  "one container…",
-  "…with a prepared image…",
-  "…that prints the date.",
-]
-explanation = "Each run creates a Job named `ping-<time>`; `successfulJobsHistoryLimit` (default 3) keeps the last few."
 
 [[unit.step]]
 kind = "challenge"
@@ -11357,6 +13365,22 @@ Write `job.yaml`: a Job `sum` (`batch/v1`) that
 
 **Live.** The check applies the Job, waits for its `Complete` condition, reads it (3 succeeded, no
 failure) and reads its logs, which must say `total=42`. (Prepare the course once; this needs Delonix.)
+'''
+hints = [
+  { en = "The starter has a value that a Job refuses.", pt = "O ficheiro inicial tem um valor que um Job recusa." },
+  { en = "The four numbers go in the `spec` of the Job, next to `template`.", pt = "Os quatro números ficam no `spec` do Job, ao lado de `template`." },
+]
+[unit.step.pt]
+title = "Três resultados, dois de cada vez"
+intro = "O teu Job corre no cluster de prática até três Pods acabarem bem."
+instructions = '''
+Escreve o `job.yaml`: um Job `sum` (`batch/v1`) que
+
+- precisa de **3** completions com um parallelism de **2**, e desiste ao fim de **2** Pods falhados (`backoffLimit`);
+- pode correr no máximo **120** segundos ao todo (`activeDeadlineSeconds`);
+- corre Pods com `restartPolicy: Never` e um contentor `sum` com a imagem `busybox:1.37.0` e o comando `["sh", "-c", "echo total=$((20+22))"]`.
+
+**Ao vivo.** A verificação aplica o Job, espera pela condição `Complete`, lê-o (3 com sucesso, nenhuma falha) e lê os logs, que têm de dizer `total=42`. (Prepara o curso uma vez; isto precisa do Delonix.)
 '''
 
 [unit.step.project]
@@ -11488,165 +13512,640 @@ spec:
 [[unit]]
 id = "k8s-u16-config-live"
 title = "Configuration, mounted"
-level = "advanced"
+intro = '''
+In unit 5 you wrote settings and trusted that they would arrive. Here the program itself says what it received: a value in a variable, a whole file in a folder. And you see what happens when something is missing.
+'''
 difficulty = 16
-intro = "A ConfigMap reaches the program twice: as a file in a volume and as an environment variable."
-concepts = '''
-In the ConfigMaps unit you wrote configuration as data. Here a program **reads** it, and the logs
-prove what it saw.
+level = "advanced"
 
-**Two ways in.** A container can receive a ConfigMap
-
-- as **files**, through a `configMap` volume mounted at a path: each key becomes a file whose content
-  is the value (`items` picks keys and file names; without it, every key becomes a file);
-- as **environment variables**: one by one with `env[].valueFrom.configMapKeyRef`, or every key at
-  once with `envFrom[].configMapRef`.
-
-**When changes arrive.** Mounted files are updated by the kubelet some time after the ConfigMap
-changes (up to about a minute, unless the volume uses `subPath`, which never updates). Environment
-variables are read once, when the container starts: a change needs a new Pod — which is why
-Kustomize's generated ConfigMaps put a hash in the name, so that a change rolls the Deployment.
-
-**Missing configuration.** A Pod that references a ConfigMap (or a key) that does not exist does not
-start: its container waits in `CreateContainerConfigError` until it appears, unless the reference
-says `optional: true`. Apply the ConfigMap with, or before, the workload.
-
-**Secrets work the same way** (`secret` volumes, `secretKeyRef`, `secretRef`), with the values stored
-base64-encoded and, in a real cluster, with access controlled by RBAC and ideally encrypted at rest.
-Never commit a real secret to a manifest.
-
-**Reading what the program saw.** A Job that prints its configuration and exits makes the check
-simple: wait for `Complete`, then `kubectl logs job/<name>`.
-
-Official docs: https://kubernetes.io/docs/concepts/configuration/configmap/ and
-https://kubernetes.io/docs/tasks/configure-pod-container/configure-pod-configmap/
+[unit.pt]
+title = "A configuração, montada"
+intro = '''
+Na unidade 5 escreveste definições e confiaste que chegavam. Aqui é o próprio programa que diz o que recebeu: um valor numa variável, um ficheiro inteiro numa pasta. E vês o que acontece quando falta alguma coisa.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "k8s-c16-config"
-title = "Files and variables"
+id = "k8s-u16-lesson"
+title = "What the program really sees"
 points = 5
-difficulty = 1
+difficulty = 16
 intro = '''
-The same ConfigMap, consumed in two ways.
+Print the settings, and stop guessing.
 '''
-body = '''
-```yaml
-volumes:
-  - name: config
-    configMap:
-      name: app-config
-      items:
-        - key: app.conf      # this key…
-          path: app.conf     # …becomes /etc/app/app.conf
-containers:
-  - name: app
-    volumeMounts:
-      - name: config
-        mountPath: /etc/app
-        readOnly: true
-    env:
-      - name: MODE
-        valueFrom:
-          configMapKeyRef:
-            name: app-config
-            key: MODE
-```
-
-The program sees a file `/etc/app/app.conf` and a variable `$MODE`. In the challenge it prints
-both, and the check reads its logs.
+[unit.step.pt]
+title = "O que o programa vê mesmo"
+intro = '''
+Escreve as definições, e deixa de adivinhar.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "k8s-d16-configmap"
-title = "A file inside a ConfigMap"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-A key whose value is a whole file, and a short one.
+[[unit.step.lesson]]
+kind = "text"
+id = "two-ways"
+md.en = '''
+## Two ways to arrive
+
+The values of a ConfigMap reach the program in two ways:
+
+- as **variables**, with `env` or `envFrom`. Good for short values;
+- as **files**, with a volume. Each key becomes a file, with the name of the key. Good for a whole configuration file.
+
+To see what arrived, use a Job that prints it and ends.
 '''
-prompt = '''
-Type the ConfigMap. The `|` keeps the line breaks of the file.
+md.pt = '''
+## Duas maneiras de chegar
+
+Os valores de um ConfigMap chegam ao programa de duas maneiras:
+
+- como **variáveis**, com `env` ou `envFrom`. Boas para valores curtos;
+- como **ficheiros**, com um volume. Cada chave passa a ser um ficheiro, com o nome da chave. Bons para um ficheiro de configuração inteiro.
+
+Para veres o que chegou, usa um Job que o escreve e acaba.
 '''
-target = '''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "both-ways"
+code = '''
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: app-config
+  name: kitchen
 data:
-  MODE: production
-  app.conf: |
-    greeting=hello
-    workers=2
+  STOVES: "4"
+  menu.txt: |
+    fish 2500
+    rice 900
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: show
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      volumes:
+        - name: files
+          configMap: {name: kitchen}
+      containers:
+        - name: show
+          image: busybox:1.37.0
+          command: ["sh", "-c", "echo stoves=$STOVES; ls /etc/kitchen; cat /etc/kitchen/menu.txt"]
+          env:
+            - name: STOVES
+              valueFrom:
+                configMapKeyRef: {name: kitchen, key: STOVES}
+          volumeMounts:
+            - name: files
+              mountPath: /etc/kitchen
+
+### $ kubectl apply -f app.yaml
+### $ kubectl wait --for=condition=Complete job/show --timeout=60s
+### $ kubectl logs job/show
 '''
-line_comments = [
-  "Core API.",
-  "A ConfigMap.",
-  "Identity…",
-  "…the name Pods refer to.",
-  "The data, key by key:",
-  "a short value, for an environment variable;",
-  "a whole file, kept line by line:",
-  "its first line…",
-  "…and its second.",
+output = '''
+$ kubectl apply -f app.yaml
+configmap/kitchen created
+job.batch/show created
+$ kubectl wait --for=condition=Complete job/show --timeout=60s
+job.batch/show condition met
+$ kubectl logs job/show
+stoves=4
+STOVES
+menu.txt
+fish 2500
+rice 900
+'''
+note.en = '''
+`ls` shows two files, because the volume brings **all** the keys. To bring only some, there is `items`.
+'''
+note.pt = '''
+O `ls` mostra dois ficheiros, porque o volume traz **todas** as chaves. Para trazer só algumas, há o `items`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "number"
+code = '''
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kitchen
+data:
+  STOVES: 4
+
+### $ kubectl apply -f app.yaml
+'''
+error = "cannot unmarshal number"
+fixed = '''
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kitchen
+data:
+  STOVES: "4"
+
+### $ kubectl apply -f app.yaml
+'''
+note.en = '''
+You already know this mistake: the values of a ConfigMap are text. This is how the real Kubernetes says it, and it is not very clear. "Cannot unmarshal number into string" means: I found a number where there should be text.
+'''
+note.pt = '''
+Já conheces este erro: os valores de um ConfigMap são texto. É assim que o Kubernetes a sério o diz, e não é muito claro. «Cannot unmarshal number into string» quer dizer: encontrei um número onde devia haver texto.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "missing"
+md.en = '''
+## When something is missing
+
+If the key does not exist, Kubernetes accepts the Pod and does not start the container. It waits, in case somebody creates the key. You see it in the state: `CreateContainerConfigError`.
+
+It is a good thing that it waits. A program that started without its settings would do much worse things.
+'''
+md.pt = '''
+## Quando falta alguma coisa
+
+Se a chave não existe, o Kubernetes aceita o Pod e não arranca o contentor. Fica à espera, para o caso de alguém criar a chave. Vê-se no estado: `CreateContainerConfigError`.
+
+Ainda bem que espera. Um programa que arrancasse sem as suas definições fazia coisas muito piores.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "waiting-for-key"
+code = '''
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kitchen
+data:
+  STOVES: "4"
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      env:
+        - name: STOVES
+          valueFrom:
+            configMapKeyRef: {name: kitchen, key: STOVE}
+
+### $ kubectl apply -f app.yaml
+### $ kubectl wait --for=condition=Ready pod/menu --timeout=15s
+### $ kubectl get pod menu -o jsonpath='{.status.containerStatuses[0].state.waiting.reason}'
+'''
+output = '''
+$ kubectl apply -f app.yaml
+configmap/kitchen created
+pod/menu created
+$ kubectl wait --for=condition=Ready pod/menu --timeout=15s
+error: timed out waiting for the condition on pods/menu
+$ kubectl get pod menu -o jsonpath='{.status.containerStatuses[0].state.waiting.reason}'
+CreateContainerConfigError
+'''
+note.en = '''
+The Pod asks for `STOVE`, and the key is `STOVES`. The `wait` gives up after 15 seconds, and the last line says why the container does not start. Fix the key and run it again.
+'''
+note.pt = '''
+O Pod pede `STOVE`, e a chave é `STOVES`. O `wait` desiste ao fim de 15 segundos, e a última linha diz porque é que o contentor não arranca. Corrige a chave e corre outra vez.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "order"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  volumes:
+    - name: files
+      configMap: {name: kitchen}
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+      env:
+        - name: STOVES
+          valueFrom:
+            configMapKeyRef: {name: kitchen, key: STOVES}
+      volumeMounts:
+        - {name: files, mountPath: /etc/kitchen}
+
+### config.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kitchen
+data:
+  STOVES: "4"
+
+### $ kubectl apply -f config.yaml
+### $ kubectl apply -f app.yaml
+### $ kubectl wait --for=condition=Ready pod/menu --timeout=60s
+'''
+
+[[unit.step.lesson.frames]]
+line = 25
+stack = [
+  { name = "configmap", value = "\"STOVES=4\"" },
 ]
-explanation = "Mounted as a volume, `app.conf` becomes a file with these two lines; `MODE` can feed an environment variable."
+[unit.step.lesson.frames.note]
+en = "The settings come first. If they came after, the Pod would only wait for them."
+pt = "As definições vêm primeiro. Se viessem depois, o Pod só esperava por elas."
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "configmap", value = "\"STOVES=4\"" },
+  { name = "files", value = "[\"/etc/kitchen/STOVES\"]" },
+]
+[unit.step.lesson.frames.note]
+en = "Before the container starts, each key becomes a file."
+pt = "Antes de o contentor arrancar, cada chave passa a ser um ficheiro."
+
+[[unit.step.lesson.frames]]
+line = 15
+stack = [
+  { name = "configmap", value = "\"STOVES=4\"" },
+  { name = "files", value = "[\"/etc/kitchen/STOVES\"]" },
+  { name = "variable", value = "\"4\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The value is copied to the variable, once."
+pt = "O valor é copiado para a variável, uma vez."
+
+[[unit.step.lesson.frames]]
+line = 25
+stack = [
+  { name = "configmap", value = "\"STOVES=6\"" },
+  { name = "files", value = "[\"/etc/kitchen/STOVES\"]" },
+  { name = "variable", value = "\"4\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Imagine that somebody changes the ConfigMap to 6. In about a minute, the file has the new value. The variable still says 4: it only changes in a new Pod."
+pt = "Imagina que alguém muda o ConfigMap para 6. Em cerca de um minuto, o ficheiro tem o valor novo. A variável continua a dizer 4: só muda num Pod novo."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "secret"
+md.en = '''
+## Secrets, the same way
+
+A Secret arrives in the same two ways, with `secretKeyRef` or a volume with `secret`. But take care when you test it: what a program prints stays in the logs, and many people can read them. To know that it arrived, print its **size**.
+'''
+md.pt = '''
+## Os Secrets, da mesma maneira
+
+Um Secret chega das mesmas duas maneiras, com `secretKeyRef` ou um volume com `secret`. Mas cuidado ao testar: o que um programa escreve fica nos logs, e muita gente os pode ler. Para saberes que chegou, escreve o **tamanho** dele.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "secret-size"
+code = '''
+apiVersion: v1
+kind: Secret
+metadata:
+  name: safe
+stringData:
+  PASSWORD: only-an-example
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: show
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: show
+          image: busybox:1.37.0
+          command: ["sh", "-c", "echo the password has ${#PASSWORD} letters"]
+          env:
+            - name: PASSWORD
+              valueFrom:
+                secretKeyRef: {name: safe, key: PASSWORD}
+
+### $ kubectl apply -f app.yaml
+### $ kubectl wait --for=condition=Complete job/show --timeout=60s
+### $ kubectl logs job/show
+'''
+output = '''
+$ kubectl apply -f app.yaml
+secret/safe created
+job.batch/show created
+$ kubectl wait --for=condition=Complete job/show --timeout=60s
+job.batch/show condition met
+$ kubectl logs job/show
+the password has 15 letters
+'''
+note.en = '''
+It arrived, and the logs do not say what it is.
+'''
+note.pt = '''
+Chegou, e os logs não dizem qual é.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "old-value"
+question.en = "You change a value of the ConfigMap. The program reads it from a **variable**. When does it see the new one?"
+question.pt = "Mudas um valor do ConfigMap. O programa lê-o de uma **variável**. Quando é que vê o novo?"
+options = [
+  { en = "At once", pt = "Logo" },
+  { en = "After about a minute", pt = "Ao fim de cerca de um minuto" },
+  { en = "Only in a new Pod", pt = "Só num Pod novo" },
+]
+answer = 2
+why.en = "The variable is copied when the container starts. The minute is for the files of a volume."
+why.pt = "A variável é copiada quando o contentor arranca. O minuto é para os ficheiros de um volume."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You see", pt = "Vês" },
+  { en = "What it is", pt = "O que é" },
+]
+rows = [
+  [
+    { en = "a file with the name of the key", pt = "um ficheiro com o nome da chave" },
+    { en = "a volume with `configMap` or `secret`", pt = "um volume com `configMap` ou `secret`" },
+  ],
+  [
+    { en = "a variable", pt = "uma variável" },
+    { en = "`configMapKeyRef`, `secretKeyRef` or `envFrom`", pt = "`configMapKeyRef`, `secretKeyRef` ou `envFrom`" },
+  ],
+  [
+    { en = "`CreateContainerConfigError`", pt = "`CreateContainerConfigError`" },
+    { en = "an object or a key does not exist", pt = "um objecto ou uma chave não existe" },
+  ],
+  [
+    { en = "the old value", pt = "o valor antigo" },
+    { en = "the variable was read at the start", pt = "a variável foi lida no arranque" },
+  ],
+]
 
 [[unit.step]]
-kind = "drill"
-id = "k8s-d16-mount"
-title = "Mount and reference"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-The Pod spec fragment that consumes it.
+kind = "challenge"
+id = "k8s-u16-x1-waiting"
+title = "Waiting for ever"
+points = 25
+difficulty = 16
+task = "fix"
+intro = "`CreateContainerConfigError`: something that the Pod asks for does not exist."
+instructions = '''
+The Pod never starts, and its state is `CreateContainerConfigError`. `config.yaml` is right, and you cannot change it. **Fix** `pod.yaml`, so that the program receives:
+
+- the variable `CURRENCY`, from the ConfigMap;
+- the variable `DB_PASSWORD`, from the Secret;
+- the file `/etc/shop/shop.conf`, from the ConfigMap.
 '''
-prompt = '''
-Type the volume, the mount and the variable.
-'''
-target = '''
-volumes:
-  - name: config
-    configMap:
-      name: app-config
-containers:
-  - name: app
-    image: busybox:1.37.0
-    volumeMounts:
-      - name: config
-        mountPath: /etc/app
-        readOnly: true
-    env:
-      - name: MODE
-        valueFrom:
-          configMapKeyRef:
-            name: app-config
-            key: MODE
-'''
-line_comments = [
-  "The Pod's volumes:",
-  "one, named config…",
-  "…filled from a ConfigMap…",
-  "…this one (every key becomes a file).",
-  "The containers:",
-  "one container…",
-  "…with a prepared image.",
-  "Where volumes appear in it:",
-  "the volume config…",
-  "…at /etc/app…",
-  "…read-only.",
-  "Environment variables:",
-  "MODE…",
-  "…comes from…",
-  "…a key of a ConfigMap:",
-  "this ConfigMap…",
-  "…this key.",
+hints = [
+  { en = "There are four mistakes: a key, a kind, a name and a folder.", pt = "Há quatro erros: uma chave, um tipo, um nome e uma pasta." },
+  { en = "Compare each reference with `config.yaml`. The file of the volume gets its name from the key.", pt = "Compara cada referência com o `config.yaml`. O ficheiro do volume recebe o nome da chave." },
 ]
-explanation = "The program finds `/etc/app/MODE` and `/etc/app/app.conf`, and `$MODE` set to `production`."
+[unit.step.pt]
+title = "À espera para sempre"
+intro = "`CreateContainerConfigError`: alguma coisa que o Pod pede não existe."
+instructions = '''
+O Pod nunca arranca, e o estado dele é `CreateContainerConfigError`. O `config.yaml` está certo, e não o podes mudar. **Corrige** o `pod.yaml`, para o programa receber:
+
+- a variável `CURRENCY`, do ConfigMap;
+- a variável `DB_PASSWORD`, do Secret;
+- o ficheiro `/etc/shop/shop.conf`, do ConfigMap.
+'''
+
+[unit.step.project]
+main = "pod.yaml"
+readonly = ["config.yaml"]
+explanation = '''
+The first three would leave the Pod waiting. The last is worse, because the program starts: `/etc/shop/shop.conf` would be a folder, with the real file inside.
+'''
+
+[unit.step.project.starter]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: shop
+spec:
+  volumes:
+    - name: config
+      configMap:
+        name: shop-config
+  containers:
+    - name: shop
+      image: ghcr.io/bakery/shop:3.1.0
+      env:
+        - name: CURRENCY
+          valueFrom:
+            configMapKeyRef:
+              name: shop
+              key: currency
+        - name: DB_PASSWORD
+          valueFrom:
+            configMapKeyRef:
+              name: shop-db
+              key: password
+      volumeMounts:
+        - name: config
+          mountPath: /etc/shop/shop.conf
+'''
+"config.yaml" = '''
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: shop
+data:
+  CURRENCY: AOA
+  shop.conf: |
+    open=08:00
+    close=20:00
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: shop-db
+stringData:
+  password: only-an-example
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=shop].env[name=CURRENCY].valueFrom"
+equals = { configMapKeyRef = { name = "shop", key = "CURRENCY" } }
+message = "CURRENCY comes from the key CURRENCY of the ConfigMap shop. Capital letters matter."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=shop].env[name=DB_PASSWORD].valueFrom"
+equals = { secretKeyRef = { name = "shop-db", key = "password" } }
+message = "shop-db is a Secret: use secretKeyRef."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.volumes[name=config].configMap.name"
+equals = "shop"
+message = "The volume uses the ConfigMap shop. There is no shop-config."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=shop].volumeMounts[name=config].mountPath"
+matches = '^/etc/shop/?$'
+message = "mountPath is the folder, /etc/shop: each key becomes a file inside it."
+'''
+
+[unit.step.project.solution]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: shop
+spec:
+  volumes:
+    - name: config
+      configMap:
+        name: shop
+  containers:
+    - name: shop
+      image: ghcr.io/bakery/shop:3.1.0
+      env:
+        - name: CURRENCY
+          valueFrom:
+            configMapKeyRef:
+              name: shop
+              key: CURRENCY
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: shop-db
+              key: password
+      volumeMounts:
+        - name: config
+          mountPath: /etc/shop
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u16-x2-only-one"
+title = "Only one file"
+points = 25
+difficulty = 16
+task = "complete"
+intro = "Of three keys, the program needs one, with another name."
+instructions = '''
+The program of `oven` reads `/etc/oven/settings.conf`. In the ConfigMap `oven` that content is in the key `oven.conf`, together with two keys that the program must not see. **Complete** `pod.yaml`:
+
+- a volume `config` with **only** the key `oven.conf`, as a file with the name `settings.conf`;
+- the container mounts it in `/etc/oven`, and cannot write there: `readOnly: true`.
+'''
+hints = [
+  { en = "Without `items`, all three keys would become files.", pt = "Sem `items`, as três chaves passavam a ficheiros." },
+  { en = "Each element of `items` has `key`, the one of the ConfigMap, and `path`, the name of the file.", pt = "Cada elemento de `items` tem `key`, a do ConfigMap, e `path`, o nome do ficheiro." },
+]
+[unit.step.pt]
+title = "Só um ficheiro"
+intro = "De três chaves, o programa precisa de uma, com outro nome."
+instructions = '''
+O programa do `oven` lê `/etc/oven/settings.conf`. No ConfigMap `oven` esse conteúdo está na chave `oven.conf`, com mais duas chaves que o programa não deve ver. **Completa** o `pod.yaml`:
+
+- um volume `config` com **só** a chave `oven.conf`, como um ficheiro com o nome `settings.conf`;
+- o contentor monta-o em `/etc/oven`, e não pode escrever lá: `readOnly: true`.
+'''
+
+[unit.step.project]
+main = "pod.yaml"
+readonly = ["config.yaml"]
+explanation = '''
+`items` chooses and gives new names. The program does not need to know what the key is called in the ConfigMap.
+'''
+
+[unit.step.project.starter]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: oven
+spec:
+  volumes: []
+  containers:
+    - name: oven
+      image: ghcr.io/bakery/oven:1.0.0
+'''
+"config.yaml" = '''
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: oven
+data:
+  oven.conf: |
+    degrees=220
+  notes.txt: |
+    call the technician in March
+  OLD: "1"
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "pod.yaml"
+path = "spec.volumes"
+len = 1
+message = "One volume, config."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.volumes[name=config].configMap.name"
+equals = "oven"
+message = "The volume config uses the ConfigMap oven."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.volumes[name=config].configMap.items"
+equals = [{ key = "oven.conf", path = "settings.conf" }]
+message = "items has one element: key: oven.conf and path: settings.conf."
+
+[[check]]
+file = "pod.yaml"
+path = "spec.containers[name=oven].volumeMounts"
+equals = [{ name = "config", mountPath = "/etc/oven", readOnly = true }]
+message = "The container mounts config in /etc/oven, with readOnly: true."
+'''
+
+[unit.step.project.solution]
+"pod.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: oven
+spec:
+  volumes:
+    - name: config
+      configMap:
+        name: oven
+        items:
+          - key: oven.conf
+            path: settings.conf
+  containers:
+    - name: oven
+      image: ghcr.io/bakery/oven:1.0.0
+      volumeMounts:
+        - name: config
+          mountPath: /etc/oven
+          readOnly: true
+'''
 
 [[unit.step]]
 kind = "challenge"
@@ -11669,6 +14168,21 @@ variable `MODE`, then exits. Make it work:
 **Live.** The check applies `config.yaml`, then `show.yaml`, waits for the Job to complete and reads
 its logs: they must show both lines of the file and `MODE=production`. (Prepare the course once;
 this needs Delonix.)
+'''
+hints = [
+  { en = "One value is wrong, and one key is missing.", pt = "Um valor está errado, e falta uma chave." },
+  { en = "For the two lines, write `app.conf: |` and put them below, two spaces further in.", pt = "Para as duas linhas, escreve `app.conf: |` e põe-nas por baixo, dois espaços mais para dentro." },
+]
+[unit.step.pt]
+title = "Prova o que o programa leu"
+intro = "Um Job escreve a configuração que recebeu; a verificação lê os logs dele no cluster de prática."
+instructions = '''
+O `show.yaml` (só de leitura) é um Job `show-config` com um contentor que escreve o `/etc/app/app.conf` e a variável `MODE`, e acaba. Põe-no a funcionar:
+
+1. No `config.yaml`, escreve um ConfigMap `app-config` com duas chaves: `MODE` = `production`, e `app.conf` = um ficheiro com as duas linhas `greeting=hello` e `workers=2`.
+2. No `show.yaml` não podes mudar nada; ele já monta o ConfigMap `app-config` em `/etc/app` e lê o `MODE` dele com `configMapKeyRef`: lê-o para veres como.
+
+**Ao vivo.** A verificação aplica o `config.yaml`, depois o `show.yaml`, espera que o Job acabe e lê os logs: têm de mostrar as duas linhas do ficheiro e `MODE=production`. (Prepara o curso uma vez; isto precisa do Delonix.)
 '''
 
 [unit.step.project]
@@ -11798,129 +14312,675 @@ data:
 [[unit]]
 id = "k8s-u17-limits-live"
 title = "Limits, enforced"
-level = "advanced"
+intro = '''
+In unit 7 the numbers were a promise. Here somebody makes them true: a Pod that does not fit waits, one that goes over the budget is refused, and a program that takes too much memory is killed. You see each one happen.
+'''
 difficulty = 17
-intro = "A quota refuses what does not fit, Guaranteed Pods get what they asked for, and a container over its memory limit is killed."
-concepts = '''
-Requests and limits were numbers in the resources unit. In a real cluster three different
-components act on them.
+level = "advanced"
 
-**The scheduler reads requests.** A Pod goes on a node only if the node's free *allocatable*
-CPU and memory cover the Pod's requests. Requests are a reservation, not a cap.
-
-**The kernel enforces limits.** The kubelet writes the limits into the container's cgroup. Over its
-**CPU** limit, a container is *throttled* (it runs slower). Over its **memory** limit, the kernel's
-out-of-memory killer **kills** it: the container's last state says `reason: OOMKilled`, exit code
-137. Memory is not compressible; a memory limit is a hard wall.
-
-**The API server enforces quotas.** A **ResourceQuota** in a namespace caps the total of what its
-Pods may request and limit (`requests.memory`, `limits.memory`, `requests.cpu`, `pods`, …). When a
-quota covers a resource, every new Pod must state it — a Pod without `limits.memory` is refused — and
-a Pod that would push the total over the quota is refused at creation (`exceeded quota`). For a
-Deployment, the ReplicaSet simply cannot create the extra Pods, and the rollout never finishes. A
-**LimitRange** can give defaults to Pods that state nothing.
-
-**Quality of service.** From requests and limits, each Pod gets a class: **Guaranteed** (every
-container has requests equal to limits for CPU and memory), **Burstable** (some requests or limits),
-**BestEffort** (none). Under memory pressure, the kubelet evicts BestEffort Pods first and
-Guaranteed ones last. `status.qosClass` says which.
-
-**Terminated Pods leave the quota.** A Pod that failed or completed no longer counts against it.
-
-Official docs: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/ and
-https://kubernetes.io/docs/concepts/policy/resource-quotas/
+[unit.pt]
+title = "Limites, aplicados"
+intro = '''
+Na unidade 7 os números eram uma promessa. Aqui alguém os faz cumprir: um Pod que não cabe espera, um que passa o orçamento é recusado, e um programa que ocupa memória a mais é morto. Vês acontecer cada um.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "k8s-c17-limits"
-title = "Who enforces what"
+id = "k8s-u17-lesson"
+title = "Three guards"
 points = 5
-difficulty = 1
+difficulty = 17
 intro = '''
-The scheduler, the kernel and the API server each enforce a different number.
+One chooses the machine, one keeps the budget, and one kills.
 '''
-body = '''
-| Number | Enforced by | Over it… |
-|---|---|---|
-| `requests` | the scheduler | the Pod stays `Pending` until a node has room |
-| `limits.cpu` | the kernel (cgroup) | the container is throttled |
-| `limits.memory` | the kernel (cgroup) | the container is killed: `OOMKilled`, exit 137 |
-| a ResourceQuota | the API server | the Pod is refused: `exceeded quota` |
-
-In the challenge a quota is already in the namespace when your files arrive. Your Deployment must
-fit it with Guaranteed Pods, and a deliberately greedy Pod must be stopped by its memory limit.
+[unit.step.pt]
+title = "Três guardas"
+intro = '''
+Um escolhe a máquina, um guarda o orçamento, e um mata.
 '''
 
-[[unit.step]]
-kind = "drill"
-id = "k8s-d17-quota"
-title = "A quota for the namespace"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-Totals for every Pod in the namespace together.
+[[unit.step.lesson]]
+kind = "text"
+id = "guards"
+md.en = '''
+## Three guards
+
+Each number has its own guard:
+
+- the **scheduler** reads the `requests`. If no machine has space, the Pod waits: `Pending`;
+- the **API** reads the ResourceQuota. If the Pod goes over the budget of the namespace, it is refused before it exists;
+- the **machine** itself watches the `limits`. Above the memory limit, the program is killed: `OOMKilled`.
 '''
-prompt = '''
-Type the ResourceQuota.
+md.pt = '''
+## Três guardas
+
+Cada número tem o seu guarda:
+
+- o **scheduler** lê os `requests`. Se nenhuma máquina tem lugar, o Pod espera: `Pending`;
+- a **API** lê a ResourceQuota. Se o Pod passa o orçamento do namespace, é recusado antes de existir;
+- a própria **máquina** vigia os `limits`. Acima do limite de memória, o programa é morto: `OOMKilled`.
 '''
-target = '''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "no-space"
+code = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: giant
+spec:
+  containers:
+    - name: giant
+      image: nginx:1.27.5-alpine
+      resources:
+        requests:
+          cpu: "500"
+
+### $ kubectl apply -f app.yaml
+### $ kubectl wait --for=condition=PodScheduled=false pod/giant --timeout=30s
+### $ kubectl get pod giant -o jsonpath='{.status.phase}'
+### $ kubectl get pod giant -o jsonpath='{.status.conditions[?(@.type=="PodScheduled")].reason}'
+'''
+output = '''
+$ kubectl apply -f app.yaml
+pod/giant created
+$ kubectl wait --for=condition=PodScheduled=false pod/giant --timeout=30s
+pod/giant condition met
+$ kubectl get pod giant -o jsonpath='{.status.phase}'
+Pending
+$ kubectl get pod giant -o jsonpath='{.status.conditions[?(@.type=="PodScheduled")].reason}'
+Unschedulable
+'''
+note.en = '''
+Five hundred processors. Somebody forgot the `m`. The Pod is valid, so it is accepted, and it waits for a machine that will never come.
+'''
+note.pt = '''
+Quinhentos processadores. Alguém se esqueceu do `m`. O Pod é válido, por isso é aceite, e fica à espera de uma máquina que nunca vai chegar.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "too-much-memory"
+code = '''
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hungry
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: hungry
+          image: busybox:1.37.0
+          command: ["sh", "-c", "head -c 200m /dev/zero | tail"]
+          resources:
+            limits:
+              memory: 32Mi
+
+### $ kubectl apply -f app.yaml
+### $ kubectl wait --for=condition=Failed job/hungry --timeout=60s
+### $ kubectl get pods -l job-name=hungry -o jsonpath='{.items[0].status.containerStatuses[0].state.terminated.reason}'
+'''
+output = '''
+$ kubectl apply -f app.yaml
+job.batch/hungry created
+$ kubectl wait --for=condition=Failed job/hungry --timeout=60s
+job.batch/hungry condition met
+$ kubectl get pods -l job-name=hungry -o jsonpath='{.items[0].status.containerStatuses[0].state.terminated.reason}'
+OOMKilled
+'''
+note.en = '''
+The program tries to keep 200 MB, and has 32. Nobody warns it: it is killed. Memory is not like CPU, that you can give more slowly.
+'''
+note.pt = '''
+O programa tenta guardar 200 MB, e tem 32. Ninguém o avisa: é morto. A memória não é como a CPU, que se pode dar mais devagar.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "budget"
+md.en = '''
+## The budget, for real
+
+A Deployment with a quota has a surprise. You send it, and `kubectl` says `created`. It is true: the **Deployment** was accepted. The ones that are refused are the **Pods**, later, when nobody is looking.
+
+So when copies are missing, look at the `conditions` of the Deployment. There is one with the name `ReplicaFailure`.
+'''
+md.pt = '''
+## O orçamento, a sério
+
+Um Deployment com uma quota tem uma surpresa. Envia-lo, e o `kubectl` diz `created`. É verdade: o **Deployment** foi aceite. Quem é recusado são os **Pods**, mais tarde, quando ninguém está a olhar.
+
+Por isso, quando faltam cópias, olha para as `conditions` do Deployment. Há uma com o nome `ReplicaFailure`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "missing-copies"
+code = '''
 apiVersion: v1
 kind: ResourceQuota
 metadata:
-  name: team-quota
+  name: budget
 spec:
   hard:
-    pods: "4"
-    requests.memory: 320Mi
-    limits.memory: 320Mi
+    limits.memory: 128Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 3
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+          resources:
+            limits: {memory: 64Mi}
+
+### $ kubectl apply -f app.yaml
+### $ kubectl rollout status deployment/menu --timeout=30s
+### $ kubectl get deployment menu -o jsonpath='{.status.readyReplicas}'
+### $ kubectl get deployment menu -o jsonpath='{.status.conditions[?(@.type=="ReplicaFailure")].reason}'
 '''
-line_comments = [
-  "Core API.",
-  "A ResourceQuota.",
-  "Identity…",
-  "…its name.",
-  "Desired state:",
-  "the hard caps, summed over all Pods:",
-  "at most 4 Pods (quoted: quota values are quantities);",
-  "at most 320 MiB of memory requested…",
-  "…and at most 320 MiB of memory limits.",
+output = '''
+$ kubectl apply -f app.yaml
+resourcequota/budget created
+deployment.apps/menu created
+$ kubectl rollout status deployment/menu --timeout=30s
+Waiting for deployment "menu" rollout to finish: 2 out of 3 new replicas have been updated...
+error: timed out waiting for the condition
+$ kubectl get deployment menu -o jsonpath='{.status.readyReplicas}'
+2
+$ kubectl get deployment menu -o jsonpath='{.status.conditions[?(@.type=="ReplicaFailure")].reason}'
+FailedCreate
+'''
+note.en = '''
+Two Pods of 64Mi fill the budget. The third does not enter, and the `rollout` waits until its time ends.
+'''
+note.pt = '''
+Dois Pods de 64Mi enchem o orçamento. O terceiro não entra, e o `rollout` espera até acabar o tempo dele.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "over-budget"
+code = '''
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: budget
+spec:
+  hard:
+    limits.memory: 128Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+          resources:
+            limits: {memory: 64Mi}
+
+### extra.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: extra
+spec:
+  containers:
+    - name: extra
+      image: nginx:1.27.5-alpine
+      resources:
+        limits: {memory: 100Mi}
+
+### $ kubectl apply -f app.yaml
+### $ kubectl rollout status deployment/menu
+### $ kubectl apply -f extra.yaml
+'''
+error = "exceeded quota: budget"
+fixed = '''
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: budget
+spec:
+  hard:
+    limits.memory: 128Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+          resources:
+            limits: {memory: 64Mi}
+
+### extra.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: extra
+spec:
+  containers:
+    - name: extra
+      image: nginx:1.27.5-alpine
+      resources:
+        limits: {memory: 64Mi}
+
+### $ kubectl apply -f app.yaml
+### $ kubectl rollout status deployment/menu
+### $ kubectl apply -f extra.yaml
+'''
+note.en = '''
+When you send a Pod directly, you see the refusal. The message has three numbers: what you ask for (`requested`), what is already spent (`used`) and the total (`limited`).
+'''
+note.pt = '''
+Quando envias um Pod directamente, vês a recusa. A mensagem tem três números: o que pedes (`requested`), o que já está gasto (`used`) e o total (`limited`).
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "accounts"
+code = '''
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: budget
+spec:
+  hard:
+    limits.memory: 128Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+          resources:
+            limits: {memory: 64Mi}
+
+### $ kubectl apply -f app.yaml
+### $ kubectl rollout status deployment/menu
+'''
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "limited", value = "\"128Mi\"" },
+  { name = "used", value = "\"0Mi\"" },
 ]
-explanation = "With `requests.memory` and `limits.memory` in the quota, every Pod in the namespace must state both, or it is refused."
+[unit.step.lesson.frames.note]
+en = "The budget exists before the Pods."
+pt = "O orçamento existe antes dos Pods."
+
+[[unit.step.lesson.frames]]
+line = 25
+stack = [
+  { name = "limited", value = "\"128Mi\"" },
+  { name = "used", value = "\"64Mi\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The first Pod declares its limit, and it is written in the account. It counts what is **declared**, even if the program uses only 5."
+pt = "O primeiro Pod declara o seu limite, e ele fica escrito na conta. Conta o que está **declarado**, mesmo que o programa só use 5."
+
+[[unit.step.lesson.frames]]
+line = 25
+stack = [
+  { name = "limited", value = "\"128Mi\"" },
+  { name = "used", value = "\"128Mi\"" },
+]
+[unit.step.lesson.frames.note]
+en = "The second fills the budget. A Pod that ends stops counting, and leaves its place free."
+pt = "O segundo enche o orçamento. Um Pod que acaba deixa de contar, e liberta o seu lugar."
+
+[[unit.step.lesson]]
+kind = "note"
+id = "version-change"
+tone = "tip"
+md.en = '''
+A change of version needs space for one Pod **more** (`maxSurge`). With a full budget, there is no place for it, and the change stops. Leave some space in the quota.
+'''
+md.pt = '''
+Uma mudança de versão precisa de lugar para um Pod **a mais** (`maxSurge`). Com o orçamento cheio, não há lugar para ele, e a mudança pára. Deixa alguma folga na quota.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "which-guard"
+question.en = "A Pod is `Pending` for ten minutes, and there is no quota. What do you look at first?"
+question.pt = "Um Pod está `Pending` há dez minutos, e não há quota. Para onde olhas primeiro?"
+options = [
+  { en = "Its `limits`", pt = "Para os `limits` dele" },
+  { en = "Its `requests`", pt = "Para os `requests` dele" },
+  { en = "Its `livenessProbe`", pt = "Para a `livenessProbe` dele" },
+]
+answer = 1
+why.en = "The scheduler chooses the machine with the `requests`. The limits and the probes only matter when the container is already running."
+why.pt = "O scheduler escolhe a máquina com os `requests`. Os limites e as sondas só contam quando o contentor já está a correr."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You see", pt = "Vês" },
+  { en = "Who decided", pt = "Quem decidiu" },
+]
+rows = [
+  [
+    { en = "`Pending`, `Unschedulable`", pt = "`Pending`, `Unschedulable`" },
+    { en = "the scheduler: the `requests` do not fit", pt = "o scheduler: os `requests` não cabem" },
+  ],
+  [
+    { en = "`exceeded quota`", pt = "`exceeded quota`" },
+    { en = "the API: the budget of the namespace", pt = "a API: o orçamento do namespace" },
+  ],
+  [
+    { en = "`ReplicaFailure`", pt = "`ReplicaFailure`" },
+    { en = "the Pods of a Deployment are refused", pt = "os Pods de um Deployment são recusados" },
+  ],
+  [
+    { en = "`OOMKilled`", pt = "`OOMKilled`" },
+    { en = "the machine: above `limits.memory`", pt = "a máquina: acima de `limits.memory`" },
+  ],
+]
 
 [[unit.step]]
-kind = "drill"
-id = "k8s-d17-guaranteed"
-title = "Guaranteed"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-Requests equal to limits, for CPU and memory.
+kind = "challenge"
+id = "k8s-u17-x1-does-not-fit"
+title = "Two of four"
+points = 25
+difficulty = 17
+task = "fix"
+intro = "The budget is right; the Deployment asks for more than it needs."
+instructions = '''
+The namespace has the budget of `quota.yaml`, which you cannot change. Of the **4** copies of `orders`, only 2 appear. Each one really uses about 90 mebibytes. **Fix** `deployment.yaml`, so that all 4 enter:
+
+- there are still 4 copies;
+- each one reserves `100m` of CPU and `96Mi` of memory, and has a limit of `128Mi` of memory.
 '''
-prompt = '''
-Type the container's resources.
-'''
-target = '''
-resources:
-  requests:
-    cpu: 100m
-    memory: 96Mi
-  limits:
-    cpu: 100m
-    memory: 96Mi
-'''
-line_comments = [
-  "The container's resources:",
-  "what it reserves —",
-  "a tenth of a core…",
-  "…and 96 MiB;",
-  "what it may use at most —",
-  "the same CPU…",
-  "…and the same memory: QoS class Guaranteed.",
+hints = [
+  { en = "Multiply each number by 4, and compare it with the quota.", pt = "Multiplica cada número por 4, e compara com a quota." },
+  { en = "The quota also has `requests.cpu`, and this Pod does not say it.", pt = "A quota também tem `requests.cpu`, e este Pod não o diz." },
 ]
-explanation = "Every container of the Pod needs requests equal to limits for both resources for the Pod to be Guaranteed."
+[unit.step.pt]
+title = "Dois de quatro"
+intro = "O orçamento está certo; o Deployment pede mais do que precisa."
+instructions = '''
+O namespace tem o orçamento do `quota.yaml`, que não podes mudar. Das **4** cópias do `orders`, só aparecem 2. Cada uma usa mesmo cerca de 90 mebibytes. **Corrige** o `deployment.yaml`, para entrarem as 4:
+
+- continua a haver 4 cópias;
+- cada uma reserva `100m` de CPU e `96Mi` de memória, e tem um limite de `128Mi` de memória.
+'''
+
+[unit.step.project]
+main = "deployment.yaml"
+readonly = ["quota.yaml"]
+explanation = '''
+Together they reserve 400m and 384Mi, with 512Mi of limits. There is no space for a fifth, so a change of version would need `maxUnavailable: 1`.
+'''
+
+[unit.step.project.starter]
+"deployment.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
+spec:
+  replicas: 4
+  selector:
+    matchLabels:
+      app: orders
+  template:
+    metadata:
+      labels:
+        app: orders
+    spec:
+      containers:
+        - name: orders
+          image: nginx:1.27.5-alpine
+          resources:
+            requests:
+              memory: 256Mi
+            limits:
+              memory: 256Mi
+'''
+"quota.yaml" = '''
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: budget
+spec:
+  hard:
+    requests.cpu: 500m
+    requests.memory: 512Mi
+    limits.memory: 512Mi
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "deployment.yaml"
+path = "spec.replicas"
+equals = 4
+message = "Keep the 4 copies."
+
+[[check]]
+file = "deployment.yaml"
+path = "spec.template.spec.containers"
+len = 1
+message = "Keep the one container."
+
+[[check]]
+file = "deployment.yaml"
+path = "spec.template.spec.containers[name=orders].resources.requests.cpu"
+equals = "100m"
+message = "The quota counts requests.cpu, so each Pod has to say it: cpu: 100m."
+
+[[check]]
+file = "deployment.yaml"
+path = "spec.template.spec.containers[name=orders].resources.requests.memory"
+equals = "96Mi"
+message = "Each copy reserves 96Mi of memory."
+
+[[check]]
+file = "deployment.yaml"
+path = "spec.template.spec.containers[name=orders].resources.limits"
+equals = { memory = "128Mi" }
+message = "The limit is 128Mi of memory: 4 times 128 is 512, the whole budget."
+'''
+
+[unit.step.project.solution]
+"deployment.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
+spec:
+  replicas: 4
+  selector:
+    matchLabels:
+      app: orders
+  template:
+    metadata:
+      labels:
+        app: orders
+    spec:
+      containers:
+        - name: orders
+          image: nginx:1.27.5-alpine
+          resources:
+            requests:
+              cpu: 100m
+              memory: 96Mi
+            limits:
+              memory: 128Mi
+'''
+
+[[unit.step]]
+kind = "challenge"
+id = "k8s-u17-x2-by-default"
+title = "Nobody without a number"
+points = 25
+difficulty = 17
+task = "complete"
+intro = "A budget, and a rule for the containers that say nothing."
+instructions = '''
+The team of `bread.yaml` never writes `resources`, and with a quota its Pods would be refused. **Complete** `rules.yaml`, with two objects separated by `---`:
+
+- a ResourceQuota `budget`, with a total of `1Gi` in `limits.memory` and `6` Pods;
+- a LimitRange `defaults`, that gives each `Container` without numbers a reservation of `64Mi` and a limit of `128Mi` of memory.
+'''
+hints = [
+  { en = "You did this in unit 8, in two files. Here a line with `---` separates them.", pt = "Fizeste isto na unidade 8, em dois ficheiros. Aqui uma linha com `---` separa-os." },
+  { en = "In a LimitRange, `spec.limits` is a list: its item starts with `- type: Container`.", pt = "Num LimitRange, `spec.limits` é uma lista: o elemento começa com `- type: Container`." },
+]
+[unit.step.pt]
+title = "Ninguém sem número"
+intro = "Um orçamento, e uma regra para os contentores que não dizem nada."
+instructions = '''
+A equipa do `bread.yaml` nunca escreve `resources`, e com uma quota os Pods dela seriam recusados. **Completa** o `rules.yaml`, com dois objectos separados por `---`:
+
+- uma ResourceQuota `budget`, com um total de `1Gi` em `limits.memory` e `6` Pods;
+- um LimitRange `defaults`, que dá a cada `Container` sem números uma reserva de `64Mi` e um limite de `128Mi` de memória.
+'''
+
+[unit.step.project]
+main = "rules.yaml"
+readonly = ["bread.yaml"]
+explanation = '''
+When the Pod arrives, the numbers are written in it first, and only then the budget looks at it. So `bread` enters, with 128Mi in the account.
+'''
+
+[unit.step.project.starter]
+"rules.yaml" = '''
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: budget
+spec:
+  hard: {}
+'''
+"bread.yaml" = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bread
+spec:
+  containers:
+    - name: bread
+      image: nginx:1.27.5-alpine
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "rules.yaml"
+doc = { kind = "ResourceQuota", name = "budget" }
+path = "spec.hard"
+only_keys = ["limits.memory", "pods"]
+message = "hard has two totals: limits.memory and pods."
+
+[[check]]
+file = "rules.yaml"
+doc = { kind = "ResourceQuota", name = "budget" }
+path = 'spec.hard["limits.memory"]'
+equals = "1Gi"
+message = "The total of limits.memory is 1Gi."
+
+[[check]]
+file = "rules.yaml"
+doc = { kind = "ResourceQuota", name = "budget" }
+path = "spec.hard.pods"
+one_of = ["6", 6]
+message = "There can be 6 Pods."
+
+[[check]]
+file = "rules.yaml"
+doc = { kind = "LimitRange", name = "defaults" }
+path = "spec.limits"
+len = 1
+message = "The LimitRange defaults has one item in limits."
+
+[[check]]
+file = "rules.yaml"
+doc = { kind = "LimitRange", name = "defaults" }
+path = "spec.limits[0].type"
+equals = "Container"
+message = "The item is for type: Container."
+
+[[check]]
+file = "rules.yaml"
+doc = { kind = "LimitRange", name = "defaults" }
+path = "spec.limits[0].defaultRequest"
+equals = { memory = "64Mi" }
+message = "The reservation is defaultRequest, with memory: 64Mi."
+
+[[check]]
+file = "rules.yaml"
+doc = { kind = "LimitRange", name = "defaults" }
+path = "spec.limits[0].default"
+equals = { memory = "128Mi" }
+message = "The limit is default, with memory: 128Mi."
+'''
+
+[unit.step.project.solution]
+"rules.yaml" = '''
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: budget
+spec:
+  hard:
+    limits.memory: 1Gi
+    pods: "6"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+spec:
+  limits:
+    - type: Container
+      defaultRequest: {memory: 64Mi}
+      default: {memory: 128Mi}
+'''
 
 [[unit.step]]
 kind = "challenge"
@@ -11949,6 +15009,23 @@ Together: 2 × 96Mi + 64Mi = 256Mi of limits, within the quota.
 quota) and the hog, then waits until the hog is terminated, and reads the Pods: the `api` Pods are
 `Guaranteed`, and the hog was `OOMKilled` without a restart. (Prepare the course once; this needs
 Delonix.)
+'''
+hints = [
+  { en = "The Deployment also has the wrong number of replicas.", pt = "O Deployment também tem o número de réplicas errado." },
+  { en = "Both files need `requests` and `limits`, with CPU and memory. In `api` the two parts are equal.", pt = "Os dois ficheiros precisam de `requests` e `limits`, com CPU e memória. No `api` as duas partes são iguais." },
+]
+[unit.step.pt]
+title = "Cabe na quota, pára o guloso"
+intro = "Há uma quota à espera no namespace. O teu Deployment tem de caber nela, e um guloso de memória tem de ser morto pelo limite dele."
+instructions = '''
+O namespace já tem uma ResourceQuota escondida, `team-quota`: no máximo `pods: 4`, `requests.memory: 320Mi` e `limits.memory: 320Mi`.
+
+1. No `api.yaml`, o Deployment `api` (2 réplicas, imagem `nginx:1.27.5-alpine`) tem de ter Pods **Guaranteed**: dá ao contentor `api` pedidos e limites de `cpu: 100m` e `memory: 96Mi`.
+2. No `hog.yaml`, o Pod `hog` (com `restartPolicy: Never`) corre um programa que tenta usar 200 MiB de memória. Dá ao contentor `hog` pedidos de `cpu: 50m` e `memory: 32Mi`, e limites de `cpu: 100m` e `memory: 64Mi`, para ser travado.
+
+Ao todo: 2 × 96Mi + 64Mi = 256Mi de limites, dentro da quota.
+
+**Ao vivo.** A verificação aplica a quota, o teu Deployment (tem de entrar em serviço: todos os Pods aceites pela quota) e o `hog`, espera que o `hog` acabe, e lê os Pods: os do `api` são `Guaranteed`, e o `hog` foi `OOMKilled` sem reiniciar. (Prepara o curso uma vez; isto precisa do Delonix.)
 '''
 
 [unit.step.project]
@@ -12164,141 +15241,737 @@ spec:
 [[unit]]
 id = "k8s-u18-rollback"
 title = "Rollback: a bad release, undone"
-level = "advanced"
+intro = '''
+One day you will send a version that does not work. It happens to everybody. What matters is what happens next: nobody notices, a message tells you in seconds, and one command puts everything as it was. In this last unit you prepare that day.
+'''
 difficulty = 18
-intro = "A release that never becomes ready: detect it quickly, keep serving with the old Pods, and roll back."
-concepts = '''
-Sooner or later a release is broken: the new Pods crash, or start but never pass their readiness
-probe. What happens next depends on choices you made in the Deployment *before* the release.
+level = "advanced"
 
-**A bad rollout stalls safely — if you let it.** With `maxUnavailable: 0`, the controller removes an
-old Pod only after a new one is Ready. New Pods that never become Ready therefore never replace
-anything: the old Pods keep serving at full capacity and the rollout simply stops making progress.
-With the default `maxUnavailable: 25%`, a quarter of the old Pods would be removed first and the
-service would run with less capacity until someone noticed.
-
-**Detecting it: the progress deadline.** `progressDeadlineSeconds` (default 600, ten minutes) is how
-long a rollout may go without progress before the Deployment's condition `Progressing` turns
-`False` with `reason: ProgressDeadlineExceeded`. `kubectl rollout status` then fails with
-"exceeded its progress deadline" — the signal a pipeline uses to stop and roll back. A short deadline
-detects a bad release in seconds instead of minutes. The controller does **not** roll back by
-itself; it only reports.
-
-**Rolling back.** `kubectl rollout undo deployment/web` makes the previous revision's Pod template the
-current one again (as a new revision number) and rolls out back to it — instantly, because the old
-ReplicaSet still exists, scaled down or, here, still running. `--to-revision=N` picks an older one;
-`kubectl rollout history` lists them. How many old ReplicaSets are kept is `revisionHistoryLimit`
-(default 10); with 0, there is nothing to roll back to.
-
-**Afterwards, fix the source.** `rollout undo` changes the live object only: the next `kubectl apply`
-of the broken manifest would break it again. Revert the change in Git, too.
-
-Official docs: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#rolling-back-a-deployment
-and https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#failed-deployment
+[unit.pt]
+title = "Voltar atrás: uma versão má, desfeita"
+intro = '''
+Um dia vais enviar uma versão que não funciona. Acontece a toda a gente. O que interessa é o que vem a seguir: ninguém repara, uma mensagem avisa-te em segundos, e um comando põe tudo como estava. Nesta última unidade preparas esse dia.
 '''
 
 [[unit.step]]
 kind = "concept"
-id = "k8s-c18-rollback"
-title = "Stall, detect, undo"
+id = "k8s-u18-lesson"
+title = "A bad day, without harm"
 points = 5
-difficulty = 1
+difficulty = 18
 intro = '''
-The three settings that turn a bad release into a non-event.
+Stop, notice, go back.
 '''
-body = '''
-| Setting | Without it | With it |
-|---|---|---|
-| `maxUnavailable: 0` | old Pods are removed before the new ones are Ready | capacity never drops |
-| `progressDeadlineSeconds: 20` | 10 minutes before anyone is told | `ProgressDeadlineExceeded` after 20 s |
-| `revisionHistoryLimit` ≥ 1 | nothing to roll back to | `rollout undo` is instant |
+[unit.step.pt]
+title = "Um dia mau, sem estragos"
+intro = '''
+Parar, reparar, voltar atrás.
+'''
 
-```sh
-kubectl rollout status deployment/web     # error: … exceeded its progress deadline
-kubectl rollout undo deployment/web       # back to the previous revision
-kubectl rollout status deployment/web     # successfully rolled out
-```
+[[unit.step.lesson]]
+kind = "text"
+id = "stop"
+md.en = '''
+## It stops by itself
+
+You already have what stops a bad version: a `readinessProbe` and `maxUnavailable: 0`. The new Pod starts, never passes the probe, and so no old one leaves. The visitors stay with the old version.
+
+What is missing is somebody to tell you. `progressDeadlineSeconds` says how long the change can go without moving forward. After that, `kubectl rollout status` ends with an error. If you do not write it, it is 600: ten minutes looking at a line.
 '''
+md.pt = '''
+## Pára sozinha
+
+Já tens o que trava uma versão má: uma `readinessProbe` e `maxUnavailable: 0`. O Pod novo arranca, nunca passa a sonda, e por isso nenhum antigo sai. As visitas ficam com a versão antiga.
+
+O que falta é alguém que te avise. `progressDeadlineSeconds` diz quanto tempo pode a mudança estar sem avançar. Depois disso, o `kubectl rollout status` acaba com um erro. Se não o escreveres, são 600: dez minutos a olhar para uma linha.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "bad-day"
+code = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 2
+  progressDeadlineSeconds: 10
+  strategy:
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+          readinessProbe:
+            httpGet: {path: /, port: 80}
+            periodSeconds: 1
+
+### bad.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 2
+  progressDeadlineSeconds: 10
+  strategy:
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.28.0-alpine
+          readinessProbe:
+            httpGet: {path: /fish, port: 80}
+            periodSeconds: 1
+
+### $ kubectl apply -f app.yaml
+### $ kubectl rollout status deployment/menu
+### $ kubectl apply -f bad.yaml
+### $ kubectl rollout status deployment/menu
+### $ kubectl get deployment menu -o jsonpath='{.status.availableReplicas}'
+### $ kubectl rollout undo deployment/menu
+### $ kubectl rollout status deployment/menu
+### $ kubectl get deployment menu -o jsonpath='{.spec.template.spec.containers[0].image}'
+'''
+output = '''
+$ kubectl apply -f app.yaml
+deployment.apps/menu created
+$ kubectl rollout status deployment/menu
+deployment "menu" successfully rolled out
+$ kubectl apply -f bad.yaml
+deployment.apps/menu configured
+$ kubectl rollout status deployment/menu
+Waiting for deployment "menu" rollout to finish: 1 out of 2 new replicas have been updated...
+error: deployment "menu" exceeded its progress deadline
+$ kubectl get deployment menu -o jsonpath='{.status.availableReplicas}'
+2
+$ kubectl rollout undo deployment/menu
+deployment.apps/menu rolled back
+$ kubectl rollout status deployment/menu
+deployment "menu" successfully rolled out
+$ kubectl get deployment menu -o jsonpath='{.spec.template.spec.containers[0].image}'
+nginx:1.27.5-alpine
+'''
+note.en = '''
+Read it slowly. The new version asks for `/fish`, a page that does not exist, and is never ready. After 10 seconds, the message. There are still **2** copies for the visitors. Then `undo`, and the old image is back. `kubectl` also prints a long warning: your file still has the bad version. We will talk about that.
+'''
+note.pt = '''
+Lê devagar. A versão nova pergunta por `/fish`, uma página que não existe, e nunca fica pronta. Ao fim de 10 segundos, a mensagem. Continua a haver **2** cópias para as visitas. Depois `undo`, e a imagem antiga está de volta. O `kubectl` também escreve um aviso comprido: o teu ficheiro ainda tem a versão má. Já falamos disso.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "undo"
+md.en = '''
+## Going back
+
+Remember the old ReplicaSet, with zero copies? It is for this. Each version that you send is a **revision**, with a number, and each one keeps its ReplicaSet.
+
+- `kubectl rollout history` shows the revisions;
+- `kubectl rollout undo` goes back to the one before;
+- `--to-revision=1` goes to a certain one.
+
+`revisionHistoryLimit` says how many are kept. Normally 10. With 0, there is no way back.
+'''
+md.pt = '''
+## Voltar atrás
+
+Lembras-te do ReplicaSet antigo, com zero cópias? É para isto. Cada versão que envias é uma **revisão**, com um número, e cada uma guarda o seu ReplicaSet.
+
+- `kubectl rollout history` mostra as revisões;
+- `kubectl rollout undo` volta à anterior;
+- `--to-revision=1` vai para uma certa.
+
+`revisionHistoryLimit` diz quantas se guardam. Normalmente 10. Com 0, não há caminho de volta.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "numbers"
+code = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+
+### new.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.28.0-alpine
+
+### $ kubectl apply -f app.yaml
+### $ kubectl rollout status deployment/menu
+### $ kubectl apply -f new.yaml
+### $ kubectl rollout status deployment/menu
+### $ kubectl rollout undo deployment/menu
+### $ kubectl rollout status deployment/menu
+### $ kubectl rollout history deployment/menu
+'''
+output = '''
+$ kubectl apply -f app.yaml
+deployment.apps/menu created
+$ kubectl rollout status deployment/menu
+deployment "menu" successfully rolled out
+$ kubectl apply -f new.yaml
+deployment.apps/menu configured
+$ kubectl rollout status deployment/menu
+deployment "menu" successfully rolled out
+$ kubectl rollout undo deployment/menu
+deployment.apps/menu rolled back
+$ kubectl rollout status deployment/menu
+deployment "menu" successfully rolled out
+$ kubectl rollout history deployment/menu
+deployment.apps/menu 
+REVISION  CHANGE-CAUSE
+2         <none>
+3         <none>
+'''
+note.en = '''
+There are the revisions 2 and 3, and the 1 is gone. Going back is also a change, so it gets a new number: the 1 became the 3.
+'''
+note.pt = '''
+Estão lá as revisões 2 e 3, e a 1 desapareceu. Voltar atrás também é uma mudança, por isso recebe um número novo: a 1 passou a ser a 3.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "nothing-before"
+code = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+
+### $ kubectl apply -f app.yaml
+### $ kubectl rollout status deployment/menu
+### $ kubectl rollout undo deployment/menu
+'''
+error = "no rollout history found"
+fixed = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+
+### new.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.28.0-alpine
+
+### $ kubectl apply -f app.yaml
+### $ kubectl rollout status deployment/menu
+### $ kubectl apply -f new.yaml
+### $ kubectl rollout status deployment/menu
+### $ kubectl rollout undo deployment/menu
+'''
+note.en = '''
+There is only one revision, so there is nothing before it. With `revisionHistoryLimit: 0` you see the same message, on the worst day to see it.
+'''
+note.pt = '''
+Só há uma revisão, por isso não há nada antes. Com `revisionHistoryLimit: 0` vês a mesma mensagem, no pior dia para a ver.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "the-bad-day"
+code = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 2
+  progressDeadlineSeconds: 10
+  revisionHistoryLimit: 3
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+          readinessProbe:
+            httpGet: {path: /, port: 80}
+
+### $ kubectl apply -f app.yaml
+### $ kubectl rollout status deployment/menu
+'''
+
+[[unit.step.lesson.frames]]
+line = 11
+stack = [
+  { name = "old", value = "2" },
+  { name = "new", value = "1" },
+  { name = "ready", value = "2" },
+]
+[unit.step.lesson.frames.note]
+en = "Imagine that a bad version arrives. One new Pod can start."
+pt = "Imagina que chega uma versão má. Pode arrancar um Pod novo."
+
+[[unit.step.lesson.frames]]
+line = 23
+stack = [
+  { name = "old", value = "2" },
+  { name = "new", value = "1" },
+  { name = "ready", value = "2" },
+]
+[unit.step.lesson.frames.note]
+en = "The probe asks, and the new Pod does not answer. It is not ready."
+pt = "A sonda pergunta, e o Pod novo não responde. Não está pronto."
+
+[[unit.step.lesson.frames]]
+line = 12
+stack = [
+  { name = "old", value = "2" },
+  { name = "new", value = "1" },
+  { name = "ready", value = "2" },
+]
+[unit.step.lesson.frames.note]
+en = "No old one can leave. The change is stopped, and the visitors did not notice."
+pt = "Não pode sair nenhum antigo. A mudança está parada, e as visitas não repararam."
+
+[[unit.step.lesson.frames]]
+line = 7
+stack = [
+  { name = "old", value = "2" },
+  { name = "new", value = "1" },
+  { name = "ready", value = "2" },
+  { name = "message", value = "\"exceeded its progress deadline\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Ten seconds without moving forward. Now you know."
+pt = "Dez segundos sem avançar. Agora já sabes."
+
+[[unit.step.lesson.frames]]
+line = 8
+stack = [
+  { name = "old", value = "2" },
+  { name = "new", value = "0" },
+  { name = "ready", value = "2" },
+]
+[unit.step.lesson.frames.note]
+en = "The version before is kept, so `undo` works. The bad Pod leaves."
+pt = "A versão anterior está guardada, por isso o `undo` funciona. O Pod mau sai."
+
+[[unit.step.lesson]]
+kind = "note"
+id = "the-file"
+tone = "warning"
+md.en = '''
+`undo` changes the cluster, and not your file. The bad version is still in Git, and the next `kubectl apply` sends it again. After the `undo`, correct the file too.
+'''
+md.pt = '''
+O `undo` muda o cluster, e não o teu ficheiro. A versão má continua no Git, e o próximo `kubectl apply` envia-a outra vez. Depois do `undo`, corrige também o ficheiro.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "who-goes-back"
+question.en = "The change exceeds its `progressDeadlineSeconds`. What does Kubernetes do?"
+question.pt = "A mudança passa o seu `progressDeadlineSeconds`. O que faz o Kubernetes?"
+options = [
+  { en = "It goes back to the version before", pt = "Volta à versão anterior" },
+  { en = "It deletes the Deployment", pt = "Apaga o Deployment" },
+  { en = "It only says it, and waits for you", pt = "Só o diz, e espera por ti" },
+]
+answer = 2
+why.en = "It marks the Deployment, and `rollout status` ends with an error. To go back is your decision, or the one of the program that sends the versions."
+why.pt = "Marca o Deployment, e o `rollout status` acaba com um erro. Voltar atrás é decisão tua, ou do programa que envia as versões."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You write", pt = "Escreves" },
+  { en = "On the bad day", pt = "No dia mau" },
+]
+rows = [
+  [
+    { en = "`readinessProbe`", pt = "`readinessProbe`" },
+    { en = "the bad copy is never ready", pt = "a cópia má nunca fica pronta" },
+  ],
+  [
+    { en = "`maxUnavailable: 0`", pt = "`maxUnavailable: 0`" },
+    { en = "no good copy leaves", pt = "nenhuma cópia boa sai" },
+  ],
+  [
+    { en = "`progressDeadlineSeconds: 20`", pt = "`progressDeadlineSeconds: 20`" },
+    { en = "you know after 20 seconds", pt = "sabes ao fim de 20 segundos" },
+  ],
+  [
+    { en = "`revisionHistoryLimit: 3`", pt = "`revisionHistoryLimit: 3`" },
+    { en = "there is a version to go back to", pt = "há uma versão para onde voltar" },
+  ],
+  [
+    { en = "`kubectl rollout undo`", pt = "`kubectl rollout undo`" },
+    { en = "the version before comes back", pt = "volta a versão anterior" },
+  ],
+]
 
 [[unit.step]]
-kind = "drill"
-id = "k8s-d18-deadline"
-title = "Fail fast"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-The Deployment fields that make a bad release harmless and visible.
+kind = "challenge"
+id = "k8s-u18-x1-no-way-back"
+title = "No way back"
+points = 30
+difficulty = 18
+task = "fix"
+intro = "On the bad day, this Deployment would stop the site and keep nothing."
+instructions = '''
+Everything works today, but three settings of this Deployment are a problem for the day of a bad version. **Fix** them:
+
+- during a change there are never fewer than the **4** copies: at most `1` more, and none less;
+- you know in **30** seconds that a change has stopped, and not in one hour;
+- the last **5** versions are kept.
 '''
-prompt = '''
-Type the fragment of the Deployment spec.
+hints = [
+  { en = "`maxSurge` and `maxUnavailable` cannot both be 0: something has to move.", pt = "`maxSurge` e `maxUnavailable` não podem ser os dois 0: alguma coisa tem de se mexer." },
+  { en = "The four numbers are all in `spec`, before `selector`.", pt = "Os quatro números estão todos em `spec`, antes de `selector`." },
+]
+[unit.step.pt]
+title = "Sem caminho de volta"
+intro = "No dia mau, este Deployment parava o site e não guardava nada."
+instructions = '''
+Hoje funciona tudo, mas três definições deste Deployment são um problema para o dia de uma versão má. **Corrige-as**:
+
+- durante uma mudança nunca há menos do que as **4** cópias: no máximo `1` a mais, e nenhuma a menos;
+- sabes em **30** segundos que uma mudança parou, e não numa hora;
+- guardam-se as últimas **5** versões.
 '''
-target = '''
+
+[unit.step.project]
+main = "deployment.yaml"
+readonly = []
+explanation = '''
+With the old numbers, a bad version would remove the four good copies at once, tell you an hour later, and have nothing to go back to.
+'''
+
+[unit.step.project.starter]
+"deployment.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
 spec:
-  replicas: 3
-  progressDeadlineSeconds: 20
-  revisionHistoryLimit: 3
+  replicas: 4
+  progressDeadlineSeconds: 3600
+  revisionHistoryLimit: 0
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      maxUnavailable: 0
-      maxSurge: 1
+      maxSurge: 0
+      maxUnavailable: 4
+  selector:
+    matchLabels:
+      app: orders
+  template:
+    metadata:
+      labels:
+        app: orders
+    spec:
+      containers:
+        - name: orders
+          image: nginx:1.27.5-alpine
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
 '''
-line_comments = [
-  "Part of a Deployment's spec:",
-  "three replicas.",
-  "Report a stalled rollout after 20 s without progress.",
-  "Keep three old ReplicaSets to roll back to.",
-  "How to replace Pods:",
-  "gradually,",
-  "within limits:",
-  "remove an old Pod only after a new one is Ready…",
-  "…one new Pod at a time.",
-]
-explanation = "A release whose Pods never become Ready stalls with 3 old Pods still serving, and is reported after 20 seconds."
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[check]]
+file = "deployment.yaml"
+path = "spec.replicas"
+equals = 4
+message = "Keep the 4 copies."
+
+[[check]]
+file = "deployment.yaml"
+path = "spec.strategy.rollingUpdate"
+equals = { maxSurge = 1, maxUnavailable = 0 }
+message = "With maxUnavailable: 4 all the copies can leave at once. Use maxSurge: 1 and maxUnavailable: 0."
+
+[[check]]
+file = "deployment.yaml"
+path = "spec.progressDeadlineSeconds"
+equals = 30
+message = "3600 seconds are one hour. Use progressDeadlineSeconds: 30."
+
+[[check]]
+file = "deployment.yaml"
+path = "spec.revisionHistoryLimit"
+equals = 5
+message = "With 0 there is nothing to go back to. Use revisionHistoryLimit: 5."
+
+[[check]]
+file = "deployment.yaml"
+path = "spec.template.spec.containers[name=orders].readinessProbe.httpGet"
+equals = { path = "/", port = 80 }
+message = "Keep the readinessProbe: without it, a bad copy counts as ready."
+'''
+
+[unit.step.project.solution]
+"deployment.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
+spec:
+  replicas: 4
+  progressDeadlineSeconds: 30
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: orders
+  template:
+    metadata:
+      labels:
+        app: orders
+    spec:
+      containers:
+        - name: orders
+          image: nginx:1.27.5-alpine
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+'''
 
 [[unit.step]]
-kind = "drill"
-id = "k8s-d18-probe"
-title = "The probe that catches it"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
-intro = '''
-Without a readiness probe, a broken release counts as ready the moment it starts.
+kind = "challenge"
+id = "k8s-u18-x2-ready-for-it"
+title = "Ready for the bad day"
+points = 30
+difficulty = 18
+task = "complete"
+intro = "A patch that makes any Deployment safe to change."
+instructions = '''
+`base` has a simple Deployment, and you cannot change it. **Complete** `prod/safe.yaml`, a patch that adds what a bad day needs:
+
+- the change uses at most `1` copy more, and none less;
+- it says that it stopped after `20` seconds;
+- the container `menu` is only ready when `/` answers on the port `http`. It is asked every `2` seconds.
 '''
-prompt = '''
-Type the container fragment.
-'''
-target = '''
-containers:
-  - name: web
-    image: nginx:1.27.5-alpine
-    ports:
-      - name: http
-        containerPort: 80
-    readinessProbe:
-      httpGet:
-        path: /
-        port: http
-      periodSeconds: 2
-      failureThreshold: 1
-'''
-line_comments = [
-  "The Pod template's containers:",
-  "the web server…",
-  "…on a prepared image.",
-  "It listens on…",
-  "…a port named http…",
-  "…number 80.",
-  "Ready means:",
-  "an HTTP GET…",
-  "…of the page…",
-  "…on that port succeeds,",
-  "asked every 2 seconds;",
-  "one failure and it is not Ready.",
+hints = [
+  { en = "The patch is a Deployment with only what is new: `spec`, and inside it three things.", pt = "O patch é um Deployment só com o que é novo: `spec`, e lá dentro três coisas." },
+  { en = "For the probe, go down through `template`, `spec` and `containers`, to `- name: menu`.", pt = "Para a sonda, desce por `template`, `spec` e `containers`, até `- name: menu`." },
 ]
-explanation = "A release that breaks the page never passes this probe, so with `maxUnavailable: 0` it never replaces a working Pod."
+[unit.step.pt]
+title = "Pronto para o dia mau"
+intro = "Um patch que torna segura a mudança de um Deployment."
+instructions = '''
+A `base` tem um Deployment simples, e não o podes mudar. **Completa** o `prod/safe.yaml`, um patch que acrescenta o que um dia mau precisa:
+
+- a mudança usa no máximo `1` cópia a mais, e nenhuma a menos;
+- diz que parou ao fim de `20` segundos;
+- o contentor `menu` só está pronto quando `/` responde na porta `http`. A pergunta é feita de `2` em `2` segundos.
+'''
+
+[unit.step.project]
+main = "prod/safe.yaml"
+readonly = ["prod/kustomization.yaml", "base/deployment.yaml", "base/kustomization.yaml"]
+explanation = '''
+This patch works for any Deployment with a container `menu`. It is a good example of what an overlay for the real site has, and one for tests does not need.
+'''
+
+[unit.step.project.starter]
+"prod/safe.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+'''
+"prod/kustomization.yaml" = '''
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+patches:
+  - path: safe.yaml
+'''
+"base/deployment.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: menu
+  template:
+    metadata:
+      labels:
+        app: menu
+    spec:
+      containers:
+        - name: menu
+          image: nginx:1.27.5-alpine
+          ports:
+            - name: http
+              containerPort: 80
+'''
+"base/kustomization.yaml" = '''
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - deployment.yaml
+'''
+
+[unit.step.project.tests]
+"checks.toml" = '''
+[[run]]
+cmd = ["kubectl", "kustomize", "prod"]
+save = "rendered.yaml"
+message = "kubectl kustomize prod must build."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "spec.replicas"
+equals = 3
+message = "There are still 3 copies, from the base."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "spec.strategy.rollingUpdate"
+equals = { maxSurge = 1, maxUnavailable = 0 }
+message = "strategy.rollingUpdate has maxSurge: 1 and maxUnavailable: 0."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "spec.progressDeadlineSeconds"
+equals = 20
+message = "It says that it stopped after 20 seconds: progressDeadlineSeconds: 20."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "spec.template.spec.containers"
+len = 1
+message = "There is one container, menu. The patch finds it by its name."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "spec.template.spec.containers[name=menu].image"
+equals = "nginx:1.27.5-alpine"
+message = "The image is still the one of the base."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "spec.template.spec.containers[name=menu].readinessProbe.httpGet"
+equals = { path = "/", port = "http" }
+message = "The readinessProbe asks for / on the port http."
+
+[[check]]
+file = "rendered.yaml"
+doc = { kind = "Deployment" }
+path = "spec.template.spec.containers[name=menu].readinessProbe.periodSeconds"
+equals = 2
+message = "The question is every 2 seconds: periodSeconds: 2."
+'''
+
+[unit.step.project.solution]
+"prod/safe.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+spec:
+  progressDeadlineSeconds: 20
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    spec:
+      containers:
+        - name: menu
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 2
+'''
 
 [[unit.step]]
 kind = "challenge"
@@ -12326,6 +15999,22 @@ makes the "bad release" from your file — the image `nginx:1.28.0-alpine` and a
 "exceeded its progress deadline" while all 3 old Pods stay available. Then the check runs
 `kubectl rollout undo deployment/web` and waits: the Deployment must be back on
 `nginx:1.27.5-alpine` with 3 Ready Pods. (Prepare the course once; this needs Delonix.)
+'''
+hints = [
+  { en = "The starter has the Pods right. The probe and the settings of the change are missing.", pt = "O ficheiro inicial tem os Pods certos. Faltam a sonda e as definições da mudança." },
+  { en = "`progressDeadlineSeconds`, `revisionHistoryLimit` and `strategy` are all in the column of `replicas`.", pt = "`progressDeadlineSeconds`, `revisionHistoryLimit` e `strategy` ficam todos na coluna de `replicas`." },
+]
+[unit.step.pt]
+title = "Uma versão má, sem o site parar"
+intro = "Uma versão estragada chega ao teu Deployment no cluster de prática. Tem de parar sem perder capacidade, ser detectada em segundos, e ser desfeita."
+instructions = '''
+Escreve o `deployment.yaml`: um Deployment `web` com **3** réplicas de Pods com a etiqueta `app: web`, um contentor `web` (imagem `nginx:1.27.5-alpine`, uma porta com o nome `http` na `80`) com uma `readinessProbe` (`httpGet` de `/` em `http`, `periodSeconds: 2`, `failureThreshold: 1`), e as definições que tornam segura uma versão má:
+
+- `strategy.type: RollingUpdate` com `maxUnavailable: 0` e `maxSurge: 1`;
+- `progressDeadlineSeconds: 20`;
+- `revisionHistoryLimit: 3`.
+
+**Ao vivo.** A verificação aplica o teu Deployment e espera por ele. Depois um `kustomization.yaml` escondido faz a «versão má» a partir do teu ficheiro (a imagem `nginx:1.28.0-alpine` e uma sonda em `/healthz`, uma página que o nginx não tem) e aplica-a. O `kubectl rollout status` tem de falhar com «exceeded its progress deadline», com os 3 Pods antigos sempre disponíveis. Depois corre `kubectl rollout undo deployment/web` e espera: o Deployment tem de voltar a `nginx:1.27.5-alpine` com 3 Pods prontos. (Prepara o curso uma vez; isto precisa do Delonix.)
 '''
 
 [unit.step.project]

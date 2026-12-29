@@ -430,7 +430,10 @@ mod tests {
             if let Some(p) = &step.project {
                 files.extend(p.solution.clone());
             }
-            let kustomized = files.iter().any(|(f, _)| f.ends_with("kustomization.yaml"));
+            // O `kustomization.yaml` pode vir dado, só de leitura, no ponto de partida.
+            let given = step.project.iter().flat_map(|p| p.starter.keys());
+            let kustomized = (files.iter().map(|(f, _)| f).chain(given))
+                .any(|f| f.ends_with("kustomization.yaml"));
             for (file, text) in files {
                 // Um remendo do Kustomize é só parte de um objecto.
                 if kustomized && !file.starts_with("base/") {
