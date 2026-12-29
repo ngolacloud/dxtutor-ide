@@ -57,8 +57,8 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K7b | Docker: 1 a 5 (imagens, instruções, ENTRYPOINT e CMD, várias etapas, utilizadores) | 5 | feita (#664, 2026-12-27); provas abaixo |
 | K7c | Docker: 6 a 10 (volumes, redes, Compose, testes de saúde, tamanho e cache) | 5 | feita (#666, 2026-12-27); provas abaixo |
 | K7d | Podman: 1 a 5 (as mesmas matérias, com o que o Podman tem de diferente) | 5 | feita (#674, 2026-12-27); provas abaixo |
-| K7e | Podman: 6 a 10 (volumes, redes e pods, Compose, testes de saúde, tamanho e cache) | 5 | em PR (2026-12-27); provas abaixo |
-| K8a | Kubernetes: o «Correr» das lições, com e sem cluster (avaliador 0.13.0) | código | em PR (2026-12-27); provas abaixo |
+| K7e | Podman: 6 a 10 (volumes, redes e pods, Compose, testes de saúde, tamanho e cache) | 5 | feita (#675, 2026-12-29); provas abaixo |
+| K8a | Kubernetes: o «Correr» das lições, com e sem cluster (avaliador 0.13.0) | código | feita (#676, 2026-12-29); provas abaixo |
 | K8b | Kubernetes: 1 a 6 (objectos, Pods, Deployments, Services, configuração, sondas) | 6 | em PR (2026-12-27); provas abaixo |
 | K8c | Kubernetes: 7 a 11 (recursos, namespaces, Ingress, Kustomize, projecto final) | 5 | em PR (2026-12-28); provas abaixo |
 | K8d | Kubernetes: 12 a 18, no cluster de prática | 7 | por fazer |
@@ -761,8 +761,8 @@ unidade, em formato de projecto com o seu `checks.toml`. Os seis projectos mant�
 pontos, com o enunciado em português e dicas. Os passos de conceito e os exercícios de copiar destas unidades saíram. O curso continua
 com 18 unidades e 72 passos, na 2.1.0 (por publicar).
 
-Antes do merge: publicar o avaliador 0.13.0 (ordem do dono) e fixar o digest dele no `Containerfile` do curso, que ainda aponta para a
-0.11.0, sem o «Correr» destas lições.
+O avaliador 0.13.0 foi publicado por ordem do dono (2026-12-29, tag `grader-v0.13.0`,
+`ghcr.io/ngolacloud/dxtutor-grade:0.13.0@sha256:22ebd6ac…`, atestado, só amd64) e está fixado no `Containerfile` do curso.
 
 1. **Testes automáticos:** com o `kubectl` 1.36.1, pelo caminho do avaliador, os 24 passos das seis unidades: a saída de cada programa é
    a que a lição mostra, os erros citados aparecem, as versões corrigidas correm, as soluções passam e os códigos iniciais falham.
