@@ -64,7 +64,7 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K8d | Kubernetes: 12 a 18, no cluster de prática | 7 | feita (#682, 2026-12-29); provas abaixo |
 | K9a | Dxjs: 1 a 6 (signals, computeds, effects, batch e untrack, donos, contexto e erros) | 6 | feita (#684, 2026-12-29); provas abaixo |
 | K9b | Dxjs: 7 a 12 (um store em módulos, queries, formulários, templates, componentes, a app) | 6 | feita (#687, 2026-12-29); provas abaixo |
-| K9c | Seiva: as 7 unidades (domínio, portas, casos de uso, contrato, web, cinco crates) | 7 | feita (#@@K9c@@, 2026-12-29); provas abaixo |
+| K9c | Seiva: as 7 unidades (domínio, portas, casos de uso, contrato, web, cinco crates) | 7 | feita (#688, 2026-12-29); provas abaixo |
 | K9d1 | Delonix: o «Correr» das lições mostra o que o Delonix lê (avaliador 0.14.0) | código | em PR (2026-12-29); provas abaixo |
 | K9d2 | Delonix: as 9 unidades | 9 | por fazer |
 | K10 | Odoo | 15 | por fazer |

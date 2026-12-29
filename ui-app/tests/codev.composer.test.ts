@@ -1,7 +1,7 @@
 // Compositor do Co-Dev (estilo chat do Claude): domínio puro + o DOM do compositor em
 // jsdom com um host falso. A delegação de cliques é a da feature (`bindActions`).
 import { dictationProblem, installCommand, speechLocale } from "../src/features/codev/domain/dictation";
-import { test, expect, beforeEach } from "vitest";
+import { test, expect, beforeEach, vi } from "vitest";
 import {
   buildPrompt,
   exportMarkdown,
@@ -764,13 +764,14 @@ function paste(t: ReturnType<typeof setup>, files: File[]): void {
   Object.defineProperty(ev, "clipboardData", { value: { files } });
   t.$("#ag-input").dispatchEvent(ev);
 }
-const settle = () => new Promise((r) => setTimeout(r, 30));
+/** Espera que as imagens coladas fiquem anexadas: a leitura (FileReader) demora o que a máquina demorar, nunca um tempo fixo. */
+const attached = (...names: string[]) =>
+  vi.waitFor(() => expect(_composerState().attachments.map((a) => [a.kind, a.name])).toEqual(names.map((n) => ["image", n])), { timeout: 4000, interval: 5 });
 
 test("imagens: colar uma captura anexa-a; segue com a mensagem, à parte do texto", async () => {
   const t = setup();
   paste(t, [new File([PNG], "ecra.png", { type: "image/png" })]);
-  await settle();
-  expect(_composerState().attachments.map((a) => [a.kind, a.name])).toEqual([["image", "ecra.png"]]);
+  await attached("ecra.png");
   expect(t.$("#cc-atts").textContent).toContain("ecra.png");
   t.type("o que falha aqui?");
   t.enter();
@@ -783,11 +784,10 @@ test("imagens: só PNG/JPEG/GIF/WebP até 3,75 MB; com o Co-Dev a trabalhar espe
   const t = setup();
   paste(t, [new File([new Uint8Array(10)], "x.bmp", { type: "image/bmp" })]);
   paste(t, [new File([new Uint8Array(3_750_001)], "big.png", { type: "image/png" })]);
-  await settle();
+  await vi.waitFor(() => expect(t.toasts.join(" | ")).toMatch(/x\.bmp.*PNG.*\| big\.png/), { timeout: 4000, interval: 5 });
   expect(_composerState().attachments).toHaveLength(0);
-  expect(t.toasts.join(" | ")).toMatch(/x\.bmp.*PNG.*\| big\.png/);
   paste(t, [new File([PNG], "a.png", { type: "image/png" })]);
-  await settle();
+  await attached("a.png"); // e só ela: as duas recusadas não entraram entretanto
   t.state.running = true;
   t.type("vê isto");
   t.enter();
