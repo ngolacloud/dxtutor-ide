@@ -205,3 +205,44 @@ fn a_container_lesson_program_that_cannot_run_is_a_validation_error() {
         );
     }
 }
+
+/// Os programas das lições do Delonix lêem-se na validação (ADR-0019 K9d): só os dois comandos que não tocam no motor.
+#[test]
+fn a_delonix_lesson_program_that_cannot_run_is_a_validation_error() {
+    let src = course_dir("delonix");
+    let toml = std::fs::read_to_string(src.join("courses/delonix.toml")).unwrap();
+    let errors = |command: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("courses")).unwrap();
+        std::fs::copy(
+            src.join("dxtutor-plugin.json"),
+            dir.path().join("dxtutor-plugin.json"),
+        )
+        .unwrap();
+        let lesson = format!(
+            "\n[[unit]]\nid = \"dlx-lesson\"\nlevel = \"advanced\"\ntitle = \"L\"\nintro = \"I\"\n\n\
+             [[unit.step]]\nkind = \"concept\"\nid = \"dlx-lesson-c\"\ntitle = \"L\"\npoints = 5\n\n\
+             [[unit.step.lesson]]\nkind = \"run\"\nid = \"r\"\noutput = \"hi\"\ncode = '''\nkind: Pod\n### $ {command}\n'''\n"
+        );
+        std::fs::write(
+            dir.path().join("courses/delonix.toml"),
+            format!("{toml}{lesson}"),
+        )
+        .unwrap();
+        report(dir.path()).errors.join("\n")
+    };
+    assert_eq!(errors("delonix manifest render -f app.yaml"), "");
+    for (command, why) in [
+        ("delonix apply -f app.yaml", "does not run here"),
+        (
+            "delonix manifest render -f web.yaml",
+            "`web.yaml` is not a file of this program",
+        ),
+    ] {
+        let e = errors(command);
+        assert!(
+            e.contains("step `dlx-lesson-c`: block `r`: line 2") && e.contains(why),
+            "{command}: {e}"
+        );
+    }
+}

@@ -64,8 +64,9 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K8d | Kubernetes: 12 a 18, no cluster de prática | 7 | feita (#682, 2026-12-29); provas abaixo |
 | K9a | Dxjs: 1 a 6 (signals, computeds, effects, batch e untrack, donos, contexto e erros) | 6 | feita (#684, 2026-12-29); provas abaixo |
 | K9b | Dxjs: 7 a 12 (um store em módulos, queries, formulários, templates, componentes, a app) | 6 | feita (#687, 2026-12-29); provas abaixo |
-| K9c | Seiva: as 7 unidades (domínio, portas, casos de uso, contrato, web, cinco crates) | 7 | em PR (2026-12-29); provas abaixo |
-| K9d | Delonix | 9 | por fazer |
+| K9c | Seiva: as 7 unidades (domínio, portas, casos de uso, contrato, web, cinco crates) | 7 | feita (#688, 2026-12-29); provas abaixo |
+| K9d1 | Delonix: o «Correr» das lições mostra o que o Delonix lê (avaliador 0.14.0) | código | em PR (2026-12-29); provas abaixo |
+| K9d2 | Delonix: as 9 unidades | 9 | por fazer |
 | K10 | Odoo | 15 | por fazer |
 
 ## Validação
@@ -873,6 +874,30 @@ mudou o `resolve`: pedia publicar outro avaliador.
 3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
 4. **Ao vivo:** não se aplica à fatia; publicar o plugin é uma ordem do dono. Por correr: a imagem do curso com o avaliador 0.13.0
    publicado, que só existe para amd64; o CI constrói-a.
+
+### K9d1 — As lições do Delonix correm (2026-12-29)
+
+A K9d fica dividida, por ordem do dono (2026-12-29), em K9d1 (o código) e K9d2 (as 9 unidades). O «Correr» de uma lição do Delonix só
+lia o YAML e contava os documentos. Agora corre `delonix manifest render` e `delonix compose config`, os dois comandos que as
+verificações já usam: lêem ficheiros, não criam nada e não falam com o motor.
+
+- **O programa** (`tutor_core::delonixlesson`) escreve-se como o de Kubernetes: o texto antes do primeiro `### ` é o `app.yaml` (ou o
+  `compose.yaml`, se tiver `services:` à margem), `### <ficheiro>` começa outro e `### $ <comando>` corre. Sem comandos, cada
+  ficheiro YAML corre com o seu.
+- **A corrida** (`tutor_eval::delonix_lesson`) usa a caixa e as guardas das verificações. A saída e os erros são os do Delonix; só o
+  caminho da pasta temporária passa a `.`, para a lição poder mostrar uma saída certa.
+- **A validação** do plugin recusa um programa com outro comando ou com um ficheiro que não tem.
+
+As lições pedem o avaliador 0.14.0, desta fatia: a imagem dele tem de ser publicada (ordem do dono) antes de o curso a poder fixar.
+
+1. **Testes automáticos:** `cargo test` do `tutor-core`, do `tutor-plugins`, do `tutor-grade`, do `tutor-course-env` e do
+   `tutor-eval`: 703 passaram, e uma falha só desta máquina (`real_tools_run_offline_in_the_sandbox_when_installed`, que pede o
+   Delonix); arch, clippy e fmt a 0.
+2. **Auto-teste na app real:** não se aplica: a app não muda; a corrida é do avaliador, no contentor do curso.
+3. **e2e:** não se aplica: a UI não muda.
+4. **Ao vivo:** feita a 2026-12-29, com o OK do dono para a descarga: o executável oficial do Delonix 0.2.1 (arm64, soma confirmada) num
+   contentor sem rede. Pelo caminho do avaliador, 53 programas de lição, com manifestos e ficheiros de compose certos e errados; os 36
+   passos do curso actual passam, e o teste do `tutor-eval` que falha nesta máquina também. Por provar: o avaliador publicado.
 
 ## Riscos
 

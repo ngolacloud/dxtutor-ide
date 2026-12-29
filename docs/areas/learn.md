@@ -170,15 +170,17 @@ cpp, sql.
   Kubernetes** (K8a; `tutor_core::kubelesson` lê o programa, `tutor_eval::kube_lesson` corre-o) só usa o cluster de prática se
   tiver um comando dele; sem nenhum, o leitor do dxtutor (`tutor_core::manifest`: esquema da v1.36 e referências entre os
   objectos do programa) procura os erros e o `kubectl kustomize` mostra o que se enviaria. O `get` sem `-o` e com `-o jsonpath`
-  é só das lições: o `check_live` recusa-o num `[[live]]`. As unidades
+  é só das lições: o `check_live` recusa-o num `[[live]]`. **O de uma lição do Delonix** (K9d1; `tutor_core::delonixlesson` lê o
+  programa, `tutor_eval::delonix_lesson` corre-o) corre os dois comandos das verificações, `manifest render` e `compose config`, com a
+  mesma caixa e as mesmas guardas; nada fala com o motor. As unidades
   12–18 do Kubernetes são **ao vivo** (`tutor_core::livecheck`: `apply`, `get -o json|yaml`, `rollout status|undo|history`,
   `wait --for=condition`, `logs`; `manifest_problems` antes de cada `apply`: só tipos com namespace, sem `hostPath`/
   `hostPort`/privilegiados, só as imagens do curso) no cluster de prática da IDE no Delonix (acima), num namespace novo
   por avaliação (`dxt-<passo>-…`, apagado no fim); as `[[check]]` que não lêem saídas ao vivo correm antes e, falhando,
   o cluster nem é tocado. As imagens de prática são o `[build] dependencies` (`registo/repo:tag@sha256`,
   `CacheKind::Images`/`Cluster`), puxadas pelo digest no «Prepare course»; a avaliação nunca puxa. Ferramenta em falta
-  = erro com o que instalar. Testes: `cargo test -p tutor-core toolcheck tool_course podcmd containerfile livecheck kubelesson manifest`,
-  `-p tutor-eval tool_runner engine_proxy container_lesson kube_lesson`, `-p tutor-course-env`, `-p tutor-plugins --test tool_courses`,
+  = erro com o que instalar. Testes: `cargo test -p tutor-core toolcheck tool_course podcmd containerfile livecheck kubelesson delonixlesson manifest`,
+  `-p tutor-eval tool_runner engine_proxy container_lesson kube_lesson delonix_lesson`, `-p tutor-course-env`, `-p tutor-plugins --test tool_courses`,
   `tests/learn.tools.test.ts`, `tests/learn.cluster.test.ts`; guia em `docs/plugins/README.md`.
 - **Curso de Odoo (Learn P3c):** `courses/odoo/` (framework `odoo`, linguagem de avaliação `odoo-module`)
   constrói o `l10n_ao` (PGC, impostos, posições fiscais, NIF, províncias) e o `l10n_ao_hr`
