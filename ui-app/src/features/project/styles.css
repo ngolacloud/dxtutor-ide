@@ -196,7 +196,7 @@ details[open]>summary>.pj-chev{transform:rotate(90deg)}
 .pj-more>.pj-hint{margin-top:6px}
 .pj-proc{display:flex;flex-direction:column;gap:10px;margin-top:10px}
 .pj-proc-title{display:flex;align-items:baseline;gap:8px}.pj-proc-mark{width:12px;text-align:center;font-size:var(--fs-sm);color:var(--fg-dim)}
-.pj-proc-step.s-done .pj-proc-mark{color:var(--green)}.pj-proc-step.s-doing .pj-proc-mark{color:var(--accent)}.pj-proc-step.s-attention .pj-proc-mark{color:var(--red)}
+.pj-proc-step.s-done .pj-proc-mark{color:var(--green)}.pj-proc-step.s-doing .pj-proc-mark{color:var(--accent-ink,var(--accent))}.pj-proc-step.s-attention .pj-proc-mark{color:var(--red)}
 .pj-proc-state{font-size:var(--fs-md);color:var(--fg-dim)}
 .pj-proc-items{margin:2px 0 0 20px;padding:0;list-style:none;font-size:var(--fs-md)}.pj-proc-items li{padding:1px 0}.pj-proc-items li.bad{color:var(--red)}
 /* with the panel open and no room for five columns, the columns stack: every issue stays readable and draggable */

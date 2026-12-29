@@ -8,7 +8,7 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 | Fatia | O quê | Ainda por fazer se |
 |---|---|---|
-| K5b ([0019](ADR-0019-cursos-em-licoes.md)) | Swift, unidades 7 a 11 em lições interactivas; depois a K5c | a unidade `sw-u07-optionals` não tem `[[unit.step.lesson]]` no `courses/swift/courses/swift.toml` |
+| K9 ([0019](ADR-0019-cursos-em-licoes.md)) | Dxjs, Seiva e Delonix em lições interactivas, começando pelo Dxjs | a `dxjs-u01-signals` do `courses/dxjs` não tem `[[unit.step.lesson]]` |
 
 O resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
 fatia dela para aqui.
@@ -19,7 +19,7 @@ Uma pergunta de cada vez, com a recomendação primeiro. Nada disto se começa s
 
 | Pergunta | Trava | Recomendação |
 |---|---|---|
-| O agente da conta pode usar as acções do `ide` que mudam algo e o `backlog_propose`, pela aprovação da janela? | as fatias depois da A2d ([0010](ADR-0010-ia-pela-conta-da-pessoa.md), «Paridade com o agente v2») | Só leitura até a A6.5 mostrar que o agente usa o `ide`; depois o `backlog_propose` primeiro |
+| O agente da conta pode usar as acções do `ide` que mudam algo (`work.bind`, `incident.*`, `iac.plan`…), pela aprovação da janela? | as fatias depois da A9 ([0010](ADR-0010-ia-pela-conta-da-pessoa.md), «Paridade com o agente v2») | Só leitura até a A6.5 mostrar que o agente usa o `ide` |
 | Os termos da Anthropic, da Google e da OpenAI permitem o motor «a tua conta» numa versão publicada? | A0 ([0010](ADR-0010-ia-pela-conta-da-pessoa.md)) | Ler as três páginas; até lá fica atrás do interruptor experimental |
 | O rascunho da versão v0.8.0 publica-se ou é substituído? | a próxima versão | Substituir por uma versão nova a partir da main: o rascunho é de 2026-12-16 |
 | O TLS passa do `ring` para o `aws-lc`? | nada, por agora | Esperar: o `ring` só está marcado como a descontinuar |

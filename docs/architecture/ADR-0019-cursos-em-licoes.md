@@ -45,15 +45,23 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K4d | SQL: engenharia, `sql-udb1` a `sql-udb6` | 6 | feita (#641, 2026-12-27); provas abaixo |
 | K4e | SQL: 16 a 22 (CTE, CTE recursivas, janelas, JSON, datas, triggers) | 7 | feita (#643, 2026-12-27); provas abaixo |
 | K4f | SQL: 23 a 28 (optimização, hierarquias, falhas e sequências, tabelas dinâmicas, limpeza, análise) | 6 | feita (#645, 2026-12-27); provas abaixo |
-| K5a | Swift: 1 a 6 (básico) | 6 | em PR (2026-12-27); provas abaixo |
-| K5b | Swift: 7 a 11 (opcionais, colecções e as suas operações, estruturas, classes) | 5 | por fazer |
-| K5c | Swift: 12 a 16 (enumerações, protocolos, closures, erros, genéricos) | 5 | por fazer |
-| K5d | Swift: 17 a 21 (JSON, datas, tratar texto, igualdade e hash, tipos de valor) | 5 | por fazer |
-| K5e | Swift: 22 a 28 (async/await, grupos de tarefas, actores, sequências assíncronas, result builders, ARC, iteradores) | 7 | por fazer |
-| K5f | Swift: 29 a 34 (estruturas de dados e algoritmos) | 6 | por fazer |
-| K6 | Django | 9 | por fazer |
-| K7 | Docker e Podman | 10 + 10 | por fazer |
-| K8 | Kubernetes | 18 | por fazer |
+| K5a | Swift: 1 a 6 (básico) | 6 | feita (#653, 2026-12-27); provas abaixo |
+| K5b | Swift: 7 a 11 (opcionais, colecções e as suas operações, estruturas, classes) | 5 | feita (#654, 2026-12-27); provas abaixo |
+| K5c | Swift: 12 a 16 (enumerações, protocolos, closures, erros, genéricos) | 5 | feita (#656, 2026-12-27); provas abaixo |
+| K5d | Swift: 17 a 21 (JSON, datas, tratar texto, igualdade e hash, tipos de valor) | 5 | feita (#657, 2026-12-27); provas abaixo |
+| K5e | Swift: 22 a 28 (async/await, grupos de tarefas, actores, sequências assíncronas, result builders, ARC, iteradores) | 7 | feita (#658, 2026-12-27); provas abaixo |
+| K5f | Swift: 29 a 34 (estruturas de dados e algoritmos) | 6 | feita (#659, 2026-12-27); provas abaixo |
+| K6a | Django: 1 a 5 (vistas e URLs, modelos e migrações, o ORM, templates, formulários) | 5 | feita (#661, 2026-12-27); provas abaixo |
+| K6b | Django: 6 a 9 (o admin, testar, API em JSON, projecto final) | 4 | feita (#662, 2026-12-27); provas abaixo |
+| K7a | Docker e Podman: o «Correr» das lições constrói e corre (avaliador 0.12.0) | código | feita (#663, 2026-12-27); provas abaixo |
+| K7b | Docker: 1 a 5 (imagens, instruções, ENTRYPOINT e CMD, várias etapas, utilizadores) | 5 | feita (#664, 2026-12-27); provas abaixo |
+| K7c | Docker: 6 a 10 (volumes, redes, Compose, testes de saúde, tamanho e cache) | 5 | feita (#666, 2026-12-27); provas abaixo |
+| K7d | Podman: 1 a 5 (as mesmas matérias, com o que o Podman tem de diferente) | 5 | feita (#674, 2026-12-27); provas abaixo |
+| K7e | Podman: 6 a 10 (volumes, redes e pods, Compose, testes de saúde, tamanho e cache) | 5 | feita (#675, 2026-12-29); provas abaixo |
+| K8a | Kubernetes: o «Correr» das lições, com e sem cluster (avaliador 0.13.0) | código | feita (#676, 2026-12-29); provas abaixo |
+| K8b | Kubernetes: 1 a 6 (objectos, Pods, Deployments, Services, configuração, sondas) | 6 | feita (#677, 2026-12-29); provas abaixo |
+| K8c | Kubernetes: 7 a 11 (recursos, namespaces, Ingress, Kustomize, projecto final) | 5 | feita (#679, 2026-12-29); provas abaixo |
+| K8d | Kubernetes: 12 a 18, no cluster de prática | 7 | em PR (2026-12-28); provas abaixo |
 | K9 | Dxjs, Seiva e Delonix | 12 + 7 + 9 | por fazer |
 | K10 | Odoo | 30 | por fazer |
 
@@ -108,7 +116,7 @@ id, os testes, a solução e o código inicial, e os exercícios de copiar saír
 
 ### K1d — C#, unidades 17 a 21 (2026-12-26)
 
-Cinco lições em inglês e pt-AO (32 programas) e 15 desafios. Como nas anteriores, o primeiro desafio de cada unidade mantém o
+Cinco lições em inglês e pt-AO (27 programas) e 15 desafios. Como nas anteriores, o primeiro desafio de cada unidade mantém o
 id, os testes, a solução e o código inicial, e os exercícios de copiar saíram. O curso passa a 149 passos; o plugin continua na
 2.1.0, ainda por publicar.
 
@@ -436,7 +444,7 @@ copiar destas unidades saíram. O curso passa de 155 para 149 passos, e o plugin
 
 ### K4e — SQL, unidades 16 a 22 (2026-12-27)
 
-Sete lições em inglês e pt-AO (32 programas) e 21 desafios: `WITH`, recursão, janelas, JSON, datas e gatilhos. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os pontos; os exercícios de
+Sete lições em inglês e pt-AO (27 programas) e 21 desafios: `WITH`, recursão, janelas, JSON, datas e gatilhos. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os pontos; os exercícios de
 copiar destas unidades saíram. O curso passa de 149 para 142 passos, e o plugin continua na 2.1.0, ainda por publicar.
 
 1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso, com as opções sem rede (arm64): 142 passaram, 0
@@ -481,6 +489,331 @@ copiar destas unidades saíram. O curso passa de 170 para 164 passos, com a apre
 2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
 3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
 4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K5b — Swift, unidades 7 a 11 (2026-12-27)
+
+Cinco lições em inglês e pt-AO (27 programas) e 15 desafios: opcionais, colecções, operações sobre colecções, estruturas, classes. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os pontos; os exercícios de
+copiar destas unidades saíram. O curso passa de 164 para 159 passos, e o plugin continua na 2.1.0, ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso (Swift 6.4.3), com as opções sem rede (arm64): 159
+   passaram, 0 falharam; `dxt plugin validate courses/swift --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do
+   `tutor-core`, do `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: as respostas das quatro perguntas que se podem correr e a
+   saída de cada desenho passo a passo foram corridas no contentor, os 15 códigos iniciais falham nos testes, e as mensagens de
+   erro que as lições citam são as do compilador. Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K5c — Swift, unidades 12 a 16 (2026-12-27)
+
+Cinco lições em inglês e pt-AO (25 programas) e 15 desafios: enumerações, protocolos, closures, erros, genéricos. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os pontos; os exercícios de
+copiar destas unidades saíram. O curso passa de 159 para 154 passos, e o plugin continua na 2.1.0, ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso (Swift 6.4.3), com as opções sem rede (arm64): 154
+   passaram, 0 falharam; `dxt plugin validate courses/swift --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do
+   `tutor-core`, do `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: a resposta da pergunta que se pode correr e a
+   saída de cada desenho passo a passo foram corridas no contentor, os 15 códigos iniciais falham nos testes, e as mensagens de
+   erro que as lições citam são as do compilador. Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K5d — Swift, unidades 17 a 21 (2026-12-27)
+
+Cinco lições em inglês e pt-AO (26 programas) e 15 desafios: JSON, datas, tratar texto, igualdade e hash, tipos de valor. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os pontos; os exercícios de
+copiar destas unidades saíram. O curso passa de 154 para 149 passos, e o plugin continua na 2.1.0, ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso (Swift 6.4.3), com as opções sem rede (arm64): 149
+   passaram, 0 falharam; `dxt plugin validate courses/swift --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do
+   `tutor-core`, do `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: a saída de cada desenho passo a passo foi corrida no contentor,
+   os 15 códigos iniciais falham nos testes, e as mensagens de
+   erro que as lições citam são as do compilador. Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K5e — Swift, unidades 22 a 28 (2026-12-27)
+
+Sete lições em inglês e pt-AO (35 programas) e 21 desafios: async/await, grupos de tarefas, actores, sequências assíncronas, result builders, ARC, iteradores. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os pontos; os exercícios de
+copiar destas unidades saíram. O curso passa de 149 para 142 passos, e o plugin continua na 2.1.0, ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso (Swift 6.4.3), com as opções sem rede (arm64): 142
+   passaram, 0 falharam; `dxt plugin validate courses/swift --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do
+   `tutor-core`, do `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: a saída de cada desenho passo a passo foi corrida no contentor,
+   os 21 códigos iniciais falham nos testes, e as mensagens de
+   erro que as lições citam são as do compilador. Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K5f — Swift, unidades 29 a 34, e o curso completo (2026-12-27)
+
+Seis lições em inglês e pt-AO (26 programas) e 18 desafios: pilhas e filas, listas ligadas, tabelas de hash, árvores de pesquisa,
+ordenar e procurar, recursão e programação dinâmica. Com esta fatia as 34 unidades do curso são lições, e a apresentação e o
+README passam a dizê-lo. O primeiro desafio de cada unidade mantém o id, o código inicial, os testes, a solução e os pontos; os
+exercícios de copiar que restavam saíram. O curso passa de 142 para 136 passos, e o plugin continua na 2.1.0, ainda por publicar.
+
+1. **Testes automáticos:** `dxtutor-grade --check` na imagem do curso (Swift 6.4.3), com as opções sem rede (arm64): 136
+   passaram, 0 falharam; `dxt plugin validate courses/swift --strict`: 0 avisos; `ui:test` 2828/2828; `cargo test` do
+   `tutor-core`, do `tutor-plugins` e do `tutor-grade` 131/131; arch, formato, lint, clippy e fmt a 0. À parte: a saída de cada
+   desenho passo a passo foi corrida no contentor, os 18 códigos iniciais falham nos testes, e as mensagens de erro que as
+   lições citam são as do compilador. Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K6a — Django, unidades 1 a 5 (2026-12-27)
+
+Cinco lições em inglês e pt-AO (32 programas) e 10 desafios de um só ficheiro: vistas e URLs, modelos e migrações, o ORM, templates,
+formulários. Cada unidade continua a acabar no seu projecto Django, com o mesmo id, ficheiros, testes, solução e pontos, agora com
+o enunciado em português e dicas. Os passos de conceito e os exercícios de copiar destas unidades saíram; o curso continua com 36
+passos. O plugin passa à 2.1.0 (por publicar) e a imagem ao avaliador 0.11.0, porque as lições pedem o 0.9.0 ou mais novo.
+
+1. **Testes automáticos:** `dxtutor-grade --check` numa imagem com o mesmo Python 3.12 e o mesmo Django 5.2.19 (pelos sha256 do
+   curso), com as opções sem rede (arm64): 36 passaram, 0 falharam; `dxt plugin validate courses/django --strict`: 0 avisos;
+   `ui:test` 2828/2828; `cargo test` do `tutor-core`, do `tutor-plugins` e do `tutor-grade` 131/131, e o `django_course` do
+   `tutor-cli` 2/2; arch, formato, lint, clippy e fmt a 0. À parte: a saída de cada desenho passo a passo foi corrida no
+   contentor, os 10 códigos iniciais novos falham nos testes, e as mensagens de erro que as lições citam são as do Django. Lições
+   e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+A regra do `tutor-core` para as unidades de lições pedia um `gabarito` a cada desafio; num passo de projecto a solução está em
+`project`, por isso a regra passa a exigi-lo só aos outros.
+
+Por fazer fora da fatia: a explicação da solução de um passo de projecto (`project.explanation`) só existe em inglês, porque o
+formato não tem campo para a tradução.
+
+### K6b — Django, unidades 6 a 9 (2026-12-27)
+
+Quatro lições em inglês e pt-AO (23 programas) e 8 desafios de um só ficheiro: o admin, testar código Django, uma API em JSON, e as
+peças do projecto final (validadores, médias, `commit=False`, `transaction.atomic`). Os quatro projectos mantêm o id, os ficheiros,
+os testes, a solução e os pontos, com o enunciado em português e dicas. Os passos de conceito e os exercícios de copiar que restavam
+saíram: as 9 unidades são lições, a apresentação e o README passam a dizê-lo, e o curso continua com 36 passos, na 2.1.0 (por
+publicar).
+
+1. **Testes automáticos:** `dxtutor-grade --check` numa imagem com o mesmo Python 3.12 e o mesmo Django 5.2.19 (pelos sha256 do
+   curso), com as opções sem rede (arm64): 36 passaram, 0 falharam; `dxt plugin validate courses/django --strict`: 0 avisos;
+   `ui:test` 2828/2828; `cargo test` do `tutor-core`, do `tutor-plugins` e do `tutor-grade` 131/131, e o `django_course` do
+   `tutor-cli` 2/2; arch, formato, lint, clippy e fmt a 0. À parte: a saída de cada desenho passo a passo foi corrida no
+   contentor, os 8 códigos iniciais novos falham nos testes, e as mensagens de erro que as lições citam são as do Django. Lições
+   e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K7a — O «Correr» das lições de contentores (2026-12-27)
+
+Decisão do dono (2026-12-27): numa lição de Docker ou de Podman, o «Correr» constrói a imagem e corre o contentor no motor da
+máquina, pelo mesmo caminho dos projectos, em vez de só ler o Dockerfile. Um programa é um só texto: o Dockerfile, os outros ficheiros
+(`### menu.txt`) e os comandos (`### $ docker run --rm app`), que o aluno também pode mudar. `tutor_core::podlesson` lê-o,
+`tutor_eval::container_lesson` corre-o comando a comando, e quem decide o que chega ao motor continua a ser a IDE
+(`tutor_course_env::practice`): as mesmas imagens, a mesma gramática, sem rede, com limites, e tudo apagado no fim. Sem o motor,
+responde `LIVE_UNAVAILABLE`. O `dxt plugin validate` lê os programas e o `dxt plugin test` corre-os. O formato está em
+`docs/plugins/README.md`. A prova de um curso usava um só espaço no motor para tudo: um volume ou o nome de um contentor passava de um
+programa para o seguinte, e da solução para o código inicial, que assim podia falhar pelo motivo errado. Agora cada programa e cada
+avaliação da prova tem a sua corrida (`EngineCall.run`), como quando o aluno carrega em Correr. Os cursos não mudam nesta fatia: os exercícios que ainda têm continuam só a ler-se.
+
+A K7 fica dividida em K7a (o código), K7b e K7c (Docker) e K7d e K7e (Podman). As lições pedem o avaliador 0.12.0, desta fatia: a
+imagem dele tem de ser publicada (ordem do dono) antes de os dois cursos a poderem fixar.
+
+1. **Testes automáticos:** `cargo test` do `tutor-core`, do `tutor-plugins`, do `tutor-grade` e do `tutor-course-env` sem falhas. No
+   `tutor-eval`, 485 passaram e 2 falharam no macOS, e falham igual sem esta fatia: o limite de memória
+   (`a_execucao_medida_contem_uma_bomba_de_memoria`) e o `delonix` sem máquina criada
+   (`real_tools_run_offline_in_the_sandbox_when_installed`). Dois testes de tempo (`real_growth_fits_quadratic`,
+   `real_reading_grows_with_the_work`) falharam com a carga da máquina acima de 80 e passaram 3 em 3 com ela mais calma. `ui:test` 2828/2828; arch, formato, lint e fmt a 0.
+   Num Docker a sério (29.10.2, arm64, com a Alpine 3.22 fixada pelo digest), `lesson_real`: construir e correr, um ficheiro que
+   falta, um `RUN` que falha, um servidor em segundo plano com um cliente, um volume entre dois contentores, e uma imagem e dois
+   comandos recusados; nada ficou no motor.
+2. **Auto-teste na app real:** não se aplica: a app não muda; o `run_lesson` já oferecia o motor nos cursos de contentores.
+3. **e2e:** `learn-lesson` 2/2 (o leitor não muda).
+4. **Ao vivo:** não se aplica à fatia: ainda não há lições de contentores. Por provar: o Podman (nesta máquina a VM está parada; o CI
+   corre-o em Linux quando houver lições) e o avaliador publicado.
+
+### K7b — Docker, unidades 1 a 5 (2026-12-27)
+
+Cinco lições em inglês e pt-AO (30 programas), as primeiras que constroem e correm contentores: imagens e camadas, instruções,
+`ENTRYPOINT` e `CMD`, várias etapas, utilizadores. Dez desafios novos, dois por unidade, em formato de projecto com o seu
+`checks.toml`: um para corrigir e um para completar. Os cinco projectos mantêm o id, os ficheiros, as verificações, a solução e os
+pontos, com o enunciado em português e dicas. Os passos de conceito e os exercícios de copiar destas unidades saíram. O curso
+continua com 40 passos, na 2.1.0 (por publicar). O teste da forma dos cursos de contentores (`tutor-core`) aceita as duas formas de
+unidade, porque o de Kubernetes ainda usa a antiga (K8).
+
+O avaliador 0.12.0 foi publicado por ordem do dono (2026-12-28, tag `grader-v0.12.0`,
+`ghcr.io/ngolacloud/dxtutor-grade:0.12.0@sha256:774541f1…`, atestado, só amd64) e está fixado no `Containerfile` do curso, que
+apontava para a 0.10.0, sem o «Correr» das lições.
+
+O CI apanhou num Podman o que o Docker deixava passar: sem privilégios (`--cap-drop=ALL`), o `root` de um contentor do Podman não
+grava na raiz (`/note.txt: Permission denied`). Um programa de uma lição que grava em execução usa o `/tmp`. O CI apanhou
+o mesmo em dois programas da K7c (o `limits` da unidade 8 e o `exit-code` da 9), corrigidos; as escritas dos `RUN` não têm este limite.
+
+1. **Testes automáticos:** num Docker a sério (29.10.2, arm64), pelo caminho da IDE, os 20 passos das cinco unidades: a saída de cada programa é
+   a que a lição mostra, os erros citados aparecem, as soluções passam e os códigos iniciais falham; nada ficou no motor.
+   `dxt plugin validate courses/docker --strict`: 0 avisos; `cargo test` do `tutor-core`, do `tutor-plugins` e do `tutor-grade` sem
+   falhas; `ui:test` 2828/2828; arch, formato, lint, clippy (`tutor-core`) e fmt a 0. Lições e enunciados desenhados pelo leitor da
+   app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor não muda).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono. Por provar: o
+   Podman (a VM desta máquina está parada; o CI corre-o em Linux).
+
+### K7c — Docker, unidades 6 a 10 (2026-12-27)
+
+Cinco lições em inglês e pt-AO (25 programas): volumes, redes, Compose, testes de saúde, tamanho e cache. Dez desafios novos, dois por
+unidade. Os cinco projectos mantêm o id, os ficheiros, a solução e os pontos, com o enunciado em português e dicas.
+As verificações também ficam, menos no projecto 10, que tinha dois defeitos. O tamanho da imagem não serve de medida: o Docker com o
+armazenamento do containerd (o de uma instalação nova do 29) soma as camadas comprimidas, e a solução passava dos 65 MB; agora mede-se
+a camada do passo lento (menos de 10 MB). E uma resposta com a ordem errada passava à segunda tentativa, porque a cache já tinha essa
+construção: agora compara-se também a hora do ficheiro que o passo criou. No curso de Podman só muda a segunda: ver na K7e.
+O curso de Docker fica todo em lições, com os mesmos 40 passos, na 2.1.0 (por publicar).
+
+O Compose não se corre, como já acontecia no projecto: criaria redes e abriria portas na máquina da pessoa. A lição di-lo, e corre à
+mão os comandos que ele faria. As redes com nome e o `-p` também só se explicam. O `docker healthcheck run` não existe no Docker (é a
+IDE que o faz): a lição di-lo, e as saídas que ela mostra vêm do `docker exec`.
+
+1. **Testes automáticos:** num Docker a sério (29.10.2, arm64), pelo caminho da IDE, os 20 passos das cinco unidades: a saída de cada programa é
+   a que a lição mostra, os erros citados aparecem, as soluções passam e os códigos iniciais falham, cada um num motor limpo; nada ficou
+   no motor. `dxt plugin validate courses/docker --strict`: 0 avisos; `cargo test` do `tutor-core`, do `tutor-plugins` e do
+   `tutor-grade` sem falhas; `ui:test` 2828/2828; arch, formato, lint e fmt a 0. Lições e enunciados desenhados pelo leitor da app
+   nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor não muda).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono. Por provar: o
+   Podman (a VM desta máquina está parada; o CI corre-o em Linux).
+
+### K7d — Podman, unidades 1 a 5 (2026-12-27)
+
+Cinco lições em inglês e pt-AO (30 programas) e dez desafios novos, dois por unidade. As matérias, os programas e os desafios curtos são os
+da K7b, escritos com `podman` e `Containerfile`: quem faz um dos cursos não precisa do outro. O que é diferente no Podman está nas
+lições: os nomes completos das imagens e o `localhost/`, nenhum serviço central, o `root` do contentor que cá fora é o utilizador da
+pessoa, o `--no-cache` com o `--build-arg` (o Buildah 1.33 pode trazer da cache um `ENV` antigo) e os sítios temporários que o
+`--read-only` deixa abertos. Os cinco projectos são os que o curso já tinha, com o mesmo id, ficheiros, verificações, solução e
+pontos, e agora com o enunciado em português e dicas. O curso continua com 10 unidades e 40 passos, na 2.1.0 (por publicar).
+
+O `Containerfile` deste curso também fixa o avaliador 0.12.0 publicado.
+
+1. **Testes automáticos:** os 20 passos das cinco unidades num Docker a sério (29.10.2, arm64), pelo caminho da IDE, com uma cópia do
+   curso traduzida para `docker`: a saída de cada programa é a que a lição mostra, os erros citados aparecem, as soluções passam e
+   os códigos iniciais falham; nada ficou no motor. **Não prova o Podman**: a VM desta máquina está parada, e é o CI que corre o
+   curso num Podman sem root, em Linux, antes do merge. `dxt plugin validate courses/podman --strict`: 0 avisos; `cargo test` do
+   `tutor-core`, do `tutor-plugins` e do `tutor-grade` sem falhas; `ui:test` 2828/2828; arch, formato, lint e fmt a 0. Lições e
+   enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor não muda).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K7e — Podman, unidades 6 a 10 (2026-12-27)
+
+Cinco lições em inglês e pt-AO (26 programas) e dez desafios curtos novos: as matérias, os programas e os desafios da K7c, escritos com
+`podman`. O que é diferente está nas lições: os pods, as portas abaixo da 1024 sem root, o programa ajudante do `podman compose`, os
+segredos, o `podman healthcheck run`, e o `HEALTHCHECK` que o formato OCI deita fora sem o `--format docker` (um programa da lição
+mostra o erro). Os cinco projectos mantêm o id, os ficheiros, a solução e os pontos, com o enunciado em português e dicas. O curso de
+Podman fica todo em lições, com os mesmos 40 passos, na 2.1.0 (por publicar).
+
+As verificações também ficam, com uma a mais no projecto 10: a hora do ficheiro que o passo lento criou, porque uma resposta com a ordem
+errada podia passar à segunda tentativa, com a cache já cheia. O limite de 65 MB fica: o Podman conta o tamanho sem compressão, e o curso
+só corre no Podman.
+
+1. **Testes automáticos:** os 20 passos das cinco unidades num Docker a sério (29.10.2, arm64), pelo caminho da IDE, com uma cópia do
+   curso traduzida para `docker`: a saída de cada programa é a que a lição mostra, os erros citados aparecem, as soluções passam e
+   os códigos iniciais falham; nada ficou no motor. A cópia não leva o que só o Podman faz (o programa do formato OCI e as verificações
+   OCI do projecto 9) e sobe o limite de tamanho do projecto 10, que o Docker conta de outra maneira. **Não prova o Podman**: a VM
+   desta máquina está parada, e é o CI que corre o curso num Podman sem root, em Linux, antes do merge. `dxt plugin validate
+   courses/podman --strict`: 0 avisos; `cargo test` do `tutor-core`, do `tutor-plugins` e do `tutor-grade` sem falhas; `ui:test`
+   2828/2828; arch, formato, lint e fmt a 0. Lições e enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor não muda).
+4. **Ao vivo:** não se aplica à fatia; instalar o curso novo pede a publicação do plugin, que é uma ordem do dono.
+
+### K8a — O «Correr» das lições de Kubernetes (2026-12-27)
+
+Decisão do dono (2026-12-27): «Misto». Nas unidades 1 a 11 o «Correr» funciona sem cluster, porque hoje elas não pedem o Delonix nem
+descargas; nas 12 a 18 corre no cluster de prática. O que decide é o programa: só um comando do cluster (`### $ kubectl apply …`) o usa.
+`tutor_core::kubelesson` lê o texto (os manifestos, `### ficheiro`, `### $ comando`) e `tutor_eval::kube_lesson` corre-o:
+
+- **Sem cluster:** o leitor do dxtutor (`tutor_core::manifest`) procura o que o Kubernetes recusaria (campos, tipos, valores, selectores)
+  e o que ele aceitaria sem funcionar (um Service sem Pods, uma chave que o ConfigMap não tem); depois o `kubectl kustomize` mostra o que
+  se enviaria. O esquema é escrito à mão, da v1.36, só com os tipos do curso: a saída diz sempre que foi o dxtutor a ler, e a lição
+  não pode dar essa frase como do Kubernetes. Lê o YAML como o `kubectl` (`on` sem aspas é um booleano, `0644` é octal).
+- **Com cluster:** cada comando vai à IDE, num namespace novo apagado no fim, com as mesmas regras dos `[[live]]`. O `get` ganha a tabela
+  (sem `-o`) e o `-o jsonpath`, só de leitura e só nas lições. Um `rollout status` que falha a meio não pára o programa, para uma
+  lição poder mostrar uma versão má e desfazê-la.
+
+A K8 fica dividida em K8a (o código), K8b (1 a 6), K8c (7 a 11) e K8d (12 a 18). As lições pedem o avaliador 0.13.0, desta fatia: a
+imagem dele tem de ser publicada (ordem do dono) antes de o curso a poder fixar.
+
+1. **Testes automáticos:** `cargo test` do `tutor-core`, do `tutor-plugins`, do `tutor-grade` e do `tutor-course-env`: 184 passaram,
+   0 falharam. Todos os manifestos que o curso dá como certos passam no leitor. No `tutor-eval`, 492 passaram e 2 falharam nesta
+   máquina, por razões de fora da fatia: o `delonix` sem máquina criada (`real_tools_run_offline_in_the_sandbox_when_installed`) e o
+   `field-offset` 0.3.6, retirado do crates.io nesse dia (`real_cargo_report_offline`). Testes `learn` da UI 111/111; arch, formato,
+   lint e fmt a 0. A parte com cluster está provada com um cluster de papel, não com um Kubernetes a sério.
+2. **Auto-teste na app real:** não se aplica: a app não muda; o `run_lesson` já oferecia o cluster no curso de Kubernetes.
+3. **e2e:** não se aplica: a UI não muda.
+4. **Ao vivo:** por provar no cluster de prática, com a K8d: criá-lo e descarregar as imagens pede o OK do dono.
+
+### K8b — Kubernetes, unidades 1 a 6 (2026-12-27)
+
+Seis lições em inglês e pt-AO (34 programas), todas sem cluster: objectos e YAML, Pods, etiquetas e Deployments, Services, ConfigMaps e
+Secrets, sondas. O «Correr» usa o leitor do dxtutor e o `kubectl kustomize` (K8a); cada lição diz de quem é a mensagem, e distingue o
+que o Kubernetes recusa do que aceita sem funcionar (um Service sem Pods, uma chave que não existe). Doze desafios novos, dois por
+unidade, em formato de projecto com o seu `checks.toml`. Os seis projectos mantêm o id, os ficheiros, as verificações, a solução e os
+pontos, com o enunciado em português e dicas. Os passos de conceito e os exercícios de copiar destas unidades saíram. O curso continua
+com 18 unidades e 72 passos, na 2.1.0 (por publicar).
+
+O avaliador 0.13.0 foi publicado por ordem do dono (2026-12-29, tag `grader-v0.13.0`,
+`ghcr.io/ngolacloud/dxtutor-grade:0.13.0@sha256:22ebd6ac…`, atestado, só amd64) e está fixado no `Containerfile` do curso.
+
+1. **Testes automáticos:** com o `kubectl` 1.36.1, pelo caminho do avaliador, os 24 passos das seis unidades: a saída de cada programa é
+   a que a lição mostra, os erros citados aparecem, as versões corrigidas correm, as soluções passam e os códigos iniciais falham.
+   `dxt plugin validate courses/kubernetes --strict`: 0 avisos; `cargo test` do `tutor-core`, do `tutor-plugins`, do `tutor-grade` e do
+   `tutor-course-env` sem falhas; `ui:test` 2837/2837; arch, formato, lint e fmt a 0. Lições e enunciados desenhados pelo leitor da app
+   nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** não se aplica: o leitor de lições não muda.
+4. **Ao vivo:** não se aplica à fatia: estas unidades não usam cluster. Por provar: o avaliador publicado.
+
+### K8c — Kubernetes, unidades 7 a 11 (2026-12-28)
+
+Cinco lições em inglês e pt-AO (25 programas), todas sem cluster: pedidos e limites, namespaces e quotas, Ingress, Kustomize e o projecto
+final (definições geradas e patches). As de Kustomize correm `kubectl kustomize` sobre uma base e um overlay, com vários ficheiros no
+mesmo programa. Dez desafios novos, dois por unidade; os cinco projectos mantêm o id, os ficheiros, as verificações, a solução e os
+pontos, com o enunciado em português e dicas. Os passos de conceito e os exercícios de copiar destas unidades saíram. O curso continua
+com 18 unidades e 72 passos, na 2.1.0 (por publicar).
+
+1. **Testes automáticos:** com o `kubectl` 1.36.1, pelo caminho do avaliador, os 20 passos das cinco unidades: a saída de cada
+   programa é a que a lição mostra, os erros citados aparecem, as versões corrigidas correm, as soluções passam e os códigos
+   iniciais falham. `dxt plugin validate courses/kubernetes --strict`: 0 avisos; `cargo test` do `tutor-core`, do `tutor-plugins`,
+   do `tutor-grade` e do `tutor-course-env` sem falhas; `ui:test` 2844/2844; arch, formato, lint e fmt a 0. Lições e enunciados
+   desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** não se aplica: o leitor de lições não muda.
+4. **Ao vivo:** não se aplica: estas unidades não usam cluster. Por provar: o avaliador publicado.
+
+### K8d — Kubernetes, unidades 12 a 18, no cluster de prática (2026-12-28)
+
+Sete lições em inglês e pt-AO (31 programas), que correm num Kubernetes a sério: mudar de versão, Services com endereços, sondas, Jobs,
+configuração montada, limites aplicados e voltar atrás. Catorze desafios novos, dois por unidade, que se verificam sem cluster; os
+sete projectos mantêm o id, os ficheiros, as verificações, a solução e os pontos, com o enunciado em português e dicas. Os passos de
+conceito e os exercícios de copiar destas unidades saíram: o curso inteiro está em lições, com 18 unidades e 72 passos, na 2.1.0 (por
+publicar).
+
+O digest do `busybox:1.37.0` mudou no curso: a imagem oficial foi reconstruída a 2026-12-09 com a mesma tag, e a preparação puxa pela
+tag e recusa um digest diferente do fixado. Volta a acontecer quando uma das outras tags for reconstruída.
+
+1. **Testes automáticos:** `dxt plugin validate courses/kubernetes --strict`: 0 avisos; `cargo test` do `tutor-core`, do `tutor-plugins`, do
+   `tutor-grade` e do `tutor-course-env` sem falhas; `ui:test` 2844/2844; arch, formato, lint e fmt a 0. Lições e enunciados
+   desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** não se aplica: o leitor de lições não muda.
+4. **Ao vivo:** feita a 2026-12-28, com o OK do dono, num cluster de prática com o Kubernetes 1.36.4 criado pelo código da IDE
+   (`PracticeCluster`) com o Delonix 0.2.1, no Linux da máquina do Delonix de um Mac: os 28 passos das sete unidades. A saída de cada
+   programa é a que a lição mostra, os erros citados aparecem, as versões corrigidas correm; nos sete projectos a solução passa e o
+   código inicial falha. Por provar: o avaliador publicado e o «Correr» na janela.
+
+**Defeito encontrado, já corrigido (#660):** num Mac o cluster de prática não se criava pela IDE (`no such machine "default" on this
+host`). A prova acima correu o Delonix dentro da máquina que já existia, por um guião de fora do repositório; a do #660 correu os sete
+projectos ao vivo só com o código da IDE.
 
 ## Riscos
 

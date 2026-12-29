@@ -1,5 +1,5 @@
 /* ═════════ dxtutor IDE — boot (dados iniciais e barra de actividade) ═════════
-   O que resta do primeiro script do protótipo (ADR-0004, U4j1): as entradas da barra de actividade (`ACTS`, `OVERFLOW`), a
+   O que resta do primeiro script do protótipo (ADR-0004, U4j1): as entradas da barra de actividade (`ACTS`), a
    árvore inicial (`TREE`), o painel de contentores do browser e dois listeners. As bases que publicava no window passaram
    a módulos na U7p27 do ADR-0011: `$`, `$$` e `toast` no `core.ts`, os ícones no `app/icons.ts`. */
 import { services } from "./app/services";
@@ -21,10 +21,8 @@ const activeTab: string | null = null;
 
 /* ═════════ ACTIVITY BAR ═════════ */
 // Activity bar NATIVA (VS Code core) + o Assistant próprio do dxtutor.
-// Ícones contribuídos por plugins NÃO entram aqui — vão para o overflow "…".
+// As que não cabem na altura da janela passam para o «…» (features/shell.ts).
 export const ACTS: AppAct[]=[];
-// Vistas de plugin (só aparecem se o plugin estiver instalado) — vivem no overflow.
-export const OVERFLOW: { l?: string; pane?: string; sep?: number }[]=[];
 
 /* fecha os menus a cada clique — registado aqui (primeiro, como sempre) mas resolvido na hora: o
    closeMenus é da features/menus.ts, que avalia depois (ADR-0004, U4d2) */
@@ -32,7 +30,7 @@ document.addEventListener('click',()=>services.menus!.closeMenus());
 
 /* ═════════ EXPLORER (tree + sections) ═════════ */
 /* a árvore nasce vazia: o syncTree (features/explorer.ts) preenche-a com a pasta aberta (ADR-0006, R1a) */
-/* lidos por import (ADR-0004, U7j — eram window.ACTS/OVERFLOW/TREE) */
+/* lidos por import (ADR-0004, U7j — eram window.ACTS/TREE) */
 /** Um nó da árvore do explorador: uma pasta (`dir`, `children`, `dpath` no desktop) ou um ficheiro (`path`). */
 export interface TreeNode { dir?: number; open?: number | boolean; git?: string; path?: string; dpath?: string; children?: Record<string, TreeNode> }
 export const TREE: { projects: { dir?: number; open?: number; children: Record<string, TreeNode> } }={projects:{dir:1,open:1,children:{}}};

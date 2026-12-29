@@ -62,7 +62,7 @@ fn a_command_outside_the_allow_list_is_a_validation_error() {
     });
     let e = report(d.path()).errors.join("\n");
     assert!(
-        e.contains("step `k8s-p10-overlay`") && e.contains("is not allowed in a check"),
+        e.contains("step `k8s-u10-x2-two-places`") && e.contains("is not allowed in a check"),
         "{e}"
     );
 }
@@ -72,7 +72,8 @@ fn a_check_on_a_file_the_step_does_not_have_is_an_error() {
     let d = mutated(|t| t.replacen(r#"file = "pod.yaml""#, r#"file = "pods.yml""#, 1));
     let e = report(d.path()).errors.join("\n");
     assert!(
-        e.contains("step `k8s-p1-pod`") && e.contains("`pods.yml` is not a file of the step"),
+        e.contains("step `k8s-u1-x2-first-pod`")
+            && e.contains("`pods.yml` is not a file of the step"),
         "{e}"
     );
 }
@@ -102,4 +103,105 @@ justification = ""
         e.contains("step `k8s-x-single`: a course graded by checks (`yaml`) uses project steps"),
         "{e}"
     );
+}
+
+/// Os programas das lições de Kubernetes lêem-se na validação (ADR-0019 K8a): um comando que não corre ali, ou um
+/// `apply` de um ficheiro que o programa não tem, é um erro.
+#[test]
+fn a_kubernetes_lesson_program_that_cannot_run_is_a_validation_error() {
+    let src = course_dir("kubernetes");
+    let toml = std::fs::read_to_string(src.join("courses/kubernetes.toml")).unwrap();
+    let errors = |code: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("courses")).unwrap();
+        std::fs::copy(
+            src.join("dxtutor-plugin.json"),
+            dir.path().join("dxtutor-plugin.json"),
+        )
+        .unwrap();
+        let lesson = format!(
+            "\n[[unit]]\nid = \"k8s-lesson\"\nlevel = \"advanced\"\ntitle = \"L\"\nintro = \"I\"\n\n\
+             [[unit.step]]\nkind = \"concept\"\nid = \"k8s-lesson-c\"\ntitle = \"L\"\npoints = 5\n\n\
+             [[unit.step.lesson]]\nkind = \"run\"\nid = \"r\"\noutput = \"hi\"\ncode = '''\n{code}'''\n"
+        );
+        std::fs::write(
+            dir.path().join("courses/kubernetes.toml"),
+            format!("{toml}{lesson}"),
+        )
+        .unwrap();
+        report(dir.path()).errors.join("\n")
+    };
+    let good = "apiVersion: v1\nkind: Pod\nmetadata:\n  name: menu\n";
+    assert_eq!(errors(good), "");
+    assert_eq!(
+        errors(&format!(
+            "{good}### $ kubectl apply -f app.yaml\n### $ kubectl get pods\n"
+        )),
+        ""
+    );
+    for (rest, why) in [
+        ("### $ kubectl delete pod menu\n", "does not run here"),
+        (
+            "### $ kubectl apply -f web.yaml\n",
+            "`web.yaml` is not a file of this program",
+        ),
+    ] {
+        let e = errors(&format!("{good}{rest}"));
+        assert!(
+            e.contains("step `k8s-lesson-c`") && e.contains("block `r`: line 5") && e.contains(why),
+            "{rest}: {e}"
+        );
+    }
+}
+
+/// Os programas das lições de contentores lêem-se na validação (ADR-0019 K7a): um comando fora da gramática, uma imagem
+/// que o curso não prepara ou um ficheiro mal escrito são erros; o programa de um bloco `fail` pode falhar de propósito.
+#[test]
+fn a_container_lesson_program_that_cannot_run_is_a_validation_error() {
+    let src = course_dir("docker");
+    let toml = std::fs::read_to_string(src.join("courses/docker.toml")).unwrap();
+    let errors = |code: &str, extra: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("courses")).unwrap();
+        std::fs::copy(
+            src.join("dxtutor-plugin.json"),
+            dir.path().join("dxtutor-plugin.json"),
+        )
+        .unwrap();
+        let lesson = format!(
+            "\n[[unit]]\nid = \"dk-lesson\"\nlevel = \"basic\"\ntitle = \"L\"\nintro = \"I\"\n\n\
+             [[unit.step]]\nkind = \"concept\"\nid = \"dk-lesson-c\"\ntitle = \"L\"\npoints = 5\n\n\
+             [[unit.step.lesson]]\nkind = \"run\"\nid = \"r\"\noutput = \"hi\"\ncode = '''\n{code}'''\n{extra}"
+        );
+        std::fs::write(
+            dir.path().join("courses/docker.toml"),
+            format!("{toml}{lesson}"),
+        )
+        .unwrap();
+        report(dir.path()).errors.join("\n")
+    };
+    let good = "FROM alpine:3.24.4\nCMD [\"echo\", \"hi\"]\n";
+    assert_eq!(errors(good, ""), "");
+    let failing =
+        "\n[[unit.step.lesson]]\nkind = \"fail\"\nid = \"f\"\nerror = \"push\"\nnote = \"N\"\ncode = '''\n\
+                   FROM alpine:3.24.4\n### $ docker push app\n'''\n";
+    assert_eq!(errors(good, failing), "");
+    for (code, why) in [
+        (format!("{good}### $ docker push app\n"), "block `r`: line"),
+        (
+            format!("{good}### $ podman run app\n"),
+            "starts with `docker`",
+        ),
+        (
+            format!("{good}### $ docker run --rm nginx:1\n"),
+            "neither built",
+        ),
+        (format!("{good}### ../x\nhi\n"), "is not a file name"),
+    ] {
+        let e = errors(&code, "");
+        assert!(
+            e.contains("step `dk-lesson-c`") && e.contains(why),
+            "{code}: {e}"
+        );
+    }
 }

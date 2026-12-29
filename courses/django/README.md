@@ -17,10 +17,12 @@ reading status, reviews) one layer at a time:
 | A JSON API with plain Django | Advanced | list, create, read, update (PATCH) and delete in JSON, validated by `BookForm` |
 | Final project: reviews | Advanced | one feature through every layer: model, migration, form, views, template, admin and API |
 
-9 units, 36 steps: each unit has a concepts text, a concept step, two drills (retype a complete
-program, a comment on every line) and a project step — a real Django project with `manage.py`,
-where only the files of the task are editable. Hidden tests run with `python manage.py test`
-against a fresh SQLite database.
+9 units, 36 steps. Every unit opens with an interactive **lesson**, in English and Angolan
+Portuguese: small Django programs to run, programs that fail on purpose so that you learn to read
+an error, and values drawn step by step. Then come two short **challenges** (fix and complete),
+judged by hidden tests, and a **project step**: a real Django project with `manage.py`, where only
+the files of the task are editable. Hidden tests run with `python manage.py test` against a fresh
+SQLite database.
 
 ## Dependencies: pinned, hashed, prepared once
 
@@ -34,7 +36,8 @@ Since 2.0.0 the course is graded in its own container (`.devcontainer/`), not on
 need Podman, Docker or delonix, and nothing else. The image has Python 3.12 and those
 three packages, installed with `pip install --require-hashes --only-binary=:all:` from PyPI. **Prepare course** in the app builds it once
 (the only step that uses the network); every grading then runs offline, as a normal user, with the
-course read-only. Every image is pinned by digest.
+course read-only. Every image is pinned by digest, the dxtutor grader included (0.11.0; lessons need
+0.9.0 or later).
 
 The app picks the first runtime it finds (Podman, Docker, delonix); set
 `DXTUTOR_COURSE_RUNTIME` to choose another.
@@ -47,7 +50,7 @@ Source of truth: `courses/django/` in the dxtutor repository. Format and rules:
 ```sh
 dxt plugin validate courses/django --strict
 dxt plugin prepare courses/django     # once (network)
-dxt plugin test courses/django        # every drill runs, every solution passes, every starter fails
+dxt plugin test courses/django        # every program runs, every solution passes, every starter fails
 ```
 
 To move to a newer Django, change the three pinned lines in both files (versions and wheel hashes from

@@ -261,6 +261,7 @@ pub async fn agents_acp_start(
     worktree: Option<bool>,
     project: Option<String>,
     resume: Option<String>,
+    tools: Option<Vec<String>>,
 ) -> Result<crate::acp_host::Started, String> {
     let tree = super::codev_agent::issue_worktree(
         &app,
@@ -280,9 +281,24 @@ pub async fn agents_acp_start(
         let resume = resume
             .map(|id| crate::acp_sessions::find(&id, &agent, Path::new(root.trim())))
             .transpose()?;
-        let data = crate::board::db_path(&app)
-            .ok()
-            .and_then(|p| p.parent().map(Path::to_path_buf));
+        let db = crate::board::db_path(&app).ok();
+        let data = db.as_ref().and_then(|p| p.parent().map(Path::to_path_buf));
+        // A9: a conversation taken up again keeps the tools it had, whatever the page says
+        let scopes = match &resume {
+            Some(saved) => saved.scopes.clone(),
+            None => tools.unwrap_or_default(),
+        };
+        let show_app = app.clone();
+        let show: crate::acp_tools::Show = std::sync::Arc::new(move |event, v| {
+            use tauri::Emitter;
+            let _ = show_app.emit(event, v);
+        });
+        let tools = crate::acp_tools::Toolbox::new(
+            crate::acp_tools::scopes(scopes)?,
+            &show,
+            Path::new(root.trim()),
+            &db.unwrap_or_default(),
+        )?;
         let ask_app = app.clone();
         let emit: crate::acp_host::Emit = std::sync::Arc::new(move |v| {
             use tauri::Emitter;
@@ -301,7 +317,8 @@ pub async fn agents_acp_start(
             Some(asks),
             data.as_deref(),
             issue.as_deref(),
-            resume,
+            resume.map(|s| s.session),
+            tools,
         )
     })
     .await

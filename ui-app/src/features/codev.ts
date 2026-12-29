@@ -163,7 +163,7 @@ async function harnessDoTool(t: DoToolArgs[0], host: DoToolArgs[1], role?: DoToo
   }
   return codevEngine.doTool(t, host, role);
 }
-export function setMode(m: string): void { if (HS().MORD.indexOf(m) > HS().MORD.indexOf(HS().HARN.ceiling)) { bridge.toast(ts('ceilingToast', { mode: MODES[HS().HARN.ceiling].l })); return; } bridge.monolith.mode = m; bridge.save(); bridge.toast('Modo ' + MODES[m].l); const t = bridge.tabOf(bridge.monolith.currentTabId); if (t && t.kind === 'settings') bridge.show(bridge.monolith.currentTabId!); }
+export function setMode(m: string): void { if (HS().MORD.indexOf(m) > HS().MORD.indexOf(HS().HARN.ceiling)) { bridge.toast(ts('ceilingToast', { mode: MODES[HS().HARN.ceiling].l })); return; } bridge.monolith.mode = m; bridge.save(); bridge.toast(composerText('modeToast', { mode: MODES[m].l })); const t = bridge.tabOf(bridge.monolith.currentTabId); if (t && t.kind === 'settings') bridge.show(bridge.monolith.currentTabId!); }
 function cycleMode() { const k = Object.keys(MODES); setMode(k[(k.indexOf(bridge.monolith.mode) + 1) % k.length]); }
 function pickModel() { bridge.palette('', { ph: ts('pickModel'), items: Object.entries(bridge.providers()).map(([k, p]) => ({ l: `${p.name} — ${p.model}`, d: p.on ? bridge.provState(k) : tv('off'), run: () => { if (!p.on) { bridge.toast(tc('providerOffToast', { name: p.name })); return; } bridge.monolith.activeProvider = k; bridge.save(); } })) }); }
 function toggleProv(k: string) { const p = bridge.providers(); p[k].on = !p[k].on; bridge.save(); agentStore.providerChanged(k); const panes = bridge.panes(); if (panes[bridge.monolith.pane]) panes[bridge.monolith.pane](); const t = bridge.tabOf(bridge.monolith.currentTabId); if (t && t.kind === 'settings') bridge.show(bridge.monolith.currentTabId!); }
@@ -307,6 +307,12 @@ export { handlePrompt, focusAgent };
 export const liveChat = codevEngine.liveChat;
 /* Board (opção 2 do ADR-0003): o Board pede ao Co-Dev por `services.codev`, no seu legacy-bridge */
 export const agentAvailable = codevEngine.agentAvailable;
+/** Os agentes ACP conversam aqui, não num chat à parte: põe o agente `id` como motor e mostra a conversa. */
+export const useAccount = (id: string, label: string): boolean => codevEngine.useAccount(id, label, {
+  busy: () => !!bridge.run()?.active,
+  fresh: newChatWithCtx,
+  focus: () => focusAgent(),
+});
 
 /* ───── codev.ask (A2.4): the one way other features ask Co-Dev ─────
    `explain` answers straight away in the chat; the rest lands in the composer as chips +
@@ -360,7 +366,7 @@ const POLICY = [['polClarify', 'polYou', 'polIfSure', 'polAssume'], ['polProposa
 let settingsOpen: SettingsCat = 'general';
 /* os fornecedores abertos em «Modelos»: também sobrevivem a um redesenho (gravar uma chave redesenha a página) */
 const provOpen = new Set<string>();
-const SWATCH: Record<string, string> = { 'Grafite laranja': 'grafite', 'Slate índigo': 'slate', 'Papel claro': 'papel' };
+const SWATCH: Record<string, string> = { 'Grafite laranja': 'grafite', 'Slate índigo': 'slate', 'Papel claro': 'papel', 'VS Code escuro': 'vscode' };
 export const renderSettingsPage = (_t: unknown, host: HTMLElement): void => {
   const PROV = bridge.providers();
   host.innerHTML = settingsPageHtml(tp, {
@@ -630,7 +636,7 @@ VIEW.settings=(t,host)=>{const d=desktopPorts.codev;if(d&&d.settings)d.settings(
 /* o que a ponte do Co-Dev e a conta lêem (ADR-0004, U7h): avaliam antes deste módulo, por isso usam o registo */
 services.codev = {
   STOP, SAFE, DANGER, provFor, who, openSettings, MODES, ROUTE, provState, agCtl, openManager,
-  user, card, ask, handlePrompt, liveChat, focusAgent, updateAgentUI, setMode, agentAvailable,
+  user, card, ask, handlePrompt, liveChat, focusAgent, updateAgentUI, setMode, agentAvailable, useAccount,
 };
 /* a barra lateral «Sessions» (features/sessions): as conversas abertas com o que o mapa de agentes sabe delas
    (pedido, modelo, quando), as issues à espera e as worktrees do Co-Dev; «show» mostra a conversa no painel */

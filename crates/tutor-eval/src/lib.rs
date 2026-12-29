@@ -22,6 +22,7 @@ pub mod attach;
 pub mod codemap;
 pub mod complexity;
 pub mod container;
+pub mod container_lesson;
 mod course_build;
 pub mod dap;
 pub mod dapc;
@@ -42,6 +43,7 @@ pub mod iac;
 pub mod iacfind;
 pub mod js_runner;
 pub mod jvm;
+mod kube_lesson;
 pub mod lang;
 pub mod langcontrib;
 pub mod langreg;
@@ -82,6 +84,7 @@ pub use container::{
     session_down, session_exec, session_name, session_running, session_shell_command, session_up,
     session_up_with_ports, set_engine, ContainerLimits, ContainerSpec, SandboxEngine,
 };
+pub use container_lesson::run_lesson_program;
 pub use go_runner::{run_go_program, run_go_program_with_deps};
 pub use lang::{
     assess, assess_project, diagnostics, diagnostics_for, language_supported, Diagnostic,

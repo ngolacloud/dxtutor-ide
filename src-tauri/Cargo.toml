@@ -16,6 +16,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+# the token of the tools an account agent gets for one run (ADR-0010 A9); already in the Cargo.lock
+getrandom = "0.4"
 # the empty folder an agent's connection test runs in (ADR-0010 C1)
 tempfile = { workspace = true }
 tauri = { version = "2", features = [] }

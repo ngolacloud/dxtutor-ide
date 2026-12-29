@@ -44,7 +44,7 @@ export interface Services {
   team: Pick<typeof Team, "AGENTS" | "HARN" | "MORD" | "RIGHTS" | "RIGHT_RE" | "isHuman" | "harnessCheck" | "harnessCmd" | "agentSys" | "agentPill" | "openTeam" | "reviewIssue" | "pickAgent">;
   /** a sentinela e as regras de comandos, o routing e as Definições (features/codev.ts): a ponte do Co-Dev e a conta (U7h) */
   codev: Pick<typeof Codev, "STOP" | "SAFE" | "DANGER" | "provFor" | "who" | "openSettings" | "MODES" | "ROUTE" | "provState" | "agCtl" | "openManager"
-    | "user" | "card" | "ask" | "handlePrompt" | "liveChat" | "focusAgent" | "updateAgentUI" | "setMode" | "agentAvailable">;
+    | "user" | "card" | "ask" | "handlePrompt" | "liveChat" | "focusAgent" | "updateAgentUI" | "setMode" | "agentAvailable" | "useAccount">;
   /** as línguas da interface (features/i18n.ts), lidas pela secção Language das Definições (U7h) */
   i18n: { LOCALES: string[][]; setLocale: (l: string) => void; markKeys: (n: Node) => void };
   /** os caminhos do workspace (features/workspace.ts): a ponte do Co-Dev, a equipa e o Learning Track (U7h) */
@@ -68,7 +68,7 @@ export interface Services {
    *  que o `core.ts` dá a toda a gente (U7p20) */
   shell: Pick<typeof Shell, "hydrate" | "setVar" | "badges" | "getVar" | "goPane" | "toggleSide" | "togglePanel" | "setPanelTab" | "log">;
   /** fechar os menus (features/menus.ts): o boot, a paleta e o shell (U7h) */
-  menus: Pick<typeof Menus, "closeMenus" | "buildMenubar">;
+  menus: Pick<typeof Menus, "closeMenus" | "buildMenubar" | "renderPop">;
   /** a paleta de comandos (features/palette.ts, U7p19): as pontes do debug, do scm, do Co-Dev, do quadro e do Ops, o
    *  scm, a equipa, o quadro, os projectos do workspace e as acções da moldura avaliam antes dela e abrem-na no acto */
   palette: { open: typeof Palette.palette };
@@ -237,7 +237,11 @@ export interface Services {
     toggleFullscreen(): void;
     toggleZen(): void;
     fullscreenAvailable(): boolean;
+    /** o diálogo «Personalizar o layout…», do menu da engrenagem */
+    customize(): void;
   };
+  /** procurar uma versão nova (features/update; só na app desktop), do menu da engrenagem */
+  update: { check(): void };
 }
 
 export const services: Partial<Services> = {};

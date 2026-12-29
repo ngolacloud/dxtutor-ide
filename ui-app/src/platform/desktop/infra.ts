@@ -94,6 +94,7 @@ interface ImageRow { Repository?: string; Tag?: string; Names?: string[]; Id?: s
 interface ComposeRow { Service?: string; Name?: string; Image?: string; Health?: string; State?: string; Publishers?: { PublishedPort?: number }[] }
 const jsonRows = <T,>(s: string): T[] => { const t = s.trim(); if (!t) return []; try { return t.startsWith("[") ? JSON.parse(t) : t.split("\n").filter(Boolean).map(l => JSON.parse(l)); } catch { return []; } };
 const human = (n: unknown): string => { if (typeof n !== "number") return String(n ?? ""); const u = ["B", "KB", "MB", "GB"]; let v = n, i = 0; while (v >= 1000 && i < 3) { v /= 1000; i++; } return v.toFixed(v < 10 && i ? 1 : 0) + " " + u[i]; };
+const containerRows = (out: string) => jsonRows<ContainerRow>(out).map((c) => ({ name: Array.isArray(c.Names) ? c.Names[0] : String(c.Names || c.Name || c.ID || ""), image: String(c.Image || ""), state: String(c.State || "").toLowerCase(), status: String(c.Status || c.State || "") }));
 async function drawContainers(): Promise<void> {
   const host = document.getElementById("dk-containers"), imgs = document.getElementById("dk-images");
   if (!host || !imgs) return;
@@ -104,7 +105,7 @@ async function drawContainers(): Promise<void> {
     sh(rtBin(), ["images", "--format", "json"], { env: envFor(), timeout: 20000 }).catch((e): ExecResult => ({ code: -1, stdout: "", stderr: String(e) })),
   ]);
   if (ps.code !== 0) { host.innerHTML = `<div class="sec-empty u-red">${escH(String(ps.stderr || "o runtime não respondeu").trim().split("\n")[0])}</div>`; imgs.innerHTML = ""; return; }
-  const rows = jsonRows<ContainerRow>(ps.stdout).map((c) => ({ name: Array.isArray(c.Names) ? c.Names[0] : String(c.Names || c.Name || c.ID || ""), image: String(c.Image || ""), state: String(c.State || "").toLowerCase(), status: String(c.Status || c.State || "") }));
+  const rows = containerRows(ps.stdout);
   host.innerHTML = rows.length
     ? rows.map(c => `<div class="row dk-row sub" title="${escH(c.image)}"><span class="ct-dot ${c.state === "running" ? "u-bg-green" : "u-bg-muted"}"></span><span class="nm dk-fixed notr">${escH(c.name)}</span><span class="pth dk-path notr">${escH(c.image)} · ${escH(c.status)}</span></div>`).join("")
     : `<div class="sec-empty">${tdk("noContainers")}</div>`;
@@ -113,6 +114,25 @@ async function drawContainers(): Promise<void> {
     ? irows.map(x => `<div class="row dk-row"><span class="nm notr">${escH(x.name)}</span><span class="pth notr">${escH(x.size)}</span></div>`).join("")
     : `<div class="sec-empty">${tdk("noImages")}</div>`;
 }
+/* o Remote Explorer (features/remote.ts): os mesmos contentores, os volumes e um terminal num contentor a correr */
+desktopPorts.runtime = {
+  async list() {
+    if (!ENVS.rtOn) return null;
+    const ask = (args: string[]) => sh(rtBin(), args, { env: envFor(), timeout: 20000 }).catch(fail);
+    const [ps, vol] = await Promise.all([ask(["ps", "-a", "--format", "json"]), ask(["volume", "ls", "--format", "json"])]);
+    for (const r of [ps, vol]) if (r.code !== 0) throw new Error(lastLine(r.stderr));
+    return {
+      containers: containerRows(ps.stdout).map((c) => ({ name: c.name, image: c.image, status: c.status, running: c.state === "running" })),
+      volumes: jsonRows<{ Name?: string; Driver?: string }>(vol.stdout).map((v) => ({ name: String(v.Name || ""), driver: String(v.Driver || "") })),
+    };
+  },
+  shell(name) {
+    setPanelTab("terminal", true);
+    const line = `${rtBin()} exec -it ${shq(name)} sh -c 'command -v bash >/dev/null && exec bash || exec sh'`;
+    if (R.term) void R.term.runTask(line, { label: name, cwd: R.info?.home, env: envFor() });
+    else void runInTerm(line, { env: envFor() });
+  },
+};
 RP.containers = () => { void drawContainers(); };
 R.drawContainers = () => drawContainers();
 R.readStack = () => readStack();

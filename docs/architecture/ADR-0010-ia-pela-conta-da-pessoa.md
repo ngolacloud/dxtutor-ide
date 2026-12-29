@@ -41,6 +41,8 @@ e do Codex CLI (OpenAI) ainda não foram lidas.
 3. **Antes de uma versão com isto ligado, os termos confirmam-se por escrito** (fatia A0, do dono): o artigo de suporte
    da Anthropic sobre o Agent SDK com um plano, as regras do Gemini CLI e as do Codex CLI. Até lá a escolha existe só
    com o interruptor «experimental» e diz à pessoa que corre o programa do fabricante com a conta dela.
+   Escolher o agente em «+ Agente › No chat do Co-Dev» é a pessoa a ligá-lo (A8): a escolha é dela e a primeira mensagem
+   continua a pedir a aprovação do comando.
 4. **O que o agente faz passa pelo dxtutor sempre que o protocolo o permite:** os ficheiros pelo editor (já feito), os
    comandos pela capacidade `terminal` do cliente (na sandbox e com a política da sessão), as ferramentas do dxtutor
    (`ide`, `spec`, `preview`, só leitura primeiro) por um servidor MCP local passado no `session/new`. O que um agente
@@ -122,6 +124,8 @@ oferecer a entrada da conta a partir de uma página do dxtutor.
 | C3 | O agente ACP da própria pessoa («Outro agente», nas Definições; `agents_setup.rs`: `Own`, `own_save`, `own_specs`): um nome e a linha do programa. O backend resolve o programa e diz a linha exacta; a pessoa aprova-a, a auditoria grava-a (`agents.own.add`) e só então fica guardada em `<config>/acp-agents.json`. Daí em diante é um agente como os outros (testar, modelo, papéis), e cada arranque volta a pedir a aprovação da linha. Regras na decisão 7 | `cargo test -p dxtutor-ide --lib agents` (a linha aprovada ou nada; o que se recusa; o nome repetido; remover), `tests/agents.setup.test.ts` | passo `acpSetup` (acrescentar o `gemini` falso pelo caminho, testar, remover, auditado) | não se aplica (coberto pelos testes do ecrã e pelo passo) | A6.8 | feita (2026-12-22) |
 | C4 | Na caixa de escrita, o modelo e o esforço que o agente da conta anuncia, e os comandos dele no «/» (pedido do dono, 2026-12-26). O `acp_host` guarda o que a sessão oferece (`Offer`: `session/new`, a resposta do `session/set_config_option`, `config_option_update`, `available_commands_update`) e manda-o à página; `agents_acp_options` põe uma escolha na sessão aberta. A escolha fica nas do agente (C1), vale a partir da mensagem seguinte e, durante um turno, espera pelo fim. Um agente que não anuncia a opção não a mostra; o modo nunca se oferece. O «/» fica na caixa, filtra, e o comando escolhido vira etiqueta; o do agente vai sozinho no início do pedido | `cargo test -p tutor-agent acp`, `cargo test -p dxtutor-ide --lib acp_host`, `tests/codev.composer.test.ts`, `tests/codev.acp-engine.test.ts` | passos `composerTexts` e `acpComposer` (o `gemini` falso) | `e2e/codev-composer.e2e.ts` | A6.9 | feita (2026-12-26) |
 | A7 | Imagens, retomar e a verificação final nos agentes da conta (decisão do dono, 2026-12-27; muda a decisão 5, que deixava o retomar de fora). As imagens vão a quem as aceita; o `/retomar` junta as conversas dos dois motores e volta a cada uma pelo `session/load` (ou `session/resume`); um turno com alterações aceites acaba com os testes e o lint do projecto, na sandbox e com as regras do modo, e uma correcção no máximo. **Medido a 2026-12-27, lendo os pacotes instalados (sem os correr):** `claude-agent-acp` 0.119.1 e `codex-acp` 2.17.0 anunciam `loadSession` e `promptCapabilities.image`. Fica de fora: retomar a conversa de uma issue, os pontos de restauro | `cargo test -p dxtutor-ide --lib a7_ acp_sessions`, `tests/codev.acp-engine.test.ts` | passo `acpResume` (o `gemini` falso) | não se aplica (sem ecrã novo) | A6.10 | feita (2026-12-27) |
+| A8 | Um só chat (pedido do dono, 2026-12-29): um agente ACP conversa no painel do Co-Dev e o separador próprio da W4 (`xacp`, `acp-view.ts`, `acp-service.ts`) sai. «+ Agente › No chat do Co-Dev» faz dele o motor da conversa (`services.codev.useAccount`), sem correr nada até à primeira mensagem. Um pedido de entrada a meio da conversa mostra as palavras do agente, abre a entrada no programa dele e mantém a conversa (antes aparecia o erro `ACP_AUTH_REQUIRED` em bruto) | `tests/agents.acp.test.ts`, `tests/codev.acp-engine.test.ts` | passos `acpAuth` e `acpSetup` (agentes falsos) | `e2e/codev-acp-engine.e2e.ts` | A6 | feita (2026-12-29) |
+| A9 | O `/backlog`, o `/project`, o `/debug`, o `/pricing` e a arquitectura no agente da conta, sem chave de API (decisão do dono, 2026-12-29: ponto 2 da «Paridade»). A app serve as ferramentas só à corrida que as leva (`acp_tools.rs`: `127.0.0.1`, um segredo por corrida, só durante um turno, a `Policy` do Co-Dev, a auditoria antes de correr) e o `mcp-serve` passa-lhe as chamadas; as instruções do comando vão com o pedido. Lançar o depurador pergunta sempre. Uma conversa retomada mantém as ferramentas. Fica de fora: as acções do `ide` que mudam (ponto 1) e as revisões da autonomia | `cargo test -p dxtutor-ide --lib acp_tools`, `tests/codev.acp-engine.test.ts` (A9) | passo `acpTools` (o `gemini` falso) | não se aplica (sem ecrã novo) | A6.11 | feita (2026-12-29); falta a prova ao vivo do dono |
 
 ## Validação ao vivo (com limites: poucas corridas curtas, na quota do plano, nunca crédito de API sem o OK do dono)
 
@@ -186,6 +190,9 @@ oferecer a entrada da conta a partir de uma página do dxtutor.
         vários continua a ser um «Permitir / Recusar» simples).
 - [ ] A6.10 (A7) Claude Code e Codex pela conta, uma conversa curta em cada: uma imagem anexada que o agente descreve; uma
       alteração aceite e a verificação final no fim do turno; fechar, `/retomar`, e uma pergunta sobre o que se disse antes.
+- [ ] A6.11 (A9) Claude Code ou Codex pela conta, sem nenhuma chave de API ligada: um `/backlog` curto (o cartão aparece e o
+  ficheiro fica gravado), o `/project` a seguir, um `/debug` que lança um teste no depurador, um `/pricing` e um pedido de
+  arquitectura (a proposta aparece no Studio). Anotar quantas vezes o programa pede a permissão dele.
 - [ ] A6.8 (C3) Um agente ACP que o dono use e não esteja na lista: acrescentar, testar a ligação e uma conversa curta.
 - [ ] A5.1–A5.n As funcionalidades do ADR-0003 F4–F8 e da H7 com um modelo real, uma corrida curta cada, com a data e o
       custo escritos (a lista exacta faz-se no início da A5 a partir do AUDIT-harness-2 §«validações»).
@@ -199,12 +206,12 @@ decisão escrita aqui, porque alarga o que um programa de outro fabricante pode 
 1. **As acções do `ide` que mudam alguma coisa** (`work.bind`, `incident.open/add/metrics`, `iac.plan`, `deploy.plan`,
    `runbook.check`). Hoje o `mcp-serve` recusa-as: é um processo à parte, sem o diálogo de aprovação. Ligá-las pede um
    caminho do `mcp-serve` até à janela (um socket local da app, autenticado por corrida) para a aprovação partilhada e a
-   auditoria. **Recomendação:** não, por agora; fica só leitura até a A6 mostrar que o agente usa o `ide` de todo.
+   auditoria. **Recomendação:** não, por agora; fica só leitura até a A6 mostrar que o agente usa o `ide` de todo. O
+   caminho até à janela existe desde a A9; a decisão continua em aberto.
 2. **O `backlog_propose` e as outras ferramentas que propõem** (`arch_propose`, o depurador do `/debug`, os preços do
-   `/pricing`, a worktree e a issue). O `routedGateway` deixa essas sessões no agente v2 (`needsDxtutorTools`), por isso
-   `/backlog` com a conta da pessoa usa a chave de API. Dá-las ao agente da conta seria pô-las no `mcp-serve` como acções
-   que só devolvem uma proposta que a UI mostra (nada se grava sem a pessoa). **Recomendação:** sim para o
-   `backlog_propose` primeiro, numa fatia própria, depois da decisão 1 (o mesmo caminho até à janela).
+   `/pricing`). **Decidido pelo dono a 2026-12-29 e feito na A9:** estes comandos correm no agente da conta sem pedir chave.
+   O caminho até à janela é o `Gate` da corrida (`acp_tools.rs`); uma proposta só vale quando a pessoa a aceita e lançar o
+   depurador pergunta sempre.
 3. **Os modos de aprovação** (Manual / Assistido / Auto). O motor da conta responde `setMode` com `false`: o agente fica
    sempre no modo dele que pergunta antes de cada edição (`acp::asking_mode`). Mapear o Auto para o `acceptEdits` do
    Claude faria as edições chegarem ao disco SEM blocos (contra o E1). **Recomendação:** manter; o Auto só com a A3 (os

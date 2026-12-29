@@ -27,8 +27,10 @@ container (`.devcontainer/`, with `dxtutor-grade`).
 | Limits, enforced (live) | Advanced | a quota, Guaranteed Pods and an `OOMKilled` memory hog |
 | Rollback (live) | Advanced | a bad release that stalls at full capacity, is detected and undone |
 
-18 units, 72 steps: each unit has a concepts text, a concept step, two drills (retype a manifest,
-a comment on every line) and a project challenge.
+18 units, 72 steps. Every unit is an **interactive lesson**, in English and Portuguese: manifests to run and to break,
+then two short challenges and a project. Units 1 to 11 are read by dxtutor and built with `kubectl kustomize`, without a
+cluster. The programs and the projects of units 12 to 18 run in the practice cluster; their short challenges do not need
+it.
 
 ## How it is graded
 
@@ -46,7 +48,7 @@ anything runs. `kubectl apply|create --dry-run=client` is deliberately **not** u
 server for discovery and the OpenAPI schema (measured: it connects to `localhost:8080` without a
 kubeconfig).
 
-Every object in the drills and solutions (and the kustomize builds of the solutions) was validated
+Every object in the project solutions (and the kustomize builds of the solutions) was validated
 strictly — unknown fields as errors — against the official OpenAPI spec of **Kubernetes v1.36.0**
 while the course was written.
 

@@ -14,7 +14,7 @@
   .vz-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(320px,.85fr) 1.25fr}
   .vz-code{overflow:auto;padding:10px 0 40px;border-right:1px solid var(--seam);font-family:var(--font-mono);font-size:var(--fs-base);line-height:22px}
   .vl{display:flex;white-space:pre}.vl.cur{background:rgba(74,158,255,.14)}.vl.prev{background:rgba(74,158,255,.05)}.vl.err{background:rgba(241,112,122,.14);box-shadow:inset 3px 0 0 var(--red)}
-  .vl .va{width:18px;flex:none;color:var(--accent);text-align:center}.vl .vn{width:30px;flex:none;text-align:right;color:var(--fg-muted);padding-right:8px}
+  .vl .va{width:18px;flex:none;color:var(--accent-ink,var(--accent));text-align:center}.vl .vn{width:30px;flex:none;text-align:right;color:var(--fg-muted);padding-right:8px}
   .vl .vh{width:28px;flex:none;display:flex;align-items:center;padding-right:8px}.vl .vh i{display:block;height:4px;border-radius:2px;background:var(--accent);opacity:.55;min-width:0}
   .vz-right{overflow:auto;padding:12px 14px 40px;display:flex;flex-direction:column;gap:12px;user-select:text}
   .vz-card{border:1px solid var(--border);border-radius:var(--r-card);background:var(--bg-elevated);padding:12px 14px;font-size:var(--fs-base);line-height:1.6}.vz-card.bad{border-color:var(--red)}.vz-card h3{font-size:var(--fs-lg);margin-bottom:6px}.vz-card p{margin:0 0 8px}

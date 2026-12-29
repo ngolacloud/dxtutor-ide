@@ -296,10 +296,14 @@ changes them with the language of the system; the challenges have no `main` and 
 `courses/sql` (`sql-u01-hello` to `sql-u28-analytics`) is the same in SQL: every lesson program starts from an
 empty SQLite database in memory, so it creates its own tables, and each `SELECT` prints its column names and then its rows,
 separated by `|`; start each statement on a new line. The challenges are graded by hidden `unittest` cases.
-`courses/swift` (`sw-u01-hello` to `sw-u06-functions`, for now) is the same in Swift: a lesson program is a `main.swift`
+`courses/swift` (`sw-u01-hello` to `sw-u34-recursion-dp`) is the same in Swift: a lesson program is a `main.swift`
 with top-level code, built with `swiftc -O -swift-version 6`. A warning is printed before the output, so a program to run
 must compile without any; and in an optimised build a trap (a range backwards, an index out of bounds) stops the program
 without a message, so cite compile errors. The challenges hold only declarations and are graded by hidden `test(...)` cases.
+`courses/django` (`dj-u01-views` to `dj-u09-reviews`) is the same for a framework: a lesson program is one Python file
+that configures Django itself (`settings.configure(...)`, then `django.setup()`), and a program with models declares itself as
+an app with `INSTALLED_APPS=[__name__]`, without which the way back of a `ForeignKey` does not exist. Each unit has two
+one-file challenges, graded by hidden `unittest` cases, and ends in a project step graded with `python manage.py test`.
 
 ### Project steps: several files
 
@@ -517,7 +521,8 @@ message = "The overlay pins the image to nginx:1.27.3."   # what the learner rea
 A Kubernetes step can also be checked **live** (the official course's units 12–18): the learner's
 manifests are applied to a fresh namespace of the **practice cluster** — a one-node Kubernetes that
 dxtutor creates on the learner's machine with Delonix (`delonix cluster create`, kind mode), with its
-own Delonix storage and kubeconfig, never the learner's contexts — and verified with read-only
+own Delonix storage and kubeconfig, never the learner's contexts (on a Mac it runs in Delonix's Linux
+machine, which has to be running: `delonix machine init`) — and verified with read-only
 queries. A course with a `.devcontainer/` grades in its container, which has no cluster: the grader
 sends each `kubectl` to the IDE, which checks the command, the namespace and the manifest again and
 runs it. The course declares the images its live steps use, each pinned by digest; «Prepare course»
@@ -571,6 +576,47 @@ message = "The Service must have 2 endpoints."
 - `dxt plugin validate` checks every `checks.toml` (form, paths, assertions, allowed commands, files
   that exist); `dxt plugin test` prints the version of each tool the course uses.
 
+#### Programs in a Kubernetes lesson
+
+In the Kubernetes course (`subject = "kubernetes"`, `dxtutor-grade` 0.13.0 or later) a program of a lesson is one text:
+the manifests, then other files and commands, each after a `### ` line:
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+
+### $ kubectl apply -f app.yaml
+### $ kubectl wait --for=condition=Ready pod/menu
+### $ kubectl get pod menu -o jsonpath='{.status.phase}'
+```
+
+- What comes before the first `### ` is `app.yaml`; `### <path>` starts another file.
+- **Without a cluster command, no cluster is used.** With no command at all, dxtutor's own reader looks for what
+  Kubernetes would refuse (an unknown field, a wrong type, a selector that misses its Pods) and for what it would accept
+  without working (a Service that selects none of the program's Pods, a key that the ConfigMap does not have). If
+  nothing is wrong, `kubectl kustomize` builds the files and the output is what would be sent. `### $ kubectl kustomize
+  <folder>` builds a folder with a `kustomization.yaml` of the program, and the reader reads the result.
+- The reader's messages end by saying that dxtutor read the files without a cluster. A lesson that cites one in a `fail`
+  block must not present it as Kubernetes' own words. It knows the kinds that an `apply` may create, `Namespace` and
+  `Ingress`; it checks references only between objects of the same program.
+- **With a cluster command** (the live commands above) the program runs in the practice cluster, in a fresh namespace
+  that is deleted at the end, and the errors are Kubernetes' own. Without the IDE it answers `LIVE_UNAVAILABLE`, and
+  `dxt plugin test` skips the step with that reason.
+- A lesson's `get` can also have no `-o` (the table) or `-o jsonpath='{…}'`. A `run` block states its exact output, so
+  use `jsonpath` there: the table shows ages and generated names. `rollout status` shows only its last line.
+- With more than one command, each output has its `$ command` line above it. The first command that fails ends the
+  program, except a `rollout status` or a `wait` that is not the last: a lesson can show a bad release and undo it.
+- At most 24 files and 24 commands. `dxt plugin validate` reads every program; `dxt plugin test` runs them.
+
+`courses/kubernetes` is the example: programs without a cluster (units 1 to 11) and in the practice cluster (units 12 to
+18), two short challenges per unit with their own `checks.toml`, and a project.
+
 ### Container courses: `language = "dockerfile"`
 
 The Docker and Podman courses are tool courses written in **`dockerfile`**: drills are Containerfiles
@@ -621,6 +667,36 @@ Two things a run does not do, by design: it publishes no ports (check a service 
 with `--network container:<name>`) and creates no user-defined networks. Healthcheck timers are
 disabled; run `healthcheck run` yourself (Docker has no such command: the IDE runs the container's test
 with `exec`). Graded anywhere but in the IDE, these steps answer `LIVE_UNAVAILABLE`.
+
+**Lessons build and run too** (`dxtutor-grade` 0.12.0 or later). A program of a lesson is one text: the
+Dockerfile (the Containerfile in the Podman course), then the other files of the build context and the
+commands, each after a `### ` line:
+
+```dockerfile
+FROM alpine:3.24.4
+COPY menu.txt /menu.txt
+CMD ["cat", "/menu.txt"]
+
+### menu.txt
+rice and fish
+
+### $ docker run --rm app
+```
+
+- `### <path>` starts another file; `### $ <command>` is a command of the grammar above. Words are split
+  at spaces and grouped by quotes. There is no shell: use `sh -c '…'` inside the container for `|` or `>`.
+- Without a `build`, `build -t app .` comes first; without any command, `run --rm app` follows it.
+- The learner sees the output of the commands that show something. A build, a `volume create`, a `stop` and
+  a `run -d` that work are silent. With more than one output, each has its `$ command` line above it, and
+  the block's `output` includes those lines.
+- The first command that fails ends the program: that is what a `fail` block cites. Docker and Podman word
+  build errors differently, so cite text that both write (the message of the program that failed).
+- An `exec`, a `healthcheck run` or a client with `--network container:<name>` that fails, and `logs` that
+  are still empty, are tried again for five seconds, for a container that is still starting.
+- At most 24 files and 24 commands. `dxt plugin validate` reads every program; `dxt plugin test` runs them.
+
+`courses/docker` (`dk-u1-images` to `dk-u10-size`) is the example: each unit has two short challenges, which are project
+steps with their own `checks.toml`, and ends in a project.
 
 ### Odoo modules (`odoo-module`)
 

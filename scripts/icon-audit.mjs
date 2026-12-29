@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Mede a geometria REAL de cada ícone da interface (a tabela `P` do ui-app/src/boot.ts) e reprova
+// Mede a geometria REAL de cada ícone da interface (a tabela `P` do ui-app/src/app/icons.ts) e reprova
 // o que está fora de tom. Desenha os ícones num motor de desenho a sério (Chromium, pelo Playwright
 // que os e2e já usam) e lê o `getBBox()` de cada `<svg>` — que conta os `transform` dos filhos.
 //
@@ -27,10 +27,10 @@ const BIG = 1.28;
 /** Estes são estreitos/pequenos por natureza (uma seta e um X), como no VS Code: não são defeitos. */
 const THIN = new Set(["chev", "close", "win-close", "win-min", "dots", "minus", "commit"]);
 
-const lines = readFileSync(resolve(ROOT, "ui-app/src/boot.ts"), "utf8").split("\n");
-const end = lines.findIndex((l) => l.includes("window.svg = function"));
+const lines = readFileSync(resolve(ROOT, "ui-app/src/app/icons.ts"), "utf8").split("\n");
+const end = lines.findIndex((l) => l.includes("export function svg("));
 if (end < 0) {
-  console.error("✗ não encontrei a tabela de ícones no ui-app/src/boot.ts");
+  console.error("✗ não encontrei a tabela de ícones no ui-app/src/app/icons.ts");
   process.exit(1);
 }
 const icons = [...lines.slice(0, end).join("\n").matchAll(/^\s*'?([a-zA-Z0-9_-]+)'?\s*:\s*'(.*)',\s*$/gm)].map((m) => ({

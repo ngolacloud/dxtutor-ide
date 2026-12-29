@@ -12,7 +12,7 @@ import type { CodevDesktop } from "../features/codev/application/ports";
 import type { ExplorerDesktop, OutlineDesktop } from "../features/explorer";
 import type { ChangelogDesktop } from "../features/changelog";
 import type { ExtDesktop } from "../features/ext/application/ports";
-import type { RemoteDesktop } from "../features/remote";
+import type { RemoteDesktop, RuntimeDesktop } from "../features/remote";
 
 export interface DesktopPorts {
   /** git real no repositório aberto (platform/desktop/git.ts) — U4h2 */
@@ -36,6 +36,8 @@ export interface DesktopPorts {
   ext?: ExtDesktop;
   /** o ~/.ssh/config real, os terminais SSH e o teste de ligação — ADR-0006, R6c */
   remote?: RemoteDesktop;
+  /** os contentores e os volumes do runtime ligado, para o Remote Explorer (platform/desktop/infra.ts) */
+  runtime?: RuntimeDesktop;
 }
 
 export const desktopPorts: DesktopPorts = {};

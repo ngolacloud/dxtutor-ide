@@ -316,6 +316,16 @@ fn check_course(
                     for why in tutor_core::lesson::problems(&s.lesson) {
                         e(r, format!("{at}: {why}"));
                     }
+                    if tutor_core::kubelesson::applies(c) {
+                        for why in tutor_core::kubelesson::problems(s) {
+                            e(r, format!("{at}: {why}"));
+                        }
+                    }
+                    if tutor_core::toolcheck::containerfile_language(&c.language) {
+                        for why in tutor_core::podlesson::problems(c, s) {
+                            e(r, format!("{at}: {why}"));
+                        }
+                    }
                 }
                 StepKind::Drill => {
                     if s.target.trim().is_empty() {

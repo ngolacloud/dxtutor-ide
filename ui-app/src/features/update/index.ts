@@ -7,6 +7,7 @@ import { translator } from "../../app/i18n";
 import { registerActions } from "../../app/actions";
 import { requestApproval } from "../../app/approval";
 import { CMD } from "../../app/commands";
+import { services } from "../../app/services";
 import { toast } from "../../core";
 import { makeUpdate } from "./application/update-service";
 import { desktop, tauriAudit, tauriUpdate } from "./infrastructure/tauri";
@@ -44,6 +45,7 @@ registerActions({
 
 if (desktop()) {
   CMD.push([t("paletteCheck"), "", () => void checkNow()]);
+  services.update = { check: () => void checkNow() };
   update.onChange(() => updateView.draw());
   document.addEventListener("mousedown", (e) => {
     if (!updateView.isOpen()) return;

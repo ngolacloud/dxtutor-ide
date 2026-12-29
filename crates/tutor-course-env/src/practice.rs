@@ -56,6 +56,8 @@ pub struct Practice {
     build_timeout: Duration,
     built: BTreeSet<String>,
     counter: u32,
+    /// A corrida do último pedido ([`EngineCall::run`]).
+    run: u32,
 }
 
 impl Practice {
@@ -97,7 +99,20 @@ impl Practice {
             build_timeout,
             built: BTreeSet::new(),
             counter: 0,
+            run: 0,
         })
+    }
+
+    /// Outra corrida: apaga o que esta criou e começa com um id novo.
+    fn next_run(&mut self, run: u32) -> Result<(), String> {
+        self.clean();
+        self.run = run;
+        self.id = run_id();
+        self.built.clear();
+        self.counter = 0;
+        self.scratch = std::env::temp_dir().join(format!("dxtutor-practice-{}", self.id));
+        std::fs::create_dir_all(&self.scratch)
+            .map_err(|e| format!("{}: {e}", self.scratch.display()))
     }
 
     /// O id da corrida (nos nomes e na etiqueta).
@@ -121,6 +136,11 @@ impl Practice {
         };
         if !call.files.is_empty() && !matches!(cmd.op, Op::Build { .. }) {
             return refused("only a build sends files".into());
+        }
+        if call.run != self.run {
+            if let Err(why) = self.next_run(call.run) {
+                return refused(why);
+            }
         }
         let out = match self.run(&cmd, &call.files) {
             Ok(o) => o,
@@ -848,6 +868,7 @@ mod tests {
             build_timeout: COMMAND_TIMEOUT,
             built: BTreeSet::new(),
             counter: 0,
+            run: 0,
         }
     }
 
@@ -885,6 +906,7 @@ mod tests {
             files: BTreeMap::new(),
             images: vec![],
             namespace: None,
+            run: 0,
         };
         let r = p.answer(&call);
         assert_eq!(r.id, 7);
@@ -900,6 +922,7 @@ mod tests {
             files: BTreeMap::new(),
             images: vec![],
             namespace: None,
+            run: 0,
         };
         assert!(p
             .answer(&call)

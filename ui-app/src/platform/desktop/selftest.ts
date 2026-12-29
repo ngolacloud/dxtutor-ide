@@ -278,7 +278,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const out = { during: during.includes("git init -b main"), answered: said.includes(".git"), noButton: !find(), branch: gitStore.branch === "main", bar: document.getElementById("st-branch-l")?.textContent === "main", real: real === "main" };
       if (Object.values(out).some(v => !v)) throw new Error("repo card: " + JSON.stringify({ ...out, said, shown: gitStore.branch }));
       return out;
-    } finally { await R.open!(back); }
+    } finally {
+      await R.open!(back);
+      // this step's folder leaves the recent ones: «webStore» checks that the run started with an empty store
+      LS.set("dx-recent", LS.get<string[]>("dx-recent", []).filter((p) => !/\/repo-card-[^/]*$/.test(p)));
+    }
   });
   /* U7p22 do ADR-0011: o `writeFile`, o `refresh`, o `extOf` e o `short` saíram do window. Na app real, um ficheiro escrito
      pelo import aparece no explorador, e o botão «refresh» da moldura (pelo registo) volta a desenhá-lo. */
@@ -587,10 +591,34 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     await wait(() => !!cell("RGBCELL") && !!cell("REDCELL"), 8000);
     const css = (e: Element | null | undefined, k: string) => (e ? getComputedStyle(e).getPropertyValue(k) : "missing");
     const out = { rgb: css(cell("RGBCELL"), "color"), red: css(cell("REDCELL"), "color"), rows: css(pane()?.querySelector(".xterm-rows"), "color"), cell: css(cell("RGBCELL"), "display"),
-      slider: css(pane()?.querySelector(".xterm-scrollable-element > .scrollbar > .slider"), "background-color"), blocks: pane()?.querySelectorAll("style").length };
+      slider: css(pane()?.querySelector(".xterm-scrollable-element > .scrollbar > .slider"), "background-color"), blocks: pane()?.querySelectorAll("style").length,
+      /* the last column stays inside the pane, beside the list of terminals too */
+      over: Math.max(...[...document.querySelectorAll<HTMLElement>(".xt-pane:not(.xt-hide)")].map((p) => p.querySelector(".xterm-screen")!.getBoundingClientRect().right - p.getBoundingClientRect().right)) };
     const none = ["missing", "rgba(0, 0, 0, 0)"];
-    if (out.rgb !== "rgb(10, 200, 30)" || none.includes(out.red) || out.red === out.rows || out.cell !== "inline-block" || none.includes(out.slider) || out.blocks) throw new Error("terminalStyles: " + JSON.stringify(out));
+    if (out.rgb !== "rgb(10, 200, 30)" || none.includes(out.red) || out.red === out.rows || out.cell !== "inline-block" || none.includes(out.slider) || out.blocks || !(out.over <= 0)) throw new Error("terminalStyles: " + JSON.stringify(out));
     return out;
+  });
+  /* the optional «VS Code escuro» theme reaches a terminal that is already open, and leaving it puts the colours back */
+  if (R.term) await step("themeVscode", async () => {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const { setTheme, THEMES } = await import("../../features/theme");
+    const before = layoutStore.theme;
+    await R.term!.runTask("printf '\\033[31mVRED\\033[0m \\033[32mVGREEN\\033[0m \\033[34mVBLUE\\033[0m \\033[33mVYELLOW\\033[0m\\n'", { label: "selftest-theme" });
+    const id = R.term!.inspect().terminals.find((t) => t.label === "selftest-theme")?.id;
+    const cells = (): Record<string, string> => Object.fromEntries([...document.querySelectorAll<HTMLElement>(`.xt-pane[data-id="${id}"] .xterm-rows span`)].filter((e) => /^V[A-Z]+$/.test(e.textContent ?? "")).map((e) => [e.textContent!, getComputedStyle(e).color]));
+    await wait(() => Object.keys(cells()).length === 4, 8000);
+    const own = cells(), t = THEMES["VS Code escuro"], rgb = (h: string) => `rgb(${[1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(", ")})`;
+    const want = { VRED: rgb(t["--red"]), VGREEN: rgb(t["--green"]), VBLUE: rgb(t["--blue"]), VYELLOW: rgb(t["--yellow"]) };
+    const is = (c: Record<string, string>) => Object.entries(c).every(([k, v]) => cells()[k] === v);
+    try {
+      setTheme("VS Code escuro");
+      const applied = await wait(() => is(want), 5000), got = cells();
+      const ground = getComputedStyle(document.querySelector(`.xt-pane[data-id="${id}"] .xterm-scrollable-element`)!).backgroundColor;
+      setTheme(before);
+      const back = Object.keys(own).length === 4 && await wait(() => is(own), 5000);
+      if (!applied || !back || ground !== rgb(t["--bg-panel"])) throw new Error("themeVscode: " + JSON.stringify({ applied, back, ground, want, got, own }));
+      return { applied, back, ground, got };
+    } finally { setTheme(before); }
   });
   // Caminho de streaming real (sem ferramentas): confirma entrega incremental de tokens via
   // assistant_chat_stream. Sem pasta aberta corre em mode="study" (exercita a política de tutor).
@@ -1758,6 +1786,28 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const out = { noGlobals: !left.length, desktop: window.DXR === R, notice, icons, pair, pairClosed: !modal?.classList.contains("on") };
       if (Object.values(out).some(v => !v)) throw new Error("base door: " + JSON.stringify({ ...out, left }));
       return out;
+    });
+    // 2026-12-29: the activity bar and the status bar in the app's own engine — every view reachable (on the bar or behind
+    // «…»), the gear in sight and its menu inside the window, no empty item, and the branch, the encoding and the counts drawn
+    await step("frameBars", async () => {
+      const seen = (e: Element | null): boolean => !!e && e.getBoundingClientRect().height > 0 && e.getBoundingClientRect().bottom <= innerHeight + 1;
+      const acts = [...document.querySelectorAll<HTMLElement>("#activity .act:not(.act-more)")], out: Record<string, unknown> = {};
+      const over = acts.filter(a => a.classList.contains("over")).length;
+      out.reachable = acts.every(a => a.classList.contains("over") || seen(a)) && (over > 0) === !!document.querySelector("#activity .act-more");
+      const gear = document.querySelector<HTMLElement>('#activity .act[data-pane="settings"]');
+      out.gear = seen(gear);
+      gear?.click();
+      const menu = document.querySelector(".menu-pop");
+      out.menu = seen(menu) && menu!.querySelectorAll(".mi").length === 7;
+      services.menus!.closeMenus();
+      out.noEmpty = [...document.querySelectorAll<HTMLElement>(".status .si")].every(e => !e.offsetWidth || !!e.textContent?.trim() || !!e.querySelector("svg"));
+      out.problems = document.querySelectorAll("#st-prob svg.ico").length === 2;
+      const key = Object.keys(workspaceStore.files)[0], tab0 = editorStore.currentTabId;
+      if (key) services.tabs!.openPath(key);
+      out.encoding = document.getElementById("st-enc")?.textContent === "UTF-8";
+      if (tab0) services.tabs!.show(tab0);
+      if (Object.values(out).some(v => !v)) throw new Error("frame bars: " + JSON.stringify({ ...out, over, h: innerHeight }));
+      return { ...out, over, h: innerHeight };
     });
     await step("terminalUI", async () => { await realTerm("echo ui-line"); await new Promise(r => setTimeout(r, 300)); return [...document.querySelectorAll("#term .line")].some(d => d.textContent === "ui-line"); });
     // feature `termgit` (migrada de app.ts para features/termgit.ts nesta sessão): handler
@@ -3482,7 +3532,34 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const n = await sh("docker", ["images", "-q"]).catch(() => null);
       if (!n || n.code !== 0) return { skipped: "no Docker answers on this machine" };
       if (!out.connected || (n.stdout.trim() && out.images < 1)) throw new Error("containers: " + JSON.stringify(out));
-      return out;
+      /* the Remote Explorer lists the same containers, and the volumes `docker volume ls` gives */
+      const lines = async (...a: string[]) => (await sh("docker", a)).stdout.split("\n").filter(Boolean).length;
+      const want = [await lines("ps", "-aq"), await lines("volume", "ls", "-q")];
+      goPane("remote");
+      document.querySelector<HTMLElement>('#pane-remote [data-remote="refresh"]')?.click();
+      const counts = () => [...document.querySelectorAll("#pane-remote .scm-grp .cnt")].slice(-2).map(e => Number(e.textContent));
+      const remote = await wait(() => JSON.stringify(counts()) === JSON.stringify(want), 20000);
+      if (!remote) throw new Error("remote explorer: " + JSON.stringify({ want, got: counts() }));
+      /* its terminal button opens a shell inside a container: one of the run's own, from an image that is already here */
+      const img = baseImage((await sh("docker", ["images", "--format", "{{.Repository}}:{{.Tag}}"])).stdout);
+      if (!img || !R.term) return { ...out, remote: want, shell: "no local base image" };
+      const name = `dxtutor-selftest-${Date.now().toString(36)}`, I = () => R.term!.inspect();
+      const up = await sh("docker", ["run", "-d", "--rm", "--name", name, "--hostname", "dxselftest", "--entrypoint", "sleep", img, "300"]);
+      if (up.code !== 0) throw new Error("docker run: " + up.stderr.trim().split("\n").pop());
+      try {
+        document.querySelector<HTMLElement>('#pane-remote [data-remote="refresh"]')?.click();
+        const button = () => document.querySelector<HTMLElement>(`#pane-remote [data-remote="shell"][data-host="${name}"]`);
+        if (!(await wait(() => !!button(), 20000))) throw new Error("remote explorer: the new container has no terminal button");
+        button()!.click();
+        const id = () => I().terminals.find((t) => t.label === name)?.id ?? "";
+        const prompt = await wait(() => !!id() && /[$#] ?$/.test(I().text(id())), 15000);
+        I().write(id(), "echo in:$(cat /etc/hostname):$((6*7))\r");
+        const inside = await wait(() => I().text(id()).includes("in:dxselftest:42"), 10000);
+        const text = I().text(id()).slice(-200);
+        I().write(id(), "exit\r");
+        if (!prompt || !inside) throw new Error("container terminal: " + JSON.stringify({ prompt, inside, text }));
+        return { ...out, remote: want, shell: { image: img, prompt, inside } };
+      } finally { await sh("docker", ["rm", "-f", name]).catch(() => undefined); }
     });
     // dev-container (ADR-0006, R5b): a sessão real do backend (devcontainer_session_up/down) sobre
     // um devcontainer.json com uma imagem que já existe nesta máquina (sem descarregar nada).
@@ -3606,6 +3683,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const side = document.querySelector(".side");
       if (side && !document.getElementById("pane-remote")) side.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-remote"></div>');
       renderRemotePane();
+      document.querySelector<HTMLElement>('#pane-remote [data-remote="refresh"]')?.click(); // another step may have read the hosts already
       const el = () => document.getElementById("pane-remote")?.textContent || "";
       const status = () => { const b = document.querySelector('#pane-remote [data-remote="test"][data-host="dx-selftest"]'); return b?.closest(".scm-row")?.querySelector(".pth")?.textContent || ""; };
       const listed = await wait(() => had ? !/A ler o/.test(el()) : /nobody@127\.0\.0\.1:9/.test(status()), 10000);
@@ -3618,6 +3696,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         if (!hadDir) await sh("rmdir", [home + "/.ssh"]);
       }
       const local = document.querySelector("#pane-remote .scm-row .nm")?.textContent || "";
+      if (!listed || (!had && !/^✖/.test(tested))) throw new Error("remote: " + JSON.stringify({ hadConfig: had, listed, tested }));
       return { hadConfig: had, listed, local, tested };
     });
     await step("llmNoKey", async () => { try { await desktopSample("hi"); return "unexpected"; } catch (e) { return String((e as Error) && (e as Error).message || e).slice(0, 120); } });
@@ -3648,6 +3727,8 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     /* 2026-12-22: o agente da conta muda um ficheiro pela PRÓPRIA shell (como o Claude Code fez ao dono): o que o
        comando escreveu é reposto e volta como blocos no editor; o agente lê-o no pedido seguinte */
     await step("acpShell", () => acpShellProbe());
+    /* ADR-0010 A9: /backlog, /project, /pricing, /debug e a arquitectura no agente da conta, sem chave de API */
+    await step("acpTools", () => acpToolsProbe());
     // ADR-0010 C1: as Definições de cada agente ACP — testar, entrar, escolher o modelo, instalar (npm falso)
     await step("acpSetup", () => acpSetupProbe());
     /* ADR-0010 C4: na caixa de escrita, o modelo e o esforço que o agente anuncia (perguntados sem um pedido), guardados e
@@ -4328,12 +4409,12 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     return out;
   }
 
-  /* ADR-0010 A1: um agente ACP que pede a entrada na conta. Um `gemini` FALSO (na pasta `dxtutor-fake-agent` do PATH —
-     nunca o verdadeiro, que usaria a conta da pessoa) recusa a sessão com o -32000 do ACP até um ficheiro-marca existir;
-     sem argumentos (a entrada do catálogo do Gemini CLI) «entra» e cria-a. O passo conduz a UI como uma pessoa: começa
-     (aprovação), vê o cartão de entrada com as formas que o agente oferece, carrega em «Entrar» (aprovação da linha do
-     catálogo, o terminal com o programa do fabricante), em «Tentar outra vez» (outra aprovação, a sessão abre) e confere
-     que o dxtutor NUNCA chamou o `authenticate` (o agente regista as chamadas). Sem o falso no PATH, diz porquê. */
+  /* ADR-0010 A1 e A8: um agente ACP que pede a entrada na conta, no chat do Co-Dev (não há outro). Um `gemini` FALSO (na
+     pasta `dxtutor-fake-agent` do PATH — nunca o verdadeiro, que usaria a conta da pessoa) recusa a sessão com o -32000
+     do ACP até um ficheiro-marca existir; sem argumentos (a entrada do catálogo do Gemini CLI) «entra» e cria-a. O passo
+     conduz a UI como uma pessoa: «+ Agente» › o agente › «No chat do Co-Dev» (nenhum separador novo, o chip diz o
+     agente), escreve o pedido, escolhe entrar (aprovação da linha do catálogo, o terminal do fabricante) e envia outra
+     vez (a sessão abre). Confere que o dxtutor NUNCA chamou o `authenticate`. Sem o falso no PATH, diz porquê. */
   async function acpAuthProbe(): Promise<unknown> {
     const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
     const approve = async () => {
@@ -4343,25 +4424,37 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       await wait(() => !document.querySelector("#approval .appr-cmd"), 3000);
       return ok ? cmd : null;
     };
-    const { agents, acp } = await import("../../features/agents/index");
+    const { agents } = await import("../../features/agents/index");
     const cli = (await agents.detect(true)).find((c) => c.id === "gemini-cli");
     if (!cli?.found || !cli.found.includes("/dxtutor-fake-agent/")) return { skipped: "no fake ACP agent on the PATH (a dxtutor-fake-agent/gemini)", found: cli?.found ?? null };
     const fakeDir = cli.found.replace(/\/gemini$/, "");
-    const started = acp.start(cli);
-    const startCmd = await approve();
-    const r0 = await started;
-    if (!r0) throw new Error("acpAuth: no run " + JSON.stringify({ startCmd }));
-    const openAcp = async (id: string) => {
-      await wait(() => !!document.querySelector(`#ag-agents [data-action="agents:acp-open"][data-on="${id}"]`), 3000);
-      document.querySelector<HTMLElement>(`#ag-agents [data-action="agents:acp-open"][data-on="${id}"]`)?.click();
+    await sh("sh", ["-c", `rm -f '${fakeDir}/signed-in' '${fakeDir}/calls'`]);
+    const { codevEngine, codevSessions } = await import("../../features/codev/index");
+    const { editorStore } = await import("../../app/store/editor");
+    const prev = { acp: localStorage.getItem("dx2.codevAcp"), engine: localStorage.getItem("dx2.codevEngine") };
+    const items = () => [...document.querySelectorAll<HTMLElement>("#pal.show #pal-list .pi")];
+    const choose = async (re: RegExp) => {
+      const there = await wait(() => items().some((e) => re.test(e.textContent ?? "")), 15000);
+      const all = items().map((e) => (e.textContent ?? "").trim());
+      items().find((e) => re.test(e.textContent ?? ""))?.click();
+      return there ? all : null;
     };
-    await openAcp(r0.id);
-    const card = await wait(() => !!document.querySelector("#ebody .acp-auth"), 5000);
-    const html = document.querySelector("#ebody .acp-auth")?.innerHTML ?? "";
-    const methods = html.includes("Log in with your account");
-    const login = document.querySelector<HTMLElement>('#ebody .acp-auth [data-action="agents:acp-login"]');
-    login?.click();
+    const session = () => codevSessions.slots().find((x) => x.selected)?.session ?? "";
+    codevEngine.toggleAcp(false);
+    codevEngine.agentReset();
+    const tabsBefore = editorStore.tabs.length;
+    const flow = services.agents!.start("gemini-cli");
+    const where = await choose(/Co-Dev/);
+    await flow;
+    const chip = document.getElementById("cc-model")?.textContent ?? "";
+    const tabsAfter = editorStore.tabs.length;
+    const focused = document.activeElement?.id === "ag-input";
+    const first = codevEngine.chat("olá");
+    const startCmd = await approve();
+    const refusal = await choose(/Gemini CLI/); // «Entrar no Gemini CLI…» é a 1.ª da lista
     const loginCmd = await approve();
+    await Promise.race([first, new Promise((r) => setTimeout(r, 10000))]);
+    const started0 = session().startsWith("codev-acp:");
     const signedIn = await wait(() => agents.runs().some((x) => x.agent === "gemini-cli" && agents.backlog(x.id).includes("signed in")), 10000);
     const loginRun = agents.runs().find((x) => x.agent === "gemini-cli");
     const loginExited = await wait(() => loginRun?.exitedAt != null, 10000);
@@ -4385,14 +4478,20 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     }
     const narrow = { seen: !!termBox, bars, sizes: [...widths] };
     if (!narrow.seen || bars || narrow.sizes.length !== 3) throw new Error("acpAuth: the terminal in a narrow editor " + JSON.stringify(narrow));
-    await openAcp(r0.id);
-    await wait(() => !!document.querySelector('#ebody .acp-auth [data-action="agents:acp-retry"]'), 3000);
-    document.querySelector<HTMLElement>('#ebody .acp-auth [data-action="agents:acp-retry"]')?.click();
+    const second = codevEngine.chat("escreve hello.txt com uma saudação");
     const retryCmd = await approve();
-    const live = await wait(() => acp.runs().some((x) => x.id !== r0.id && x.agent === "gemini-cli" && !x.stopped && !x.auth), 10000);
-    const r1 = acp.runs().find((x) => x.id !== r0.id && x.agent === "gemini-cli");
-    const oldGone = !acp.get(r0.id);
-    if (r1) await acp.stop(r1.id);
+    const live = await wait(() => session().startsWith("codev-acp:"), 15000);
+    /* o turno não interessa aqui (é do «acpEngine»): pára-se e começa-se outra conversa, como uma pessoa, para nenhum
+       pedido de permissão dele ficar à vista do passo seguinte */
+    codevEngine.agentReset();
+    // «New conversation» is refused while the turn is still ending: a person clicks it once it has
+    await Promise.race([second, new Promise((r) => setTimeout(r, 8000))]);
+    const cleared = await wait(() => {
+      document.querySelector<HTMLElement>('[data-action="chrome:newChat"]')?.click();
+      return !document.querySelector("#ag-msgs .gate .gb.pri");
+    }, 8000);
+    if (prev.acp === null) localStorage.removeItem("dx2.codevAcp"); else localStorage.setItem("dx2.codevAcp", prev.acp);
+    if (prev.engine === null) localStorage.removeItem("dx2.codevEngine"); else localStorage.setItem("dx2.codevEngine", prev.engine);
     if (loginRun) agents.dismiss(loginRun.id);
     const calls = (await sh("sh", ["-c", `cat '${fakeDir}/calls' 2>/dev/null; true`])).stdout.trim().split("\n");
     const neverAuth = !calls.includes("authenticate");
@@ -4412,10 +4511,10 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const mcpOk = !!mcp.server && /dxtutor-ide mcp-serve --root /.test(mcp.server) && mcp.server.includes("--agent gemini-cli") && mcp.name === "dxtutor"
       && mcp.tool === "ide" && mcp.readOk && mcp.actionRefused && mcp.exit === 0
       && mcpRows.includes("mcp.workspace.projects:ok:agent gemini-cli") && mcpRows.includes("mcp.incident.open:denied:agent gemini-cli");
-    const out = { startCmd, auth: r0.auth, card, methods, loginCmd, signedIn, loginExited, loginCode: loginRun?.code, retryCmd, live, oldGone, calls, narrow, mcp };
-    if (!startCmd?.includes("dxtutor-fake-agent/gemini --acp") || !r0.stopped || r0.auth?.agent !== "gemini-cli" || !card || !methods
-      || !/dxtutor-fake-agent\/gemini$/.test(loginCmd ?? "") || !signedIn || !loginExited || loginRun?.code !== 0
-      || !retryCmd?.includes("--acp") || !live || !oldGone || !neverAuth || !calls.includes("session/new") || !mcpOk)
+    const out = { where, chip, tabsBefore, tabsAfter, focused, startCmd, refusal, loginCmd, started0, signedIn, loginExited, loginCode: loginRun?.code, retryCmd, live, cleared, calls, narrow, mcp };
+    if (!where || !/^Gemini CLI · /.test(chip) || tabsAfter !== tabsBefore || !focused || !startCmd?.includes("dxtutor-fake-agent/gemini --acp") || !refusal
+      || started0 || !/dxtutor-fake-agent\/gemini$/.test(loginCmd ?? "") || !signedIn || !loginExited || loginRun?.code !== 0
+      || !retryCmd?.includes("--acp") || !live || !cleared || !neverAuth || !calls.includes("session/new") || !mcpOk)
       throw new Error("acpAuth: " + JSON.stringify(out));
     return out;
   }
@@ -4582,6 +4681,83 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       || out.permRow !== "allowed: agent gemini-cli: execute → Allow (allow_once) «run the tests» by human"
       || !String((out.slot as { session?: string } | null)?.session ?? "").startsWith("codev-acp:") || (out.inSessions as number) < 1)
       throw new Error("acpEngine: " + JSON.stringify(out));
+    return out;
+  }
+
+  /* ADR-0010 A9: cada comando abre a conversa no agente da conta (nunca no modelo com chave), leva as instruções dele, e
+     o agente chama as ferramentas do dxtutor pelo servidor MCP: o backlog fica no ficheiro e no cartão da conversa, o
+     plano do Project e o desenho mostram-se, os preços respondem, e lançar o depurador pergunta (recusado: nada corre). */
+  async function acpToolsProbe(): Promise<unknown> {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const { agents } = await import("../../features/agents/index");
+    const cli = (await agents.detect(true)).find((c) => c.id === "gemini-cli");
+    if (!cli?.found || !cli.found.includes("/dxtutor-fake-agent/")) return { skipped: "no fake ACP agent on the PATH (a dxtutor-fake-agent/gemini)", found: cli?.found ?? null };
+    const fakeDir = cli.found.replace(/\/gemini$/, ""), root = R.root as string;
+    await sh(cli.found, [], { cwd: fakeDir });
+    const { codevEngine, codevSessions } = await import("../../features/codev/index");
+    const prev = { acp: localStorage.getItem("dx2.codevAcp"), engine: localStorage.getItem("dx2.codevEngine") };
+    const text = (sel: string) => document.querySelector(sel)?.textContent ?? "";
+    const session = () => String(codevSessions.slots().find((x) => x.selected)?.session ?? "");
+    const had = (await sh("sh", ["-c", `cat '${root}/.dxtutor/backlog.json' 2>/dev/null; true`])).stdout;
+    const designs: unknown[] = [];
+    const off = await (window.__TAURI__ as unknown as { event: { listen(n: string, h: (e: { payload: unknown }) => void): Promise<() => void> } }).event.listen("arch://proposal", (e) => designs.push(e.payload));
+    const starts: Record<string, { cmd: string; tools: boolean; session: string; ended: boolean }> = {};
+    const run = async (name: string, go: () => Promise<unknown> | null, during?: () => Promise<void>, fresh = true): Promise<void> => {
+      const turn = go();
+      if (!turn) throw new Error(`acpTools: ${name} asked for something else than the agent of the account`);
+      let cmd = "", tools = false;
+      if (fresh) {
+        await wait(() => !!document.querySelector("#approval .appr-cmd"), 15000);
+        cmd = text("#approval .appr-cmd");
+        tools = /dxtutor's own tools|ferramentas do dxtutor/.test(text("#approval"));
+        document.querySelector<HTMLElement>("#approval #appr-ok")?.click();
+      }
+      await during?.();
+      const ended = await Promise.race([turn.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 30000))]);
+      starts[name] = { cmd, tools, session: session().replace(/\d+$/, ""), ended };
+    };
+    let cards = { backlog: false, project: false }, asked = "", onDisk: string, raw: string;
+    try {
+      codevEngine.toggleAcp(true);
+      codevEngine.setRole("code", "gemini-cli");
+      await sh("rm", ["-f", `${fakeDir}/tools.jsonl`]);
+      await run("backlog", () => codevEngine.agentBacklog("/backlog a selftest shop"));
+      cards = { ...cards, backlog: await wait(() => text("#ag-msgs").includes("Selftest shop"), 5000) };
+      onDisk = (await sh("sh", ["-c", `cat '${root}/.dxtutor/backlog.json' 2>/dev/null; true`])).stdout;
+      const plans = () => document.querySelectorAll('#ag-msgs [data-action="codev-backlog:create"]').length;
+      await run("project", () => codevEngine.agentBacklog("/project kanban"), undefined, false);
+      cards = { ...cards, project: await wait(() => plans() > 0, 5000) };
+      await run("pricing", () => codevEngine.agentPricing("/pricing a selftest shop"));
+      await run("debug", () => codevEngine.agentDebug("/debug it crashes"), async () => {
+        const gate = () => [...document.querySelectorAll<HTMLElement>("#ag-msgs .gate")].find((g) => g.querySelector(".gb.pri"));
+        await wait(() => !!gate(), 20000);
+        asked = (gate()?.parentElement?.textContent ?? "").slice(0, 400);
+        [...(gate()?.querySelectorAll<HTMLElement>(".gb") ?? [])].find((b) => !b.classList.contains("pri"))?.click();
+      });
+      codevEngine.agentReset();
+      await run("architecture", () => codevEngine.chat("desenha a arquitectura ARCHTURN"));
+      await wait(() => designs.length > 0, 5000);
+      raw = (await sh("sh", ["-c", `cat '${fakeDir}/tools.jsonl' 2>/dev/null; true`])).stdout.trim();
+    } finally {
+      off();
+      codevEngine.agentReset();
+      if (prev.acp === null) localStorage.removeItem("dx2.codevAcp"); else localStorage.setItem("dx2.codevAcp", prev.acp);
+      if (prev.engine === null) localStorage.removeItem("dx2.codevEngine"); else localStorage.setItem("dx2.codevEngine", prev.engine);
+      if (had) await sh("sh", ["-c", `cat > '${root}/.dxtutor/backlog.json'`], { stdin: had }); else await sh("rm", ["-f", `${root}/.dxtutor/backlog.json`]);
+      await sh("rm", ["-f", `${fakeDir}/tools.jsonl`]);
+    }
+    const turns = raw.split("\n").filter(Boolean).map((l) => JSON.parse(l) as { turn: string; tools: string[]; calls: Array<{ tool: string; error: boolean; text: string }> });
+    const said = turns.map((t) => `${t.tools.join("+")} → ${t.calls.map((c) => `${c.tool}:${c.error ? "error" : "ok"}`).join(",")}`);
+    const rows = (await projectClient().audit(root, null) as Array<{ tool: string | null; command: string | null; outcome: string | null }>)
+      .filter((r) => r.tool === "acp" && (r.command ?? "").includes("dxtutor's tool")).map((r) => `${r.outcome}: ${r.command}`);
+    const out = { starts, cards, saved: onDisk.includes("Selftest shop"), asked, designs: designs.length, said, last: turns.map((t) => t.calls.map((c) => c.text.slice(0, 160))), rows: rows.slice(-8) };
+    const want = ["ide+backlog_propose+project_propose → backlog_propose:ok", "ide+backlog_propose+project_propose → project_propose:ok",
+      "ide+pricing → pricing:ok", "ide+debugger → debugger:ok,debugger:error", "ide+arch_propose → arch_propose:ok"];
+    const all = Object.entries(starts);
+    if (all.length !== 5 || all.some(([n, s]) => s.session !== "codev-acp:acp-" || !s.ended || (n !== "project" && (!s.cmd.includes("dxtutor-fake-agent/gemini --acp") || !s.tools)))
+      || !cards.backlog || !cards.project || !out.saved || !/debugger start selftest_never_runs/.test(asked) || designs.length !== 1
+      || JSON.stringify(said) !== JSON.stringify(want) || !rows.some((r) => r.startsWith("denied") && r.includes("debugger start")))
+      throw new Error("acpTools: " + JSON.stringify(out));
     return out;
   }
 
@@ -4778,7 +4954,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       await wait(() => !document.querySelector("#approval .appr-cmd"), 3000);
       return ok ? cmd : null;
     };
-    const { agents, acp } = await import("../../features/agents/index");
+    const { agents } = await import("../../features/agents/index");
     const list = await agents.detect(true);
     const cli = list.find((c) => c.id === "gemini-cli");
     if (!cli?.found || !cli.found.includes("/dxtutor-fake-agent/")) return { skipped: "no fake ACP agent on the PATH (a dxtutor-fake-agent/gemini)", found: cli?.found ?? null };
@@ -4808,11 +4984,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     await new Promise((r) => setTimeout(r, 300));
     const saved = (await agents.detect(true)).find((c) => c.id === "gemini-cli")?.chosen ?? null;
     const fresh = (await agents.detect(true)).find((c) => c.id === "gemini-cli")!;
-    const started = acp.start(fresh);
-    await approve();
-    const run = await started;
+    const { acpCommand } = await import("../../features/agents/domain/acp");
+    const { invoke } = await import("../tauri/core");
+    const { run } = await invoke<{ run: string }>("agents_acp_start", { root: R.root, agent: "gemini-cli", command: acpCommand(fresh.acp!) });
     const model = (await sh("sh", ["-c", `cat '${fakeDir}/model' 2>/dev/null; true`])).stdout.trim();
-    if (run) { await acp.stop(run.id); acp.dismiss(run.id); }
+    await invoke("agents_acp_stop", { run });
     /* C3: an agent of the person: the exact line approved, kept, tested and removed (the same fake, by its path) */
     await show("gemini-cli");
     const type = (field: string, v: string) => { const i = document.querySelector<HTMLInputElement>(`#agx-own-${field}`); if (i) i.value = v; };
@@ -4844,7 +5020,6 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       if (missing !== "missing" || cmd !== "npm install -g @openai/codex" || !ran || !found) throw new Error("acpSetup (install): " + JSON.stringify(install));
     }
     for (const r of agents.runs().filter((x) => x.exitedAt !== null && ["gemini-cli", "codex-cli"].includes(x.agent))) agents.dismiss(r.id);
-    const { invoke } = await import("../tauri/core");
     await invoke("agents_options_save", { agent: "gemini-cli", options: {} });
     const rows = (await projectClient().audit(R.root as string, null) as unknown[]).map((r) => JSON.stringify(r));
     const audited = ["agents.acp.test", "agents.login", "agents.install", "agents.own.add", "agents.own.remove"].filter((a) => rows.some((r) => r.includes(a)));

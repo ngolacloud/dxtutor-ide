@@ -127,6 +127,6 @@ test("as teclas do editor: desfazer, refazer e seleccionar tudo", async ({ page 
   for (let i = 0; i < 3 && (await ta.inputValue()) !== before; i++) await page.keyboard.press("Control+z");
   await page.keyboard.press("Control+Shift+Z");
   expect((await ta.inputValue()).length).toBeGreaterThan(before.length);
-  await page.keyboard.press("Control+a");
+  await page.keyboard.press("ControlOrMeta+a"); // no macOS é Cmd+A (o Ctrl+A vai para o início da linha)
   expect(await ta.evaluate((t: HTMLTextAreaElement) => t.selectionEnd - t.selectionStart)).toBe((await ta.inputValue()).length);
 });

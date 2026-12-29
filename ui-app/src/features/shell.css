@@ -1,7 +1,7 @@
 /* a moldura: barra de título e menus, actividade, painel lateral e secções, painel inferior, barra de estado, redimensionadores — saíram do styles.css por dono (ADR-0004, U6a); a ordem entre ficheiros está em src/app/styles.ts */
   .mini:focus-visible,.btn:focus-visible,.act:focus-visible,.tb-ic:focus-visible,.scm-row:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--accent)}
 
-  .app{height:100vh;display:grid;grid-template-rows:var(--title-h,34px) 1fr var(--status-h,24px)}
+  .app{height:100vh;display:grid;grid-template-rows:var(--title-h,34px) 1fr var(--status-h,22px)}
 
   /* ── Menu bar ── */
   .titlebar{display:flex;align-items:center;background:var(--bg-title);border-bottom:1px solid var(--seam);padding:0 8px;position:relative;z-index:60}
@@ -13,9 +13,11 @@
   .tb-right{margin-left:auto;display:flex;align-items:center;gap:3px;z-index:2}
   .tb-ic{width:30px;height:24px;display:grid;place-items:center;color:var(--fg-muted);border-radius:var(--r-ctl)}
   .tb-ic:hover{background:var(--bg-hover);color:var(--fg)}
-  .tb-ic.on{color:var(--accent-hover)}
-  .update-btn{display:flex;align-items:center;gap:6px;background:var(--accent-soft);color:var(--accent-hover);border:1px solid rgba(224,108,59,.35);border-radius:var(--r-ctl);padding:3px 10px;font-size:var(--fs-md);font-weight:500}
-  .update-btn:hover{background:rgba(224,108,59,.2)}
+  .tb-ic.on{color:var(--fg)}
+  /* um interruptor ligado enche a zona que mostra (a barra lateral, o painel, o Co-Dev), como no VS Code: a cor fica para a acção principal */
+  svg.ico .on-part{display:none}.tb-ic.on .on-part{display:inline}
+  .update-btn{display:flex;align-items:center;gap:6px;background:var(--accent-soft);color:var(--accent-hover);border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);border-radius:var(--r-ctl);padding:3px 10px;font-size:var(--fs-md);font-weight:500}
+  .update-btn:hover{background:color-mix(in srgb,var(--accent) 20%,transparent)}
   /* ── controlos da janela (feature `titlebar`; só na app, sem a moldura do sistema) ── */
   .win-ctl{display:flex;align-items:center;margin-left:6px}
   .win-b{width:34px;height:26px;display:grid;place-items:center;color:var(--fg-muted);border-radius:var(--r-ctl)}
@@ -72,15 +74,15 @@
   .mid>.agent{grid-column:4;grid-row:1}
 
   /* Activity bar */
-  .activity{background:var(--bg-activity);border-right:1px solid var(--seam);display:flex;flex-direction:column;align-items:center;padding:4px 0;overflow:hidden}
-  .act{position:relative;width:48px;height:42px;display:grid;place-items:center;color:var(--fg-muted)}
-  .act svg.ico{width:22px;height:22px;stroke-width:.84}
+  .activity{background:var(--bg-activity);border-right:1px solid var(--seam);display:flex;flex-direction:column;align-items:center;padding:0;overflow:hidden}
+  .act{position:relative;flex:none;width:32px;height:32px;margin:6px 0;display:grid;place-items:center;color:var(--fg-muted);border-radius:var(--r-card)}
+  .act svg.ico{width:24px;height:24px;stroke-width:.77}
   .act:hover{color:var(--fg)}
-  .act.on{color:var(--fg-bright)}
-  .act.on::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:2.5px;border-radius:0 3px 3px 0;background:var(--accent-grad)}
-  .act .badge{position:absolute;right:5px;top:5px;min-width:16px;height:15px;padding:0 3px;border-radius:var(--r-pill);background:var(--blue);color:#fff;font-size:var(--fs-xs);font-weight:700;display:grid;place-items:center;font-family:var(--font-mono)}
+  .act.on{color:var(--fg-bright);background:var(--bg-sel)}
+  .act.over{display:none}
+  .act .badge{position:absolute;right:0;bottom:0;min-width:16px;height:16px;padding:0 4px;border-radius:var(--r-pill);background:var(--blue);color:#fff;font-size:var(--fs-xs);font-weight:600;display:grid;place-items:center;pointer-events:none}
   .act .badge.acc{background:var(--accent-grad)}
-  .act.spacer{margin-top:auto}
+  .act.spacer{flex:none;margin-top:auto} /* o `.spacer` da barra de estado estica; este só empurra */
 
   /* Sidebar */
   .side{background:var(--bg-side);border-right:1px solid var(--seam);display:flex;flex-direction:column;min-width:0;overflow:hidden}
@@ -124,14 +126,15 @@
   .pcontent{display:none;position:absolute;inset:0;overflow:auto}.pcontent.show{display:block}.pcontent .sec-empty{padding:28px 20px;text-align:center}
 
   /* Status bar */
-  .status{display:flex;align-items:center;background:var(--bg-status);border-top:1px solid var(--seam);font-size:var(--fs-md);color:var(--fg-dim);position:relative;font-family:var(--font-mono)}
-  .status::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,transparent,rgba(224,108,59,.45),transparent)}
-  .si{display:flex;align-items:center;gap:5px;padding:0 9px;height:100%}
-  .si svg.ico{width:13px;height:13px;stroke-width:1.42}
+  .status{display:flex;align-items:center;background:var(--bg-status);border-top:1px solid var(--seam);font-size:var(--fs-md);color:var(--fg-dim)}
+  /* uma só letra e uma só cor: a cor aparece quando diz algo (uma ligação remota, um pedido à espera) */
+  .si{display:flex;align-items:center;gap:4px;flex:none;padding:0 6px;margin:0 1px;height:18px;border-radius:var(--r-ctl);white-space:nowrap}
+  .si:empty,.si:has(#st-branch-l:empty){display:none}
+  .si svg.ico{width:14px;height:14px;stroke-width:1.31}
   .si:hover{background:var(--bg-hover);color:var(--fg)}
   .si.brand{background:var(--accent-grad);color:#fff;font-weight:600}
-  .si.remote{background:var(--blue);color:#fff;padding:0 8px}.si.remote:hover{filter:brightness(1.1);background:var(--blue)}
-  .si.ag-set svg.ico{color:var(--accent-hover)}
+  /* por baixo da barra de actividade; azul só dentro de um dev container */
+  .si.remote{min-width:32px;margin-left:8px;justify-content:center}.si.remote:has(.rl:not(:empty)){background:var(--blue);color:#fff}
   .si.ok{color:var(--git-u)} .spacer{flex:1}
   /* tmux strip */
   .tmux{display:flex;align-items:center;height:20px;flex:none;background:#2fae63;color:#0a2a16;font-family:var(--font-mono);font-size:var(--fs-md);font-weight:600;padding:0 10px}
@@ -144,18 +147,16 @@
   #rsz-side{left:calc(var(--act-w,48px) + var(--side-x) - 2px)}
   #rsz-agent{right:calc(var(--agent-x) - 2px)}
   .hidden{display:none!important}
-  .cmd-center{position:absolute;left:50%;transform:translateX(-50%);width:min(400px,30vw);height:24px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-ctl);color:var(--fg-muted);font-size:var(--fs-md);white-space:nowrap;overflow:hidden}
+  .cmd-center{position:absolute;left:50%;transform:translateX(-50%);width:min(600px,38vw);height:24px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-ctl);color:var(--fg-muted);font-size:var(--fs-md);white-space:nowrap;overflow:hidden}
   .cmd-center:hover{border-color:var(--border-strong);color:var(--fg)}
   .cmd-center svg.ico{width:13px;height:13px;stroke-width:1.42}
-  @media(max-width:1180px){.cmd-center{display:none}}
-  .act .badge{pointer-events:none}
-  .si.mode{color:var(--accent-hover);font-weight:600}
-  .si .nb{background:var(--accent);color:#fff;border-radius:var(--r-pill);font-size:var(--fs-xs);padding:0 4px;margin-left:2px}
+    .si .nb{background:var(--accent);color:#fff;border-radius:var(--r-pill);font-size:var(--fs-xs);padding:0 4px;margin-left:2px}
   @media(max-width:700px){.status .opt{display:none}}
   /* ═════════ v3 ═════════ */
-  .cmd-center{width:min(330px,24vw)}
-  @media(max-width:1400px){.cmd-center{display:none}}
-  .act.sep{margin-top:7px}.act.sep::after{content:"";position:absolute;left:12px;right:12px;top:-4px;height:1px;background:var(--border)}
+  /* com os menus na barra da janela a caixa só cabe em janelas largas; no macOS eles estão na barra do sistema */
+  #tgl-search{display:none}
+  @media(max-width:1400px){body:not(.native-menus) .cmd-center{display:none}body:not(.native-menus) #tgl-search{display:grid}}
+  @media(max-width:760px){.cmd-center{display:none}#tgl-search{display:grid}}
   .si.remote .rl{font-size:var(--fs-md);font-weight:600}
   .sec-t td{font-family:var(--font-mono);font-size:var(--fs-sm)}.sec-t td input{width:100%;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-ctl);padding:3px 6px;font-family:var(--font-mono);font-size:var(--fs-sm);outline:none}
   .sec-t code{color:var(--fg-muted)}.sec-empty-v{color:var(--red)}

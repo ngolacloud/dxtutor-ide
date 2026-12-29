@@ -269,3 +269,95 @@ fn a_lesson_program_runs_and_a_wrong_lesson_fails_the_check() {
     assert_eq!(code, 1);
     assert!(out.contains("block `f`: no `TypeError`"), "{out}");
 }
+
+/// O «Correr» de uma lição de contentores (ADR-0019 K7a): sem a IDE não corre nem finge; com ela, o avaliador pede a
+/// construção (com os ficheiros) e a corrida, e responde com a saída do contentor. Um exercício antigo só se lê.
+#[test]
+fn a_container_lesson_builds_and_runs_through_the_ide() {
+    use std::io::{BufRead, BufReader};
+    use tutor_core::grade::{EngineLine, EngineReply};
+    let src = course_dir("docker");
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("courses")).unwrap();
+    std::fs::copy(
+        src.join("dxtutor-plugin.json"),
+        dir.path().join("dxtutor-plugin.json"),
+    )
+    .unwrap();
+    let toml = std::fs::read_to_string(src.join("courses/docker.toml")).unwrap();
+    let code = "FROM alpine:3.24.4\nCOPY menu.txt /menu.txt\nCMD [\"cat\", \"/menu.txt\"]\n### menu.txt\nrice\n";
+    let lesson = format!(
+        "\n[[unit]]\nid = \"dk-lesson\"\nlevel = \"basic\"\ntitle = \"L\"\nintro = \"I\"\n\n\
+         [[unit.step]]\nkind = \"concept\"\nid = \"dk-lesson-c\"\ntitle = \"L\"\npoints = 5\n\n\
+         [[unit.step.lesson]]\nkind = \"run\"\nid = \"r\"\noutput = \"rice\"\ncode = '''\n{code}'''\n"
+    );
+    let drill = "\n[[unit.step]]\nkind = \"drill\"\nid = \"dk-drill\"\ntitle = \"D\"\nprompt = \"Type it.\"\n\
+                 target = \"FROM alpine:3.24.4\\n\"\nline_comments = [\"The base.\"]\n";
+    std::fs::write(
+        dir.path().join("courses/docker.toml"),
+        format!("{toml}{lesson}{drill}"),
+    )
+    .unwrap();
+    let path = dir.path().to_str().unwrap();
+    let ask = |step: &str, code: &str| {
+        GradeRequest::new(
+            step,
+            Some("dockerfile".into()),
+            Submission::Run { code: code.into() },
+        )
+    };
+
+    let mut req = ask("dk-lesson-c", code);
+    let (exit, out) = run(
+        &["--course-dir", path],
+        &serde_json::to_string(&req).unwrap(),
+    );
+    let r = GradeReport::parse(&out).unwrap();
+    assert_eq!(exit, 3);
+    assert_eq!(r.error.unwrap().code, codes::LIVE_UNAVAILABLE);
+
+    req.engine = Some("docker".into());
+    let mut child = Command::new(bin())
+        .args(["--course-dir", path])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    writeln!(stdin, "{}", serde_json::to_string(&req).unwrap()).unwrap();
+    let mut asked = Vec::new();
+    let mut report = String::new();
+    for line in BufReader::new(child.stdout.take().unwrap()).lines() {
+        let line = line.unwrap();
+        let Ok(EngineLine::Call { engine_call }) = serde_json::from_str::<EngineLine>(&line) else {
+            report = line;
+            continue;
+        };
+        let build = engine_call.argv[1] == "build";
+        if build {
+            assert_eq!(engine_call.files["menu.txt"], "rice\n");
+            assert!(engine_call.files["Dockerfile"].starts_with("FROM alpine:3.24.4\n"));
+        }
+        let reply = EngineReply {
+            id: engine_call.id,
+            ok: true,
+            stdout: if build { "sha256:1" } else { "rice\n" }.into(),
+            stderr: String::new(),
+            refused: None,
+            timed_out: false,
+        };
+        writeln!(stdin, "{}", serde_json::to_string(&reply).unwrap()).unwrap();
+        asked.push(engine_call.argv.join(" "));
+    }
+    child.wait().unwrap();
+    assert_eq!(asked, ["docker build -t app .", "docker run --rm app"]);
+    let ran = GradeReport::parse(&report).unwrap().run.unwrap();
+    assert_eq!((ran.ok, ran.stdout.as_str()), (true, "rice\n"));
+
+    // Os exercícios que ainda não são lições continuam a ler-se, sem motor.
+    let (exit, _) = run(
+        &["--course-dir", path],
+        &serde_json::to_string(&ask("dk-drill", "FROM alpine:3.24.4\n")).unwrap(),
+    );
+    assert_eq!(exit, 0);
+}

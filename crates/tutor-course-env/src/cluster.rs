@@ -14,10 +14,16 @@
 //! (≈4 min), recomeça se estava parado (1–3 min até a API responder), pára ao fim de [`IDLE`] sem uso ([`Host::stop_if_idle`]) e só sai
 //! com «Delete cluster» ([`Host::delete`]). Nunca se puxa nada a avaliar: as imagens (o nó e as dos passos) vêm de
 //! «Prepare course» ([`Host::pull`]), puxadas pela tag e conferidas pelo digest (ngolacloud/delonix#1081).
+//!
+//! No macOS o `delonix` é um cliente que leva cada comando à máquina Linux da pessoa (`delonix machine`), e o
+//! `DELONIX_ROOT` de cá escolhe a MÁQUINA, não o armazenamento do motor: com um só do cluster, o delonix responde «no such
+//! machine». Por isso ([`Host::guest`]) o motor corre lá dentro por `delonix machine ssh`, com o `DELONIX_ROOT` e o
+//! kubeconfig numa pasta só do cluster ([`GUEST_DIR`]), e o kubeconfig copia-se para [`Host::dir`]. O `kubectl` corre
+//! sempre cá: a máquina publica a porta da API no 127.0.0.1 do Mac.
 
 use std::collections::{BTreeSet, HashMap};
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime};
@@ -45,6 +51,23 @@ const PULL_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 /// Quanto a saída de um comando pode ter.
 const MAX_OUTPUT: usize = 256 * 1024;
 
+/// Num Mac, a pasta do cluster dentro da máquina Linux do delonix (relativa à `HOME` de lá).
+const GUEST_DIR: &str = ".local/share/dxtutor-practice";
+/// Num Mac, o que corre dentro da máquina: o delonix (`"$@"`) com o armazenamento e o kubeconfig do cluster. O ssh dá um
+/// PATH sem os `sbin` (onde está o `nft` da rede dos nós), e sem um cgroup delegado os limites de memória e de CPU dos
+/// Pods não se aplicam. Sem `umask`: passava para os ficheiros das imagens.
+const GUEST_SCRIPT: &str = r#"d="$HOME/.local/share/dxtutor-practice"
+mkdir -p "$d/delonix" && chmod 700 "$d" || exit 1
+export DELONIX_ROOT="$d/delonix" KUBECONFIG="$d/kubeconfig"
+export PATH="$HOME/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+case "$1 $2" in
+"cluster create" | "cluster start")
+  export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+  exec systemd-run --user --scope -q -p Delegate=yes delonix "$@" ;;
+esac
+exec delonix "$@""#;
+const GUEST_KUBECONFIG: &str = r#"cat "$HOME/.local/share/dxtutor-practice/kubeconfig""#;
+
 /// O que falta à máquina para os passos ao vivo, em palavras para o humano.
 pub const NO_DELONIX: &str = "the live steps run in a practice Kubernetes cluster that dxtutor creates with Delonix on this machine: install Delonix 0.2 or newer (https://ngolacloud.github.io/delonix/) and open the course again";
 
@@ -57,6 +80,8 @@ pub struct Host {
     pub dir: PathBuf,
     /// O ambiente com que os programas correm (na IDE, o da shell de login).
     pub env: HashMap<String, String>,
+    /// O motor corre na máquina Linux do delonix (macOS), e não aqui.
+    pub guest: bool,
 }
 
 /// O estado do cluster.
@@ -121,6 +146,7 @@ impl Host {
             kubectl,
             dir,
             env: env.clone(),
+            guest: cfg!(target_os = "macos"),
         })
     }
 
@@ -162,9 +188,89 @@ impl Host {
     }
 
     fn delonix(&self, args: &[&str], timeout: Duration) -> Output {
-        let mut c = self.command(&self.delonix);
-        c.args(args);
+        if !self.guest {
+            let mut c = self.command(&self.delonix);
+            c.args(args);
+            return exec(c, timeout);
+        }
+        let out = self.in_guest(&[&["sh", "-c", GUEST_SCRIPT, "sh"], args].concat(), timeout);
+        if out.ok && matches!(args, ["cluster", "create" | "start", ..]) {
+            if let Err(e) = self.copy_kubeconfig() {
+                return Output {
+                    ok: false,
+                    stderr: format!("{}{e}\n", out.stderr),
+                    ..out
+                };
+            }
+        }
+        out
+    }
+
+    /// Corre `argv` na máquina Linux do delonix, com o `DELONIX_ROOT` da pessoa (o que diz onde está a máquina).
+    fn in_guest(&self, argv: &[&str], timeout: Duration) -> Output {
+        let mut c = Command::new(&self.delonix);
+        c.env_clear().envs(&self.env).stdin(Stdio::null());
+        c.args(["machine", "ssh", "--"]).args(argv);
         exec(c, timeout)
+    }
+
+    /// A máquina Linux existe e responde; `Err` é o que o delonix diz (que a máquina se cria ou se arranca).
+    fn guest_ready(&self) -> Result<(), String> {
+        if !self.guest {
+            return Ok(());
+        }
+        let out = self.in_guest(&["true"], QUICK);
+        if out.ok {
+            return Ok(());
+        }
+        Err(format!(
+            "the practice cluster runs in Delonix's Linux machine: {}",
+            out.stderr.trim()
+        ))
+    }
+
+    fn copy_kubeconfig(&self) -> Result<(), String> {
+        let out = self.in_guest(&["sh", "-c", GUEST_KUBECONFIG], QUICK);
+        if !out.ok {
+            return Err(format!(
+                "read the practice cluster's kubeconfig: {}",
+                out.stderr.trim()
+            ));
+        }
+        let path = self.kubeconfig();
+        // Apagado primeiro: a permissão de quem só o dono lê aplica-se ao criar.
+        let _ = std::fs::remove_file(&path);
+        let mut f = std::fs::OpenOptions::new();
+        f.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut f, 0o600);
+        f.open(&path)
+            .and_then(|mut f| f.write_all(out.stdout.as_bytes()))
+            .map_err(|e| format!("{}: {e}", path.display()))
+    }
+
+    /// Um comando do delonix como o diálogo o mostra.
+    fn shown(&self, args: &str, kubeconfig: bool) -> String {
+        if !self.guest {
+            return if kubeconfig {
+                format!("{} delonix {args}", self.env_prefix())
+            } else {
+                format!("DELONIX_ROOT={} delonix {args}", self.root().display())
+            };
+        }
+        let scope = if args.starts_with("cluster create") {
+            "systemd-run --user --scope -q -p Delegate=yes "
+        } else {
+            ""
+        };
+        let kubeconfig = if kubeconfig {
+            format!("KUBECONFIG=~/{GUEST_DIR}/kubeconfig ")
+        } else {
+            String::new()
+        };
+        format!(
+            "delonix machine ssh -- sh -c 'DELONIX_ROOT=~/{GUEST_DIR}/delonix {kubeconfig}{scope}delonix {args}'"
+        )
     }
 
     /// Os comandos que «Prepare course» acrescenta para as imagens do cluster (o diálogo mostra-os).
@@ -172,13 +278,7 @@ impl Host {
         let node = tutor_core::image_reference(NODE_IMAGE).expect("a pinned node image");
         std::iter::once(&node)
             .chain(images)
-            .map(|i| {
-                format!(
-                    "DELONIX_ROOT={} delonix image pull {}",
-                    self.root().display(),
-                    i.name()
-                )
-            })
+            .map(|i| self.shown(&format!("image pull {}", i.name()), false))
             .collect()
     }
 
@@ -200,26 +300,24 @@ impl Host {
     /// recomeçá-lo se está parado, e carregar as imagens do curso.
     pub fn start_command(&self, images: &[ImageRef]) -> String {
         std::iter::once(format!(
-            "{} delonix cluster create --name {NAME} --image {NODE_IMAGE}  # or `cluster start {NAME}` when it is stopped",
-            self.env_prefix()
-        ))
-        .chain(images.iter().map(|i| {
-            format!(
-                "{} delonix cluster load {} --name {NAME}",
-                self.env_prefix(),
-                i.name()
+            "{}  # or `cluster start {NAME}` when it is stopped",
+            self.shown(
+                &format!("cluster create --name {NAME} --image {NODE_IMAGE}"),
+                true
             )
-        }))
+        ))
+        .chain(
+            images
+                .iter()
+                .map(|i| self.shown(&format!("cluster load {} --name {NAME}", i.name()), true)),
+        )
         .collect::<Vec<_>>()
         .join(" && ")
     }
 
     /// O que «Delete cluster» corre.
     pub fn delete_command(&self) -> String {
-        format!(
-            "{} delonix cluster destroy {NAME} --force",
-            self.env_prefix()
-        )
+        self.shown(&format!("cluster destroy {NAME} --force"), true)
     }
 
     /// Quando o cluster pára se ninguém o usar (s desde a época), a partir do último uso.
@@ -290,6 +388,9 @@ impl Host {
         let out = self.delonix(&["cluster", "destroy", NAME, "--force"], QUICK);
         let _ = std::fs::remove_file(self.dir.join("loaded"));
         if out.ok {
+            if self.guest {
+                let _ = std::fs::remove_file(self.kubeconfig());
+            }
             Ok(format!("{}{}", out.stdout, out.stderr))
         } else {
             Err(format!("{}{}", out.stdout, out.stderr))
@@ -465,6 +566,10 @@ impl PracticeCluster {
         if self.ready {
             return Ok(());
         }
+        // Uma máquina parada não é um curso por preparar: a mensagem do delonix diz o que fazer.
+        self.host
+            .guest_ready()
+            .map_err(|e| format!("{}: {e}", codes::LIVE_UNAVAILABLE))?;
         let node = tutor_core::image_reference(NODE_IMAGE).expect("a pinned node image");
         let missing: Vec<String> = std::iter::once(&node)
             .chain(&self.images)
@@ -690,7 +795,114 @@ mod tests {
             kubectl: PathBuf::from("/nonexistent/kubectl"),
             dir: dir.to_path_buf(),
             env: HashMap::new(),
+            guest: false,
         }
+    }
+
+    /// Um `delonix` de um Mac, a fingir: `machine ssh -- …` corre numa HOME que faz de máquina Linux, onde o motor
+    /// escreve o que recebeu. Recusa o que o do Mac recusaria: um `DELONIX_ROOT` que não é o da pessoa.
+    #[cfg(unix)]
+    fn mac(tmp: &Path) -> Host {
+        use std::os::unix::fs::PermissionsExt;
+        let bin = tmp.join("guest/.local/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let script = |path: &Path, text: String| {
+            std::fs::write(path, text).unwrap();
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        let t = tmp.display();
+        script(
+            &tmp.join("delonix"),
+            format!(
+                "#!/bin/sh\n[ -z \"$DELONIX_ROOT$KUBECONFIG\" ] || {{ echo 'no such machine' >&2; exit 4; }}\n\
+                 [ -e '{t}/stopped' ] && {{ echo 'machine \"default\" is not running (`delonix machine start`)' >&2; exit 69; }}\n\
+                 [ \"$1 $2 $3\" = 'machine ssh --' ] || exit 1\nshift 3\n\
+                 HOME='{t}/guest' PATH=/usr/bin:/bin exec \"$@\"\n"
+            ),
+        );
+        script(
+            &bin.join("delonix"),
+            format!(
+                "#!/bin/sh\necho \"$SCOPE$DELONIX_ROOT|$*\" >> '{t}/engine.log'\n\
+                 case \"$1 $2\" in 'cluster create') echo of-the-guest > \"$KUBECONFIG\";; esac\n"
+            ),
+        );
+        script(
+            &bin.join("systemd-run"),
+            "#!/bin/sh\nwhile [ \"$1\" != delonix ]; do shift; done\nSCOPE='scope ' exec \"$@\"\n"
+                .to_string(),
+        );
+        Host {
+            delonix: tmp.join("delonix"),
+            kubectl: PathBuf::from("/nonexistent/kubectl"),
+            dir: tmp.join("state"),
+            env: HashMap::new(),
+            guest: true,
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn on_a_mac_the_engine_runs_inside_the_machine_with_the_clusters_own_store() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let h = mac(tmp.path());
+        h.prepare_dirs().unwrap();
+        assert!(h.guest_ready().is_ok());
+        let out = h.delonix(&["cluster", "create", "--name", NAME], QUICK);
+        assert!(out.ok, "{out:?}");
+        assert!(h.delonix(&["image", "pull", "a b'c"], QUICK).ok);
+        let root = tmp.path().join("guest").join(GUEST_DIR).join("delonix");
+        assert_eq!(
+            std::fs::read_to_string(tmp.path().join("engine.log")).unwrap(),
+            format!(
+                "scope {0}|cluster create --name {NAME}\n{0}|image pull a b'c\n",
+                root.display()
+            )
+        );
+        // O kubeconfig vem para o Mac, só para o dono.
+        assert_eq!(
+            std::fs::read_to_string(h.kubeconfig()).unwrap(),
+            "of-the-guest\n"
+        );
+        let mode = std::fs::metadata(h.kubeconfig())
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_stopped_machine_is_not_a_course_that_was_never_prepared() {
+        let tmp = tempfile::tempdir().unwrap();
+        let h = mac(tmp.path());
+        std::fs::write(tmp.path().join("stopped"), "").unwrap();
+        let e = PracticeCluster::open(h, vec![nginx()])
+            .unwrap()
+            .start()
+            .unwrap_err();
+        assert!(e.starts_with(codes::LIVE_UNAVAILABLE), "{e}");
+        assert!(e.contains("delonix machine start"), "{e}");
+    }
+
+    #[test]
+    fn on_a_mac_the_dialog_shows_the_command_inside_the_machine() {
+        let mut h = host(Path::new("/data/pc"));
+        h.guest = true;
+        assert_eq!(
+            h.plan(&[])[0],
+            "delonix machine ssh -- sh -c 'DELONIX_ROOT=~/.local/share/dxtutor-practice/delonix delonix image pull docker.io/kindest/node:v1.36.4'"
+        );
+        assert_eq!(
+            h.delete_command(),
+            "delonix machine ssh -- sh -c 'DELONIX_ROOT=~/.local/share/dxtutor-practice/delonix KUBECONFIG=~/.local/share/dxtutor-practice/kubeconfig delonix cluster destroy dxtutor-practice --force'"
+        );
+        assert!(h
+            .start_command(&[])
+            .contains("Delegate=yes delonix cluster create --name dxtutor-practice"));
+        // O guião usa a pasta que o diálogo mostra.
+        assert!(GUEST_SCRIPT.contains(GUEST_DIR) && GUEST_KUBECONFIG.contains(GUEST_DIR));
     }
 
     fn nginx() -> ImageRef {
@@ -707,6 +919,7 @@ mod tests {
                 .collect(),
             images: vec![],
             namespace: ns.map(str::to_string),
+            run: 0,
         }
     }
 

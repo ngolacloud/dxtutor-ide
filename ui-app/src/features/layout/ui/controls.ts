@@ -1,6 +1,6 @@
 /* ═════════ feature `layout` — vista: o grupo da barra de título ═════════
-   A pesquisa à esquerda dos interruptores (barra lateral · painel · Co-Dev, que já existiam) e o
-   «Personalizar o layout…» depois deles, antes da conta — como no Antigravity. Os botões nascem aqui, não
+   Pela ordem do VS Code: o «Personalizar o layout…» e depois os interruptores (barra lateral · painel · Co-Dev, que já
+   existiam). A pesquisa vem primeiro e só se vê quando a caixa de comandos não cabe (shell.css). Os botões nascem aqui, não
    no `index.html`: o grupo é desta feature e nenhum golden muda (a moldura não entra neles). */
 
 import { svg } from "../../../core";
@@ -29,9 +29,8 @@ export function mountLayoutControls(): void {
     right.insertBefore(b, first ?? right.firstChild);
   }
   if (!document.getElementById("tgl-layout")) {
-    const agent = document.getElementById("tgl-agent");
     const b = button("tgl-layout", "layout-all", t("customize"), "layout:open");
-    right.insertBefore(b, agent ? agent.nextSibling : null);
+    right.insertBefore(b, document.getElementById("tgl-side") ?? right.firstChild);
   }
 }
 

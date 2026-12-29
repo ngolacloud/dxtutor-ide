@@ -28,6 +28,31 @@ só, em tokens, e o `tests/visual-scale.test.ts` reprova um número solto:
   interruptor) que se abre; o que está aberto sobrevive a um redesenho. Golden regenerado de propósito em 2026-12-23.
 - **Foco do teclado** comum no `base.css`, com `:where` (peso zero): uma feature pode afiná-lo, nunca tirá-lo.
 
+## A moldura à maneira do VS Code (2026-12-29)
+
+Pedido do dono, com as capturas do VS Code ao lado. A ordem, as medidas e os sítios são os dele; os ícones continuam nossos
+(ver «Os ícones da interface») e as cores são as do tema.
+
+- **Barra de actividade:** Explorer, Search, Source Control, Run and Debug, Remote Explorer, Extensions, Testing; depois as do
+  dxtutor (Co-Dev, Sessions, Tasks, Project, Studio, Infra, Learning Track); ao fundo a conta e a engrenagem. O activo é um
+  quadrado com fundo. O que não cabe na altura vai para o «…» (`fitActivity`, `features/shell.ts`): a vista aberta e o fundo nunca.
+- **A engrenagem** abre um menu (`features/manage-menu.ts`), não um painel; o Ctrl+, abre as Definições. Uma linha nova chama uma
+  acção que já existe. A conta saiu da barra de título.
+- **Barra de estado:** letra da interface, uma só cor, sem fundos. Azul só dentro de um dev container. Um item sem texto não
+  ocupa espaço (`.si:empty`): quem acrescenta um item deixa-o vazio quando nada tem a dizer, sem `display`. O contador de
+  problemas desenha-se só pelo `app/status-problems.ts`. O `#st-sync` lê as refs do Commit Graph quando o ramo ou o commit mudam.
+- **Barra de título:** «Personalizar o layout…», barra lateral, painel, Co-Dev; ligado, o ícone enche a zona que mostra
+  (`.on-part`). A lupa só aparece quando a caixa de comandos não cabe.
+- **Remote Explorer** (`features/remote.ts`): SSH e, do runtime ligado, os contentores e os volumes (porta `desktopPorts.runtime`,
+  `platform/desktop/infra.ts`: `ps -a` e `volume ls` em JSON). Só lê; um contentor a correr abre um terminal (`exec -it`). Sem
+  runtime ligado, «Ligar» usa o mesmo `rtConnect` do Infra. Teste: `tests/remote.r6c.test.ts` e o passo `containers`.
+- **Tema «VS Code escuro»** (2026-12-29, pedido do dono; opcional, o de origem continua a ser o «Grafite laranja»): as cores do
+  `2026-dark.json` do VS Code, código incluído. O golden das Definições foi regravado de propósito, só pela opção nova. Um
+  contorno com a cor do acento escreve-se com `color-mix` sobre `var(--accent)`, nunca com o laranja à mão; o acento como texto
+  é `var(--accent-ink,var(--accent))`. Testes: `tests/theme.dark-contrast.test.ts` e o passo `themeVscode` (um terminal já aberto).
+- **GOTCHA:** `.spacer{flex:1}` é da barra de estado; noutra barra um `.spacer` estica o próprio botão.
+- Testes: `tests/frame-bars.test.ts`, o «…» no `e2e/layout.e2e.ts`, o rodapé no `e2e/scm-git.e2e.ts`, o passo `frameBars`.
+
 ## Os painéis laterais (2026-12-22)
 
 - **Só o que serve agora:** um filtro sem nada para filtrar, uma escolha com uma só opção e uma contagem a zero não aparecem
@@ -260,7 +285,7 @@ features/layout/
 
 ## Os ícones da interface, medidos (`ui-app/src/boot.ts`, `scripts/icon-audit.mjs`, 2026-12-01)
 
-Decisão do dono (a terceira parte do pedido do Antigravity): **os 63 ícones ficam os nossos** — os Codicons do
+Decisão do dono (a terceira parte do pedido do Antigravity): **os ícones ficam os nossos** — os Codicons do
 VS Code são **CC BY 4.0**, não MIT como se pensava (no `microsoft/vscode-codicons` o `LICENSE` é CC BY 4.0 e só o
 `LICENSE-CODE` é MIT), e trocar o conjunto por uma licença com obrigação de atribuição não se justificava. Em vez
 da troca, afinaram-se os que estavam medidos fora de tom. **Nada de gosto: tudo medido no motor de desenho**

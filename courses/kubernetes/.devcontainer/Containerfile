@@ -1,5 +1,5 @@
 # Every image is pinned by digest: dxtutor refuses the course otherwise.
-FROM ghcr.io/ngolacloud/dxtutor-grade:0.11.0@sha256:cdd5ef23ee6ad54fc239dee296139ed57e4795958c162aa94f7d562570d01787 AS grader
+FROM ghcr.io/ngolacloud/dxtutor-grade:0.13.0@sha256:22ebd6ac821ffde09e39d5d48db01a57df7fea91b64e39173e574bb91a8eda9b AS grader
 
 FROM docker.io/library/buildpack-deps:trixie-curl@sha256:7b0be211f92be19e2698686857d77f3e2aaab4e61c5a7ad1b2c38d99032e4be0 AS kubectl
 # kubectl v1.36.4 from the official release, checked before it is installed (the .sha256 published beside it). Units

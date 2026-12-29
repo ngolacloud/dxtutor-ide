@@ -29,10 +29,15 @@ pub struct Commands {
 }
 
 impl Commands {
-    fn by_tool(&self) -> Vec<(String, &'static str)> {
-        [(&self.tests, "run_tests"), (&self.lint, "lint")]
+    /// What runs in `root`, by tool: the detected Python tests with the folder's virtual environment, as `run_tests` does.
+    fn by_tool(&self, root: &Path) -> Vec<(String, &'static str)> {
+        let tests = self
+            .tests
+            .as_deref()
+            .map(|c| tutor_agent::workspace::with_project_python(root, c));
+        [(tests, "run_tests"), (self.lint.clone(), "lint")]
             .into_iter()
-            .filter_map(|(c, t)| Some((c.as_deref()?.trim().to_string(), t)))
+            .filter_map(|(c, t)| Some((c?.trim().to_string(), t)))
             .filter(|(c, _)| !c.is_empty())
             .collect()
     }
@@ -94,7 +99,7 @@ impl Verifier {
         if !host.work(|w| w.has_code()) {
             return Next::Done;
         }
-        let by_tool = commands.by_tool();
+        let by_tool = commands.by_tool(host.root());
         if by_tool.is_empty() {
             if !self.told_none.swap(true, Ordering::SeqCst) {
                 host.engine(&AgentEvent::Notice {
@@ -227,5 +232,42 @@ fn not_run(command: &str, why: &str, unfinished: bool) -> Check {
         restored: vec![],
         unfinished,
         output: String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_detected_python_tests_run_with_the_folders_environment() {
+        let d = tempfile::tempdir().unwrap();
+        let of = |tests: &str| {
+            let c = Commands {
+                tests: Some(tests.into()),
+                lint: Some(" ruff check . ".into()),
+                mode: "assist".into(),
+            };
+            c.by_tool(d.path())
+        };
+        let lint = ("ruff check .".to_string(), "lint");
+        let detected = "python3 -m pytest -q";
+        assert_eq!(
+            of(detected),
+            [(detected.to_string(), "run_tests"), lint.clone()]
+        );
+        let (dir, python) = if cfg!(windows) {
+            ("Scripts", "python.exe")
+        } else {
+            ("bin", "python")
+        };
+        let bin = d.path().join(".venv").join(dir);
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join(python), "").unwrap();
+        let sep = std::path::MAIN_SEPARATOR;
+        let own = format!(".venv{sep}{dir}{sep}{python} -m pytest -q");
+        assert_eq!(of(detected), [(own, "run_tests"), lint.clone()]);
+        assert_eq!(of("make test"), [("make test".into(), "run_tests"), lint]);
+        assert_eq!(of(" ").len(), 1, "no tests: only the lint");
     }
 }

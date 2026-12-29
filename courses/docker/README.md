@@ -17,7 +17,8 @@ exercises are Dockerfiles (and one compose file), written in Docker's syntax and
 | Health checks | Advanced | a check that tests the service, with tuned timings |
 | Image size and build cache | Advanced | layer order, `.dockerignore`, clean-up in the same layer |
 
-10 units, 40 steps: each unit has a concepts text, a concept step, two drills and a project challenge.
+10 units, 40 steps. Each unit is an **interactive lesson**, in English and Portuguese: programs that build and run on the
+machine's engine, then two short challenges and a project.
 
 ## How it is graded
 

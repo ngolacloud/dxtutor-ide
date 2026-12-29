@@ -19,6 +19,7 @@
    tocados DENTRO das funções, chamadas depois do arranque, e resolvem no escopo GLOBAL
    em runtime. Do core importa-se só o que é dono de lá (`$`, `toast`). */
 
+import { detectIndent } from "./lsp/domain/safe-format";
 import { $, esc, toast, rel } from "../core";
 import { blockStarts, hlLine } from "./syntax";
 import { bus } from "../app/bus";
@@ -237,7 +238,10 @@ function paintEd(p:string){lastPainted=p;editHistory.observe(p,workspaceStore.fi
 export function gotoLine(n:number){const ta=$('#ed-ta') as HTMLTextAreaElement|null;if(!ta)return;const ls=ta.value.split('\n');n=Math.max(1,Math.min(ls.length,n|0));let o=0;for(let i=0;i<n-1;i++)o+=ls[i].length+1;ta.focus({preventScroll:true});ta.setSelectionRange(o,o+ls[n-1].length);$('#ebody')!.scrollTop=Math.max(0,(n-1)*22-90);stPos();}
 export function stPos(){const ta=$('#ed-ta') as HTMLTextAreaElement|null,el=$('#st-pos');if(!el)return;if(!ta){el.textContent='';return;}const b=ta.value.slice(0,ta.selectionStart).split('\n');el.textContent=`Ln ${b.length}, Col ${b[b.length-1].length+1}`;annotateLine();}
 /* o nome da linguagem vem do registo de linguagens (pelo nome do ficheiro, a extensão ou o shebang) */
-function stLang(){const t=services.tabs!.tabOf(editorStore.currentTabId);$('#st-lang')!.textContent=t&&t.path?(languageFor(t.path,workspaceStore.files[t.path]?.content)?.name||txt("plainText")):'';stPos();}
+function stLang(){const t=services.tabs!.tabOf(editorStore.currentTabId);$('#st-lang')!.textContent=t&&t.path?(languageFor(t.path,workspaceStore.files[t.path]?.content)?.name||txt("plainText")):'';stFormat(t?.path);stPos();}
+/* a indentação que o ficheiro usa (nada, se ainda não tem linhas indentadas) e a codificação: o IDE só abre texto UTF-8 */
+function stFormat(p?:string){const f=p?workspaceStore.files[p]:undefined,st=f?detectIndent(f.content.split('\n')):null,i=$('#st-indent'),e=$('#st-enc');
+  if(i)i.textContent=st?(st.kind==='tabs'?txt('tabs'):txt('spaces',{n:st.size})):'';if(e)e.textContent=f?'UTF-8':'';}
 export function edCmd(c:string){const ta=$('#ed-ta') as HTMLTextAreaElement|null;if(!ta){toast(txt("openFileFirst"));return;}ta.focus();if(c==='selectAll')ta.select();else if(c==='line'){const b=ta.value.slice(0,ta.selectionStart).split('\n').length;gotoLine(b);}else if(c==='undo'||c==='redo')undoRedo(c==='redo');else{document.execCommand(c);ta.oninput?.(new InputEvent('input'));}}
 export function selText(){const ta=$('#ed-ta') as HTMLTextAreaElement|null;return ta?ta.value.slice(ta.selectionStart,ta.selectionEnd):'';}
 

@@ -202,7 +202,7 @@ pub fn yaml_documents(text: &str) -> std::result::Result<Vec<Value>, YamlError> 
 }
 
 /// Lê um ficheiro YAML da pasta de trabalho para as verificações (o erro já diz o ficheiro).
-fn load_docs(name: &str, text: &str) -> std::result::Result<Vec<Value>, String> {
+pub(crate) fn load_docs(name: &str, text: &str) -> std::result::Result<Vec<Value>, String> {
     yaml_documents(text).map_err(|e| format!("`{name}` is not valid YAML: {}", e.message))
 }
 
@@ -301,12 +301,12 @@ pub fn find_tool(tool: Tool) -> Option<PathBuf> {
 
 /// A caixa de um comando: pastas temporárias para `HOME`, `XDG_*`, `DELONIX_ROOT` e um
 /// `KUBECONFIG` vazio. Fica fora da pasta de trabalho.
-struct ToolSandbox {
+pub(crate) struct ToolSandbox {
     root: PathBuf,
 }
 
 impl ToolSandbox {
-    fn create(root: &Path) -> Result<Self> {
+    pub(crate) fn create(root: &Path) -> Result<Self> {
         for d in ["home", "config", "cache", "data", "delonix", "out"] {
             std::fs::create_dir_all(root.join(d)).context("create the tool sandbox")?;
         }
@@ -340,7 +340,7 @@ impl ToolSandbox {
         cmd
     }
 
-    fn run(&self, bin: &Path, args: &[String], cwd: &Path) -> Result<RunOutput> {
+    pub(crate) fn run(&self, bin: &Path, args: &[String], cwd: &Path) -> Result<RunOutput> {
         let cmd = self.command(bin, args, cwd);
         let out = run_guarded(cmd, &self.root.join("out"), "tool", COMMAND_TIMEOUT, None)
             .with_context(|| format!("run {}", bin.display()))?;
@@ -472,7 +472,7 @@ const KUSTOMIZE_FORBIDDEN: [&str; 3] = ["helmCharts", "helmGlobals", "helmChartI
 
 /// A guarda do `kubectl kustomize`: nenhum kustomization da pasta de trabalho aponta para a rede
 /// ou usa o Helm, e as listas de caminhos só nomeiam o que existe dentro da pasta.
-fn kustomize_guard(work: &Path) -> std::result::Result<(), String> {
+pub(crate) fn kustomize_guard(work: &Path) -> std::result::Result<(), String> {
     let mut stack = vec![work.to_path_buf()];
     while let Some(dir) = stack.pop() {
         let Ok(rd) = std::fs::read_dir(&dir) else {
@@ -1022,7 +1022,7 @@ fn no_practice_cluster(phase: &Phase, _kubectl: &Path) -> Result<Box<dyn LiveClu
     )
 }
 
-mod live {
+pub(crate) mod live {
     use super::*;
     use tutor_core::livecheck::{self, LiveCommand};
 
@@ -1033,7 +1033,7 @@ mod live {
         pub saved: BTreeMap<String, std::result::Result<Vec<Value>, String>>,
     }
 
-    const QUICK: Duration = Duration::from_secs(60);
+    pub(crate) const QUICK: Duration = Duration::from_secs(60);
     const POLL: Duration = Duration::from_secs(2);
 
     fn s(x: &str) -> String {
@@ -1058,8 +1058,8 @@ mod live {
         format!("dxt-{}-{hex}", slug.trim_end_matches('-'))
     }
 
-    /// Creates the grading namespace, runs the `[[live]]` entries in order (stopping at the first
-    /// that fails: the rest would only fail for the same reason) and deletes the namespace.
+    /// Runs the `[[live]]` entries of a step in a fresh namespace, in order, stopping at the first that fails: the rest
+    /// would only fail for the same reason.
     pub(super) fn run(
         cluster: &dyn LiveCluster,
         phase: &Phase,
@@ -1067,7 +1067,25 @@ mod live {
         work: &Path,
         written: &BTreeMap<String, String>,
     ) -> Result<LiveResult> {
-        let ns = namespace_for(&phase.id);
+        let (namespace, (outcomes, saved)) = in_namespace(cluster, &phase.id, work, |ns| {
+            run_in(cluster, ns, checks, work, written)
+        })?;
+        Ok(LiveResult {
+            namespace,
+            outcomes,
+            saved,
+        })
+    }
+
+    /// Creates a fresh namespace for `step`, waits until Pods can start in it, does `inside` and deletes it, whatever
+    /// `inside` gave. Returns the namespace's name with the result.
+    pub(crate) fn in_namespace<T>(
+        cluster: &dyn LiveCluster,
+        step: &str,
+        work: &Path,
+        inside: impl FnOnce(&str) -> Result<T>,
+    ) -> Result<(String, T)> {
+        let ns = namespace_for(step);
         // Namespaces an interrupted grading left behind go first (this cluster is locked for us).
         let _ = cluster.kubectl(
             None,
@@ -1094,30 +1112,18 @@ mod live {
                 made.stderr.trim()
             );
         }
-        let result = run_in(cluster, &ns, checks, work, written);
+        let result = ready(cluster, &ns, work).and_then(|_| inside(&ns));
         let _ = cluster.kubectl(
             None,
             &[s("delete"), s("namespace"), ns.clone(), s("--wait=false")],
             work,
             QUICK,
         );
-        let (outcomes, saved) = result?;
-        Ok(LiveResult {
-            namespace: ns,
-            outcomes,
-            saved,
-        })
+        Ok((ns, result?))
     }
 
-    type Docs = BTreeMap<String, std::result::Result<Vec<Value>, String>>;
-
-    fn run_in(
-        cluster: &dyn LiveCluster,
-        ns: &str,
-        checks: &Checks,
-        work: &Path,
-        written: &BTreeMap<String, String>,
-    ) -> Result<(Vec<Outcome>, Docs)> {
+    /// Labels the new namespace and waits for its `default` service account.
+    fn ready(cluster: &dyn LiveCluster, ns: &str, work: &Path) -> Result<()> {
         let _ = cluster.kubectl(
             None,
             &[
@@ -1146,10 +1152,21 @@ mod live {
                 QUICK,
             )?;
             if r.ok || Instant::now() >= deadline {
-                break;
+                return Ok(());
             }
             std::thread::sleep(Duration::from_millis(500));
         }
+    }
+
+    type Docs = BTreeMap<String, std::result::Result<Vec<Value>, String>>;
+
+    fn run_in(
+        cluster: &dyn LiveCluster,
+        ns: &str,
+        checks: &Checks,
+        work: &Path,
+        written: &BTreeMap<String, String>,
+    ) -> Result<(Vec<Outcome>, Docs)> {
         let images = cluster.images();
         let mut outcomes = Vec::new();
         let mut saved: Docs = BTreeMap::new();

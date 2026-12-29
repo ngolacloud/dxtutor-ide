@@ -99,7 +99,7 @@ if "--acp" not in sys.argv:
 def send(m):
     sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
 # ADR-0010 A2: a request to dxtutor (a write, a permission) and its answer
-nid, cwd = [1000], [None]
+nid, cwd, servers = [1000], [None], [[]]
 def call(method, params):
     nid[0] += 1
     send({"jsonrpc": "2.0", "id": nid[0], "method": method, "params": params})
@@ -107,6 +107,31 @@ def call(method, params):
         r = json.loads(sys.stdin.readline())
         if r.get("id") == nid[0] and "method" not in r:
             return r
+# ADR-0010 A9 («acpTools»): its MCP server for the calls of one turn, as a real agent starts it (with the environment it was given)
+def dxtutor(calls):
+    import subprocess
+    s = servers[0][0]
+    srv = subprocess.Popen([s["command"]] + s["args"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env={**os.environ, **{e["name"]: e["value"] for e in s["env"]}})
+    def ask(i, method, params):
+        srv.stdin.write(json.dumps({"jsonrpc": "2.0", "id": i, "method": method, "params": params}) + "\n"); srv.stdin.flush()
+        return json.loads(srv.stdout.readline()).get("result", {})
+    ask(1, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "fake", "version": "1"}})
+    tools = [t["name"] for t in ask(2, "tools/list", {})["tools"]]
+    out = []
+    for i, (name, args) in enumerate(calls):
+        r = ask(3 + i, "tools/call", {"name": name, "arguments": args})
+        out.append({"tool": name, "error": r.get("isError"), "text": r["content"][0]["text"]})
+    srv.stdin.close(); srv.wait()
+    return {"tools": tools, "calls": out}
+TURNS = {
+    "typed `/backlog`": [("backlog_propose", {"title": "Selftest shop", "issues": [{"ref": "B1", "title": "Cart", "kind": "task", "points": 3, "description": "The cart",
+        "acceptance": ["Given a cart, When an item is added, Then it shows"], "scope": ["src/cart.js"]}]})],
+    "typed `/project`": [("project_propose", {"method": "kanban"})],
+    "typed `/pricing`": [("pricing", {"action": "facts"})],
+    "typed `/debug`": [("debugger", {"action": "state"}), ("debugger", {"action": "start", "test": "selftest_never_runs"})],
+    "ARCHTURN": [("arch_propose", {"title": "Selftest design", "architecture": {"components": [{"id": "a", "name": "API", "kind": "service"}, {"id": "b", "name": "DB", "kind": "store"}],
+        "connections": [{"from": "a", "to": "b"}]}})],
+}
 def update(u):
     send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s1", "update": u}})
 # «acpComposer»: the effort it offers, only when that step asked for it (the file `efforts`)
@@ -126,6 +151,7 @@ for line in sys.stdin:
             "agentCapabilities": {"loadSession": True, "promptCapabilities": {"image": True}} if os.path.exists(os.path.join(here, "keeps")) else {},
             "authMethods": [{"id": "vendor-login", "name": "Log in with your account"}]}})
     elif meth == "session/new" and os.path.exists(mark):
+        servers[0] = m["params"].get("mcpServers", [])
         # ADR-0010 A4: start the stdio MCP servers dxtutor gave, read through its `ide` tool, try an action
         got = {"servers": m["params"].get("mcpServers", []), "answers": []}
         for s in got["servers"]:
@@ -160,6 +186,12 @@ for line in sys.stdin:
     elif meth == "session/set_config_option":
         effort[0] = m["params"].get("value", "")
         send({"jsonrpc": "2.0", "id": mid, "result": efforts()})
+    elif meth == "session/prompt" and cwd[0] and any(k in m["params"]["prompt"][0].get("text", "") for k in TURNS):
+        # «acpTools»: the command's instructions arrived; it calls dxtutor's tools of this conversation
+        k = next(k for k in TURNS if k in m["params"]["prompt"][0]["text"])
+        got = dxtutor(TURNS[k])
+        with open(os.path.join(here, "tools.jsonl"), "a") as f: f.write(json.dumps({"turn": k, **got}) + "\n")
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
     elif meth == "session/prompt" and m["params"]["prompt"][0].get("text", "").startswith("SLOWTURN "):
         # «pageAwake»: a turn that says nothing for some seconds and ends; when it ended, for the step to compare
         import time

@@ -10,9 +10,7 @@ Carrega em correr na vista, ou usa **Tests: Run All (live)** na paleta. O separa
 
 A lista **Testes no código** mostra os testes em Rust, Go e Python, um a um. Nas outras linguagens, como JavaScript, corre a suíte com o comando do projecto (por exemplo, `npm test`).
 
-::: tip Python no macOS
-O IDE chama `python`. Se só tens `python3`, muda o **Comando de testes do projecto** para `python3 -m pytest -q`, ou aponta-o para o teu ambiente virtual.
-:::
+Num projecto Python, os testes correm com o ambiente virtual da pasta (`.venv` ou `venv`). Sem ele, correm com o `python3`.
 
 **Watch** volta a correr os testes quando um ficheiro muda.
 
