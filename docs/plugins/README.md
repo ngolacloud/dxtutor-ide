@@ -308,6 +308,8 @@ one-file challenges, graded by hidden `unittest` cases, and ends in a project st
 program is one TypeScript file that imports `@dxjs/core`, which the `[support]` files provide; one that draws a page
 starts with `import "@dxtutor/dom"`. The bundle is minified, so an
 error cites short names (`t.fn is not a function`): run the program before you write its `error`.
+`courses/seiva` (`sv-u1-domain` to `sv-u7-module`) is a framework that compiles with the course: a lesson does **not** take the
+shared `[build]` dependencies, so it repeats, in its own `dependencies`, the lines that its programs import.
 
 ### Project steps: several files
 

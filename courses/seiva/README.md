@@ -14,8 +14,10 @@ graded in Rust. You build one Seiva module, `tasks`, the way Seiva's own example
 | The controller | Advanced | `#[seiva::controller]` routes, tested with `tower::ServiceExt::oneshot` (project step) |
 | A module is five crates | Advanced | the capstone: a Cargo workspace of five crates and a composition root |
 
-7 units, 28 steps: each unit has a concepts text, a concept step, two drills (retype a complete
-program, a comment on every line) and a challenge judged by hidden `cargo test` tests.
+7 units, 28 steps. Every unit opens with an interactive **lesson**, in English and Angolan
+Portuguese: small programs to run, programs that fail on purpose so that you learn to read an error,
+and values drawn step by step. Then come three **challenges** (fix, complete and write), judged by
+hidden `cargo test` tests.
 
 ## Dependencies: one place, prepared once
 
@@ -27,6 +29,9 @@ of `courses/seiva.toml`; the Seiva source is a single line:
 [build.vars]
 seiva = 'git = "https://github.com/ngolacloud/seiva", tag = "v0.2.0"'
 ```
+
+The programs of a lesson do not take that list: each lesson names, in its own `dependencies`, the
+lines of it that its programs import.
 
 When Seiva 0.2.0 is on crates.io, that line becomes `seiva = 'version = "0.2.0"'`, and the Seiva lines
 of `.devcontainer/seed/Cargo.toml` change with it.
@@ -48,5 +53,5 @@ Source of truth: `courses/seiva/` in the dxtutor repository. Format and rules:
 ```sh
 dxt plugin validate courses/seiva --strict
 dxt plugin prepare courses/seiva     # once (network)
-dxt plugin test courses/seiva        # every drill runs, every solution passes, every starter fails
+dxt plugin test courses/seiva        # every lesson runs, every solution passes, every starter fails
 ```
