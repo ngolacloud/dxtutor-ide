@@ -5945,6 +5945,7 @@ HEALTHCHECK --interval=10s --retries=3 CMD wget -q -O /dev/null http://127.0.0.1
 CMD ["python", "-m", "http.server", "8080", "--directory", "/srv/www"]
 
 ### $ docker run -d --name kitchen app
+### $ docker exec kitchen sh -c 'until wget -q -O /dev/null http://127.0.0.1:8080/health; do sleep 1; done 2>/dev/null'
 ### $ docker healthcheck run kitchen
 '''
 

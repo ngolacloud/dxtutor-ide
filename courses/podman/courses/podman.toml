@@ -6127,6 +6127,7 @@ CMD ["python", "-m", "http.server", "8080", "--directory", "/srv/www"]
 
 ### $ podman build -t app --format docker .
 ### $ podman run -d --name kitchen app
+### $ podman exec kitchen sh -c 'until wget -q -O /dev/null http://127.0.0.1:8080/health; do sleep 1; done 2>/dev/null'
 ### $ podman healthcheck run kitchen
 '''
 
