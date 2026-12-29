@@ -27,8 +27,10 @@ container (`.devcontainer/`, with `dxtutor-grade`).
 | Limits, enforced (live) | Advanced | a quota, Guaranteed Pods and an `OOMKilled` memory hog |
 | Rollback (live) | Advanced | a bad release that stalls at full capacity, is detected and undone |
 
-18 units, 72 steps: each unit has a concepts text, a concept step, two drills (retype a manifest,
-a comment on every line) and a project challenge.
+18 units, 72 steps. Units 1 to 6 are **interactive lessons**, in English and Portuguese: manifests to run and to break,
+read by dxtutor and built with `kubectl kustomize`, without a cluster, then two short challenges and a project. Units 7
+to 18 still have a concepts text, a concept step, two drills (retype a manifest, a comment on every line) and a project
+challenge.
 
 ## How it is graded
 

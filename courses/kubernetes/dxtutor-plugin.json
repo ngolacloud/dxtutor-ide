@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "kubernetes",
   "name": "Kubernetes",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Kubernetes: Manifests That Mean What They Say — Pods, Deployments, Services, ConfigMaps and Secrets, probes, resources, namespaces, Ingress and Kustomize, graded offline; then rollouts, endpoints, probes, Jobs, mounted configuration, limits and rollbacks run live on a practice cluster on your machine (Delonix). Graded in the course's own container.",
   "authors": ["dxtutor"],
   "license": "MIT OR Apache-2.0",
