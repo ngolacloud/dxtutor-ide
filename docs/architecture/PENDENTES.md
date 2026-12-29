@@ -8,7 +8,7 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 | Fatia | O quê | Ainda por fazer se |
 |---|---|---|
-| K8c ([0019](ADR-0019-cursos-em-licoes.md)) | Kubernetes, unidades 7 a 11, em lições interactivas | a `k8s-u7-resources` do `courses/kubernetes` não tem `[[unit.step.lesson]]` |
+| K8d ([0019](ADR-0019-cursos-em-licoes.md)) | Kubernetes, unidades 12 a 18, no cluster de prática (criá-lo pede o OK do dono) | a `k8s-u12-rollout` do `courses/kubernetes` não tem `[[unit.step.lesson]]` |
 
 O resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
 fatia dela para aqui.

@@ -59,8 +59,8 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K7d | Podman: 1 a 5 (as mesmas matérias, com o que o Podman tem de diferente) | 5 | feita (#674, 2026-12-27); provas abaixo |
 | K7e | Podman: 6 a 10 (volumes, redes e pods, Compose, testes de saúde, tamanho e cache) | 5 | feita (#675, 2026-12-29); provas abaixo |
 | K8a | Kubernetes: o «Correr» das lições, com e sem cluster (avaliador 0.13.0) | código | feita (#676, 2026-12-29); provas abaixo |
-| K8b | Kubernetes: 1 a 6 (objectos, Pods, Deployments, Services, configuração, sondas) | 6 | em PR (2026-12-27); provas abaixo |
-| K8c | Kubernetes: 7 a 11 (recursos, namespaces, Ingress, Kustomize, projecto final) | 5 | por fazer |
+| K8b | Kubernetes: 1 a 6 (objectos, Pods, Deployments, Services, configuração, sondas) | 6 | feita (#677, 2026-12-29); provas abaixo |
+| K8c | Kubernetes: 7 a 11 (recursos, namespaces, Ingress, Kustomize, projecto final) | 5 | em PR (2026-12-28); provas abaixo |
 | K8d | Kubernetes: 12 a 18, no cluster de prática | 7 | por fazer |
 | K9 | Dxjs, Seiva e Delonix | 12 + 7 + 9 | por fazer |
 | K10 | Odoo | 30 | por fazer |
@@ -772,6 +772,23 @@ O avaliador 0.13.0 foi publicado por ordem do dono (2026-12-29, tag `grader-v0.1
 2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
 3. **e2e:** não se aplica: o leitor de lições não muda.
 4. **Ao vivo:** não se aplica à fatia: estas unidades não usam cluster. Por provar: o avaliador publicado.
+
+### K8c — Kubernetes, unidades 7 a 11 (2026-12-28)
+
+Cinco lições em inglês e pt-AO (25 programas), todas sem cluster: pedidos e limites, namespaces e quotas, Ingress, Kustomize e o projecto
+final (definições geradas e patches). As de Kustomize correm `kubectl kustomize` sobre uma base e um overlay, com vários ficheiros no
+mesmo programa. Dez desafios novos, dois por unidade; os cinco projectos mantêm o id, os ficheiros, as verificações, a solução e os
+pontos, com o enunciado em português e dicas. Os passos de conceito e os exercícios de copiar destas unidades saíram. O curso continua
+com 18 unidades e 72 passos, na 2.1.0 (por publicar).
+
+1. **Testes automáticos:** com o `kubectl` 1.36.1, pelo caminho do avaliador, os 20 passos das cinco unidades: a saída de cada
+   programa é a que a lição mostra, os erros citados aparecem, as versões corrigidas correm, as soluções passam e os códigos
+   iniciais falham. `dxt plugin validate courses/kubernetes --strict`: 0 avisos; `cargo test` do `tutor-core`, do `tutor-plugins`,
+   do `tutor-grade` e do `tutor-course-env` sem falhas; `ui:test` 2844/2844; arch, formato, lint e fmt a 0. Lições e enunciados
+   desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** não se aplica: o leitor de lições não muda.
+4. **Ao vivo:** não se aplica: estas unidades não usam cluster. Por provar: o avaliador publicado.
 
 ## Riscos
 
