@@ -86,8 +86,12 @@ fn one(
     let mut out = exec(&cmd.args())?;
     // O caminho da pasta de trabalho muda em cada corrida e não diz nada a quem lê: `./data` em vez de `/tmp/…/data`.
     let here = work.display().to_string();
-    out.stdout = out.stdout.replace(&here, ".");
-    out.stderr = out.stderr.replace(&here, ".");
+    // O Delonix junta a pasta ao caminho como está escrito: `/tmp/…/./data`.
+    for text in [&mut out.stdout, &mut out.stderr] {
+        *text = text
+            .replace(&format!("{here}/./"), "./")
+            .replace(&here, ".");
+    }
     Ok(out)
 }
 
@@ -110,9 +114,12 @@ mod tests {
 
     #[test]
     fn the_output_is_what_delonix_says_without_the_folder_of_the_run() {
-        let out = play(POD, "echo \"$*\"; echo \"source: $(pwd -P)/data\"");
+        let out = play(
+            POD,
+            "echo \"$*\"; for d in data ./src; do echo \"$(pwd -P)/$d\"; done",
+        );
         assert!(out.ok, "{}", out.stderr);
-        assert_eq!(out.stdout, "manifest render -f app.yaml\nsource: ./data\n");
+        assert_eq!(out.stdout, "manifest render -f app.yaml\n./data\n./src\n");
     }
 
     #[test]

@@ -892,10 +892,12 @@ As lições pedem o avaliador 0.14.0, desta fatia: a imagem dele tem de ser publ
 
 1. **Testes automáticos:** `cargo test` do `tutor-core`, do `tutor-plugins`, do `tutor-grade`, do `tutor-course-env` e do
    `tutor-eval`: 703 passaram, e uma falha só desta máquina (`real_tools_run_offline_in_the_sandbox_when_installed`, que pede o
-   Delonix); arch, clippy e fmt a 0. A corrida está provada com um `delonix` de papel.
+   Delonix); arch, clippy e fmt a 0.
 2. **Auto-teste na app real:** não se aplica: a app não muda; a corrida é do avaliador, no contentor do curso.
 3. **e2e:** não se aplica: a UI não muda.
-4. **Ao vivo:** por provar com o Delonix 0.2.1 verdadeiro, num Linux: descarregá-lo pede o OK do dono.
+4. **Ao vivo:** feita a 2026-12-29, com o OK do dono para a descarga: o executável oficial do Delonix 0.2.1 (arm64, soma confirmada) num
+   contentor sem rede. Pelo caminho do avaliador, 53 programas de lição, com manifestos e ficheiros de compose certos e errados; os 36
+   passos do curso actual passam, e o teste do `tutor-eval` que falha nesta máquina também. Por provar: o avaliador publicado.
 
 ## Riscos
 
