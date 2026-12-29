@@ -304,8 +304,9 @@ without a message, so cite compile errors. The challenges hold only declarations
 that configures Django itself (`settings.configure(...)`, then `django.setup()`), and a program with models declares itself as
 an app with `INSTALLED_APPS=[__name__]`, without which the way back of a `ForeignKey` does not exist. Each unit has two
 one-file challenges, graded by hidden `unittest` cases, and ends in a project step graded with `python manage.py test`.
-`courses/dxjs` (`dxjs-u01-signals` to `dxjs-u06-context-errors`, for now) is a framework that comes with the course: a lesson
-program is one TypeScript file that imports `@dxjs/core`, which the `[support]` files provide. The bundle is minified, so an
+`courses/dxjs` (`dxjs-u01-signals` to `dxjs-u12-app`) is a framework that comes with the course: a lesson
+program is one TypeScript file that imports `@dxjs/core`, which the `[support]` files provide; one that draws a page
+starts with `import "@dxtutor/dom"`. The bundle is minified, so an
 error cites short names (`t.fn is not a function`): run the program before you write its `error`.
 
 ### Project steps: several files

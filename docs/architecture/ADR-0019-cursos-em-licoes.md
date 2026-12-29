@@ -62,8 +62,8 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K8b | Kubernetes: 1 a 6 (objectos, Pods, Deployments, Services, configuração, sondas) | 6 | feita (#677, 2026-12-29); provas abaixo |
 | K8c | Kubernetes: 7 a 11 (recursos, namespaces, Ingress, Kustomize, projecto final) | 5 | feita (#679, 2026-12-29); provas abaixo |
 | K8d | Kubernetes: 12 a 18, no cluster de prática | 7 | feita (#682, 2026-12-29); provas abaixo |
-| K9a | Dxjs: 1 a 6 (signals, computeds, effects, batch e untrack, donos, contexto e erros) | 6 | em PR (2026-12-29); provas abaixo |
-| K9b | Dxjs: 7 a 12 (um store em módulos, queries, formulários, templates, componentes, a app) | 6 | por fazer |
+| K9a | Dxjs: 1 a 6 (signals, computeds, effects, batch e untrack, donos, contexto e erros) | 6 | feita (#684, 2026-12-29); provas abaixo |
+| K9b | Dxjs: 7 a 12 (um store em módulos, queries, formulários, templates, componentes, a app) | 6 | em PR (2026-12-29); provas abaixo |
 | K9c | Seiva | 7 | por fazer |
 | K9d | Delonix | 9 | por fazer |
 | K10 | Odoo | 15 | por fazer |
@@ -837,6 +837,19 @@ passos. O plugin passa à 2.1.0 (por publicar) e a imagem ao avaliador 0.13.0, p
 3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
 4. **Ao vivo:** não se aplica à fatia; publicar o plugin é uma ordem do dono. Por correr: a imagem do curso com o avaliador 0.13.0
    publicado, que só existe para amd64; o CI constrói-a.
+
+### K9b — Dxjs, unidades 7 a 12, e o fecho do curso (2026-12-29)
+
+Seis lições em inglês e pt-AO (33 programas): um store em módulos, queries, formulários, templates, componentes e a app. Doze desafios
+novos, dois por unidade; os dois desafios de um ficheiro e os quatro projectos que já lá estavam mantêm o id, os testes, a solução e os
+pontos, com o enunciado em português e dicas. Saíram os passos de conceito, os textos de conceitos e os exercícios de copiar que
+restavam: o curso inteiro está em lições, com 12 unidades e 48 passos (eram 45), na 2.1.0 (por publicar).
+
+Provas: (1) `dxtutor-grade --check` (0.11.0, arm64) num contentor com o Node 22.24 e sem rede: 48 passaram, 0 falharam (cada unidade numa corrida); `dxt plugin validate
+courses/dxjs --strict`: 0 avisos; `ui:test` 2852/2852; `cargo test` do `tutor-core`, do `tutor-plugins` e do `tutor-grade` 150/150; `tutor-eval` 497, e uma falha só desta máquina
+(`real_tools_run_offline_in_the_sandbox_when_installed`, que pede o Delonix); arch, formato, lint, clippy e fmt a 0; à parte, 67 verificações no contentor (saídas, erros citados e desenhos
+passo a passo das lições, soluções que passam e códigos iniciais que falham); (2) não se aplica: nenhum código da app mudou e os cursos não vão dentro dela; (3) e2e `learn-lesson` 2/2;
+(4) não se aplica à fatia: publicar o plugin é uma ordem do dono. Por correr: a imagem do curso com o avaliador 0.13.0 publicado, que só existe para amd64; o CI constrói-a.
 
 ## Riscos
 
