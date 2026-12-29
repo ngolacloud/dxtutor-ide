@@ -13,7 +13,7 @@
 .agx-l{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:26ch}
 .agx-m{color:var(--fg-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .agx-x{color:var(--fg-muted);padding:2px 7px 2px 3px}.agx-x:hover{color:var(--fg)}
-.agx-clean{color:var(--accent);padding:2px 8px 2px 4px;font-size:var(--fs-sm)}.agx-clean:hover{text-decoration:underline}
+.agx-clean{color:var(--accent-ink,var(--accent));padding:2px 8px 2px 4px;font-size:var(--fs-sm)}.agx-clean:hover{text-decoration:underline}
 .agx-add{font-size:var(--fs-md);color:var(--fg-muted);padding:3px 8px;border:1px solid var(--border-strong);border-radius:var(--r-ctl)}
 .agx-add:hover{color:var(--fg);border-color:var(--accent)}
 .agx-view{display:flex;flex-direction:column;height:100%;min-height:0;background:var(--bg-panel)}

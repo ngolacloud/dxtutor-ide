@@ -4,13 +4,13 @@ import type { Messages } from "./i18n";
 
 export const COMMANDS_MESSAGES = {
   en: {
-    theme: "Preferences: Theme — {name}", themeGrafite: "Graphite orange", themeSlate: "Slate indigo", themePapel: "Light paper", about: "dxtutor IDE · prototype v2",
+    theme: "Preferences: Theme — {name}", themeGrafite: "Graphite orange", themeSlate: "Slate indigo", themePapel: "Light paper", themeVscode: "VS Code dark", about: "dxtutor IDE · prototype v2",
     hookDesktopOnly: "The pre-commit hook is installed by the desktop app, in an open folder.",
     runProjects: "Run: Projects and commands…", runTests: "Run: Project tests",
     toggleChat: "Co-Dev: Open or close the conversation", toggleChatMenu: "Open or close the conversation",
   },
   ptAO: {
-    theme: "Preferências: Tema — {name}", themeGrafite: "Grafite laranja", themeSlate: "Slate índigo", themePapel: "Papel claro", about: "dxtutor IDE · protótipo v2",
+    theme: "Preferências: Tema — {name}", themeGrafite: "Grafite laranja", themeSlate: "Slate índigo", themePapel: "Papel claro", themeVscode: "VS Code escuro", about: "dxtutor IDE · protótipo v2",
     hookDesktopOnly: "O hook de pre-commit instala-se na app desktop, numa pasta aberta.",
     runProjects: "Run: Projectos e comandos…", runTests: "Run: Testes do projecto",
     toggleChat: "Co-Dev: Abrir ou fechar a conversa", toggleChatMenu: "Abrir ou fechar a conversa",
@@ -18,6 +18,6 @@ export const COMMANDS_MESSAGES = {
 } satisfies Messages<string>;
 
 /** O nome de um tema na língua da interface (o id do tema — a chave de `THEMES`, gravada nas definições — não muda). */
-export const THEME_LABEL: Record<string, "themeGrafite" | "themeSlate" | "themePapel"> = {
-  "Grafite laranja": "themeGrafite", "Slate índigo": "themeSlate", "Papel claro": "themePapel",
+export const THEME_LABEL: Record<string, "themeGrafite" | "themeSlate" | "themePapel" | "themeVscode"> = {
+  "Grafite laranja": "themeGrafite", "Slate índigo": "themeSlate", "Papel claro": "themePapel", "VS Code escuro": "themeVscode",
 };

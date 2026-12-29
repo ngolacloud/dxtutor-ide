@@ -11,7 +11,7 @@
   .ag-msgs{flex:1;overflow:auto;padding:14px 13px;display:flex;flex-direction:column;gap:16px}
   .m{display:flex;flex-direction:column}.m.user{align-items:flex-end}
   .bub{border-radius:var(--r-pop);box-shadow:var(--sh-card);max-width:92%}
-  .m.user .bub{background:var(--accent-soft);border:1px solid rgba(224,108,59,.28);max-width:84%}
+  .m.user .bub{background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 28%,transparent);max-width:84%}
   .m.ai .bub{background:var(--bg-editor);border:1px solid var(--border)}
   .bh{display:flex;align-items:center;gap:7px;padding:8px 13px 0}
   .br2{font-family:var(--font-mono);font-size:var(--fs-md);font-weight:600}
@@ -256,7 +256,7 @@
   .cc-x:hover{background:var(--bg-sel);color:var(--fg)}.cc-x .cc-ico{width:11px;height:11px}
   .cc-in{display:flex;align-items:flex-start;gap:6px;padding:11px 10px 9px 14px}
   .cc-in textarea{flex:1;min-height:22px;max-height:220px;font-size:var(--fs-base);line-height:1.55;padding:1px 0}
-  .cc-tag{display:inline-flex;align-items:center;gap:3px;flex:none;max-width:60%;height:24px;padding:0 3px 0 8px;border-radius:var(--r-ctl);background:var(--accent-soft);border:1px solid rgba(224,108,59,.4);color:var(--accent-hover);font-family:var(--font-mono);font-size:var(--fs-md)}
+  .cc-tag{display:inline-flex;align-items:center;gap:3px;flex:none;max-width:60%;height:24px;padding:0 3px 0 8px;border-radius:var(--r-ctl);background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);color:var(--accent-hover);font-family:var(--font-mono);font-size:var(--fs-md)}
   .cc-tag[hidden]{display:none}
   .cc-tag b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .cc-bar{display:flex;align-items:center;gap:4px;flex-wrap:nowrap;padding:7px 8px 8px;border-top:1px solid var(--border)}
@@ -271,7 +271,7 @@
   .cc-chips .pill{border-radius:var(--r-ctl);background:var(--bg-hover);border-color:transparent;padding:4px 10px;max-width:110px;height:28px}
   .cc-attl{display:contents}
   .cc-ctx{font-family:var(--font-mono);font-size:var(--fs-md);color:var(--fg-muted);padding:4px 9px;cursor:pointer}
-  .cc-ctx.on{color:var(--accent-hover);border-color:rgba(224,108,59,.4);background:var(--accent-soft)}
+  .cc-ctx.on{color:var(--accent-hover);border-color:color-mix(in srgb,var(--accent) 40%,transparent);background:var(--accent-soft)}
   #pill-ctx.cc-ctx{display:inline-flex}
   #pill-ctx[hidden],.cc-atts[hidden],.cc-pop[hidden],.cc-q[hidden]{display:none}
   .cc-agn{display:none}
@@ -450,10 +450,10 @@
   .cdv-m{color:var(--fg-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;font-variant-numeric:tabular-nums}
   .cdv-x{color:var(--fg-muted);padding:2px 7px 2px 3px}.cdv-x:hover{color:var(--fg)}
   /* Multi Co-Dev, fase 3: a worktree de cada sessão e as worktrees sem sessão */
-  .cdv-wt{font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:18ch}
+  .cdv-wt{font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--accent-ink,var(--accent));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:18ch}
   .cdv-a{color:var(--fg-muted);padding:2px 4px}.cdv-a:hover{color:var(--fg)}
   .cdv-card.st-kept{border-style:dashed}
-  .hk-where{font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--accent)}
+  .hk-where{font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--accent-ink,var(--accent))}
   .cc-dot.warn{background:var(--yellow)}
 
 /* `/backlog` and `/project`: the proposal card in the chat (features/codev/ui/backlog-view.ts) */

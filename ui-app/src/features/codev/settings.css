@@ -24,8 +24,8 @@
   .set-seg button:hover{color:var(--fg)}
   .set-seg button.on{background:var(--bg-sel);color:var(--fg);font-weight:600}
   .set-sw{width:10px;height:10px;border-radius:50%;border:1px solid var(--border-strong)}
-  .set-sw.grafite{background:linear-gradient(90deg,#161618 50%,#e06c3b 50%)}.set-sw.slate{background:linear-gradient(90deg,#141722 50%,#6d7cff 50%)}.set-sw.papel{background:linear-gradient(90deg,#fbfaf6 50%,#c8562a 50%)}
-  .set-cat[data-cat=general] .set-row{grid-template-columns:minmax(0,1fr) auto}
+  .set-sw.grafite{background:linear-gradient(90deg,#161618 50%,#e06c3b 50%)}.set-sw.slate{background:linear-gradient(90deg,#141722 50%,#6d7cff 50%)}.set-sw.papel{background:linear-gradient(90deg,#fbfaf6 50%,#c8562a 50%)}.set-sw.vscode{background:linear-gradient(90deg,#121314 50%,#297aa0 50%)}
+  .set-cat[data-cat=general] .set-row{grid-template-columns:minmax(180px,1fr) minmax(0,auto)}
   /* fornecedores */
   .set-provs{grid-template-columns:minmax(0,1fr)}
   .set-provs .pcard,#gw-sec{padding:0;gap:0}
