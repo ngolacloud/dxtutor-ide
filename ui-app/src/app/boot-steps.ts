@@ -13,7 +13,8 @@ import { LS } from "./store/storage";
 import { services } from "./services";
 import { openCodevRun } from "../features/codev/index";
 import { CMD, buildMenus } from "./commands";
-import { buildDocker, ACTS, OVERFLOW } from "../boot";
+import { buildDocker, ACTS } from "../boot";
+import { openManageMenu } from "../features/manage-menu";
 import type { AppCmd } from "./ide-globals";
 import { translator } from "./i18n";
 import { BOOT_MESSAGES } from "./boot-steps.messages";
@@ -28,7 +29,7 @@ import { closePal, palDraw, palRun, PITEMS, palState } from "../features/palette
 import { loadCfg } from "./store/config";
 import { resetWorkspace, refresh } from "../features/workspace";
 import { buildActivity } from "../features/shell";
-import { openSettings, runLabel, assistantCenter, newChat, updateAgentUI } from "../features/codev";
+import { runLabel, assistantCenter, newChat, updateAgentUI } from "../features/codev";
 import { layoutStore, editorStore, agentStore } from "./store";
 import { syncTree } from "../features/explorer";
 import { setTheme } from "../features/theme";
@@ -51,8 +52,7 @@ const tlb = translator(LABELS_MESSAGES);
 
 
 function boot(){applyFrameTexts();loadCfg();resetWorkspace();syncTree();
-  ACTS.length=0;ACTS.push({ic:'explorer',pane:'explorer',title:'Explorer'},{ic:'search',pane:'search',title:tmn('search')},{ic:'scm',pane:'scm',title:'Source Control'},{ic:'run',pane:'run',title:'Run and Debug'},{ic:'test',pane:'test',title:'Testing'},{ic:'ext',pane:'ext',title:'Extensions'},{ic:'sparkle',pane:'codev',title:'Co-Dev',acc:1},{ic:'dots',overflow:1,title:tlb('moreViews'),spacer:1},{ic:'account',pane:'account',title:tlb('account')},{ic:'settings',pane:'settings',title:tmn('settings')});
-  OVERFLOW.length=0;OVERFLOW.push({l:'Remote Explorer',pane:'remote'},{l:'Containers',pane:'containers'});
+  ACTS.length=0;ACTS.push({ic:'explorer',pane:'explorer',title:'Explorer'},{ic:'search',pane:'search',title:tmn('search')},{ic:'scm',pane:'scm',title:'Source Control'},{ic:'run',pane:'run',title:'Run and Debug'},{ic:'test',pane:'test',title:'Testing'},{ic:'ext',pane:'ext',title:'Extensions'},{ic:'sparkle',pane:'codev',title:'Co-Dev',acc:1},{ic:'account',pane:'account',title:tlb('account'),spacer:1},{ic:'settings',pane:'settings',title:tmn('settings')});
   $('#brand')!.innerHTML=svg('sparkle');buildMenus();buildMenubar();buildActivity();buildDocker();$('.act')!.classList.add('on');
   $$('.ptab').forEach(b=>b.onclick=()=>setPanelTab(b.dataset.pt!));
   mkRz($('#rsz-side')!,'--side-w',250,170,460,()=>services.layout?.sidebarRight()===true,'.mid>.side');mkRz($('#rsz-agent')!,'--agent-w',380,300,640,()=>services.layout?.sidebarRight()!==true,'.mid>.agent');
@@ -70,11 +70,11 @@ function boot(){applyFrameTexts();loadCfg();resetWorkspace();syncTree();
   hydrate();if(document.activeElement&&(document.activeElement as HTMLElement).blur)(document.activeElement as HTMLElement).blur();
   let tries=0;(function live(){if(window.claude&&typeof window.claude.use==='function'){window.claude.use('sample').then(s=>{agentStore.sampler=s||null;updateAgentUI();const t=tabOf(editorStore.currentTabId);if(t&&t.kind==='settings')show(editorStore.currentTabId);if(RP[layoutStore.pane])RP[layoutStore.pane]();}).catch(()=>{});}else if(++tries<25)setTimeout(live,300);})();}
 function boot3(){loadTeam();designStore.current=loadSD();
-  const i=ACTS.findIndex(a=>a.pane==='codev');ACTS.splice(i+1,0,{ic:'book',pane:'tutor',title:'Tutor'},{ic:'cube',run:openStudio,title:tlb('architectureStudio')},{ic:'split',run:openBoard,title:tlb('board')});ACTS[i].sep=1;buildActivity();$('.act')!.classList.add('on');
+  const i=ACTS.findIndex(a=>a.pane==='codev');ACTS.splice(i+1,0,{ic:'book',pane:'tutor',title:'Tutor'},{ic:'cube',run:openStudio,title:tlb('architectureStudio')},{ic:'split',run:openBoard,title:tlb('board')});buildActivity();$('.act')!.classList.add('on');
   $('.side')!.insertAdjacentHTML('beforeend','<div class="pane" id="pane-tutor"></div>');
   /* o #pill-agent nasce no compositor (features/codev/ui/composer.ts); só se cria aqui se faltar */
   if(!$('#pill-agent'))$('.comp-bar')!.insertAdjacentHTML('afterbegin',`<button class="pill" id="pill-agent" title="${txt("assistantForThisConversation")}" data-action="chrome:pickAgent"></button>`);agentPill();
-  $('#st-lang')!.insertAdjacentHTML('beforebegin',`<button class="si opt" id="st-blame" title="${txt("lastCommitThatTouched")}"></button>`);
+  $('#st-pos')!.insertAdjacentHTML('beforebegin',`<button class="si opt" id="st-blame" title="${txt("lastCommitThatTouched")}"></button>`);
   MENUS.splice(7,0,{t:tlb('project'),items:[{l:tlb('architectureStudio'),act:openStudio},{l:tlb('boardKanban'),act:openBoard},{l:tlb('generateBacklogFromTheStudio'),act:genBacklog},{sep:1},{l:tlb('teamAndHarness'),act:()=>openTeam()},{l:tlb('commitGraph'),act:()=>openGraph()},{l:'Gitflow',sub:[{l:tlb('startFeature'),act:()=>gfPrompt('feature')},{l:tlb('startFix'),act:()=>gfPrompt('fix')},{l:tlb('startRelease'),act:()=>gfPrompt('release')},{l:tlb('finishCurrentBranch'),act:()=>gfFinish()}]},{sep:1},{l:'Tutor',act:()=>{goPane('tutor');openLesson();}}]});$('#menubar')!.innerHTML='';buildMenubar();
   refresh(false,true);show(editorStore.currentTabId);badges();}
 function boot4(){CMD.push([tlb('learningTrackContinue'),'',ltResume],[tlb('learningTrackChange'),'',()=>ltOnboard(1)],[tlb('projectRunWholeStack'),'Ctrl+F5',runProject],[tlb('projectStopTheStack'),'',dxStop],[tlb('preferencesLanguageEnglish'),'',()=>services.i18n!.setLocale('en')],[tlb('preferencesLanguagePortuguese'),'',()=>services.i18n!.setLocale('ptAO')]);
@@ -89,15 +89,15 @@ function boot4(){CMD.push([tlb('learningTrackContinue'),'',ltResume],[tlb('learn
    boot/boot3/boot4 — a mesma natureza. Os nomes livres resolvem como no módulo de origem: o CMD
    é o mesmo objecto publicado (só mutado). */
 function boot5(){ENVS.rtOn=false;ENVS.k8sOn=false;const capped=capModeToCeiling();if(capped){toast(capped);log('harness',capped);}
-  for(let i=ACTS.length-1;i>=0;i--)if(['run','ext','account'].includes(ACTS[i].pane!)||ACTS[i].overflow)ACTS.splice(i,1);const bi=ACTS.findIndex(a=>a.run===openBoard);ACTS.splice(bi+1,0,{ic:'container',pane:'infra',title:'Infra'});const st=ACTS.find(a=>a.pane==='settings');if(st)st.spacer=1;buildActivity();$('.act')!.classList.add('on');
-  $('.side')!.insertAdjacentHTML('beforeend','<div class="pane" id="pane-infra"></div>');const tm=$('.tmux');if(tm)tm.remove();const ab=$('.tb-ic[data-ic="account"]');if(ab)ab.onclick=openSettings;
+  for(let i=ACTS.length-1;i>=0;i--)if(['run','ext','account'].includes(ACTS[i].pane!))ACTS.splice(i,1);const bi=ACTS.findIndex(a=>a.run===openBoard);ACTS.splice(bi+1,0,{ic:'container',pane:'infra',title:'Infra'});const st=ACTS.find(a=>a.pane==='settings');if(st)st.spacer=1;buildActivity();$('.act')!.classList.add('on');
+  $('.side')!.insertAdjacentHTML('beforeend','<div class="pane" id="pane-infra"></div>');const tm=$('.tmux');if(tm)tm.remove();
   const drop=['Selection','Go','Terminal'],ed=MENUS.find(m=>m.t==='Edit'),sel=MENUS.find(m=>m.t==='Selection'),go=MENUS.find(m=>m.t==='Go');if(ed&&sel&&go)ed.items!.push({sep:1},...go.items!.filter(i=>!i.sep).slice(0,3),{sep:1},...sel.items!.filter(i=>!i.sep));
   for(let i=MENUS.length-1;i>=0;i--)if(drop.includes(MENUS[i].t))MENUS.splice(i,1);const pm=MENUS.find(m=>m.t===tlb('project'));if(pm)pm.items!.splice(1,0,{l:'System architecture',act:openArch});if(pm)pm.items!.splice(3,0,{l:'⎈ Deploy to Kubernetes',act:dxDeploy},{l:tlb('attachProjectToAContainer'),act:dcAttach},{l:'Infra: socket and KUBECONFIG',act:()=>goPane('infra')});if(pm)pm.items!.unshift({l:tlb('boardBacklogAndSprints'),act:()=>openProject()});$('#menubar')!.innerHTML='';buildMenubar();
   for(let i=CMD.length-1;i>=0;i--)if(/Run and Debug|Extensions/.test(CMD[i][0]))CMD.splice(i,1);
   CMD.push(['Project: Deploy to Kubernetes','',dxDeploy],['Infra: Connect container socket','',()=>{goPane('infra');if(!ENVS.rtOn)rtConnect();}],['Infra: Connect cluster (KUBECONFIG)','',()=>{goPane('infra');if(!ENVS.k8sOn)k8sConnect();}],['Infra: Attach project to a container','',dcAttach],...Object.entries(HT).map(([k,h]): AppCmd=>['Harness: Apply template — '+h.n,'',()=>{applyTemplate(k);openTeam();}]));
   const tt=tabOf('team');if(tt)tt.title=tlb('teamAndHarness');updateAgentUI();drawRemote();refresh(false,true);show(editorStore.currentTabId);}
-function boot6(){ACTS.length=0;ACTS.push({ic:'explorer',pane:'explorer',title:'Explorer (Ctrl+Shift+E)'},{ic:'search',pane:'search',title:'Search (Ctrl+Shift+F)'},{ic:'scm',pane:'scm',title:'Source Control (Ctrl+Shift+G)'},{ic:'debug',pane:'debug',title:'Run and Debug (Ctrl+Shift+D)'},{ic:'test',pane:'test',title:'Testing'},{ic:'ext',pane:'ext',title:'Extensions (Ctrl+Shift+X)'},
-   {ic:'sparkle',pane:'codev',title:'Co-Dev (Ctrl+Shift+A)',acc:1,sep:1},{ic:'layers',pane:'sessions',title:'Sessions and worktrees'},{ic:'tasks',pane:'tasks',title:'Tasks (Ctrl+Shift+T)'},{ic:'kanban',run:()=>openProject(),title:tlb('project')},{ic:'cube',run:openStudio,title:'Studio'},{ic:'container',pane:'infra',title:'Infra and environments'},{ic:'book',pane:'tutor',title:tlb('learningTrack')},{ic:'settings',pane:'settings',title:'Settings (Ctrl+,)',spacer:1});buildActivity();
+function boot6(){ACTS.length=0;ACTS.push({ic:'explorer',pane:'explorer',title:'Explorer (Ctrl+Shift+E)'},{ic:'search',pane:'search',title:'Search (Ctrl+Shift+F)'},{ic:'scm',pane:'scm',title:'Source Control (Ctrl+Shift+G)'},{ic:'run-debug',pane:'debug',title:'Run and Debug (Ctrl+Shift+D)'},{ic:'remote-explorer',pane:'remote',title:'Remote Explorer'},{ic:'ext',pane:'ext',title:'Extensions (Ctrl+Shift+X)'},{ic:'test',pane:'test',title:'Testing'},
+   {ic:'sparkle',pane:'codev',title:'Co-Dev (Ctrl+Shift+A)',acc:1},{ic:'layers',pane:'sessions',title:'Sessions and worktrees'},{ic:'tasks',pane:'tasks',title:'Tasks (Ctrl+Shift+T)'},{ic:'kanban',run:()=>openProject(),title:tlb('project')},{ic:'cube',run:openStudio,title:'Studio'},{ic:'container',pane:'infra',title:'Infra and environments'},{ic:'book',pane:'tutor',title:tlb('learningTrack')},{ic:'account',pane:'account',title:tlb('account'),spacer:1},{ic:'gear',pane:'settings',title:tlb('manage'),menu:openManageMenu});buildActivity();
   ['debug','ext','tasks','sessions'].forEach(p=>{if(!$('#pane-'+p))$('.side')!.insertAdjacentHTML('beforeend',`<div class="pane" id="pane-${p}"></div>`);});const a=$(`.act[data-pane="${layoutStore.pane}"]`);if(a)a.classList.add('on');
   $('.panel-tabs .panel-tools')!.insertAdjacentHTML('beforebegin','<button class="ptab" data-pt="dbg">Debug assistant</button>');$('.panel-body')!.insertAdjacentHTML('beforeend','<div class="pcontent" id="pc-dbg"></div>');$$('.ptab').forEach(b=>b.onclick=()=>{setPanelTab(b.dataset.pt!);if(b.dataset.pt==='dbg')drawDbg();});drawDbg();
   $('#st-lang')!.insertAdjacentHTML('beforebegin','<span class="si opt u-accent-h" id="st-chord"></span>');

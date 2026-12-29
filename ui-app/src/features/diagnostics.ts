@@ -12,6 +12,7 @@
    Mecânica: avalia ANTES de `app.ts` e publica no `window`; os nomes livres do monólito
    (`FS`, `$`, `short`, `openPath`, `toast`) só se tocam DENTRO das funções. */
 
+import { drawProblemCount } from "../app/status-problems";
 import { short } from "./workspace";
 import { openPath } from "./tabs";
 import { esc, $, toast } from "../core";
@@ -53,7 +54,7 @@ export const drawProblems = (): void => { if (problemsOverride) problemsOverride
 function drawProblemsBase() {
   const d = diagnostics(), e = d.filter(x => x.sev === 'e').length, w = d.length - e;
   $('#pc-problems')!.innerHTML = d.length ? d.map(x => `<div class="prob" data-action="diagnostics:open" data-on="${esc(JSON.stringify([x.p, x.line]))}"><span class="pi ${x.sev}">${x.sev === 'e' ? '✖' : '⚠'}</span><span><span>${esc(x.msg)}</span> <span class="ploc">${short(x.p)}:${x.line}</span></span></div>`).join('') : `<div class="sec-empty">${txt("noProblemsInThe")}</div>`;
-  $('#pb-prob')!.textContent = String(d.length); const s = $('#st-prob')!; s.innerHTML = `✖ ${e} ⚠ ${w}`; s.style.color = e ? 'var(--red)' : w ? 'var(--yellow)' : 'var(--git-u)';
+  $('#pb-prob')!.textContent = String(d.length); drawProblemCount(e, w);
 }
 let NP = -1;
 function nextProblem() { const d = diagnostics(); if (!d.length) { toast(txt("noProblems")); return; } NP = (NP + 1) % d.length; openPath(d[NP].p, d[NP].line); }

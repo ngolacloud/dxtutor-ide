@@ -8,13 +8,13 @@ const act = (name: string, on?: string): string => `[data-action="chrome:${name}
 
 /** Onde fica cada dica (`title`). */
 const TITLES: readonly (readonly [string, FrameKey])[] = [
-  ["#tgl-side", "toggleSidebar"], ["#tgl-panel", "togglePanel"], ["#tgl-agent", "codevPanel"], [`.tb-right ${act("goPane", "account")}`, "account"],
+  ["#tgl-side", "toggleSidebar"], ["#tgl-panel", "togglePanel"], ["#tgl-agent", "codevPanel"],
   [`#pane-explorer ${act("newFile")}`, "newFile"], [`#pane-explorer ${act("newFolder")}`, "newFolder"],
   [`#pane-explorer ${act("refresh")}`, "refresh"], [`#pane-explorer ${act("collapseAll")}`, "collapse"],
   [`.panel-tools ${act("termClear")}`, "clearTerminal"], [`.panel-tools ${act("togglePanel")}`, "closePanel"],
   ["#ag-model", "chooseModel"], [`.ag-hd ${act("assistantCenter")}`, "openInCentre"], [`.ag-hd ${act("openManager")}`, "missions"], [`.ag-hd ${act("newChat")}`, "newConversation"],
   [`.status ${act("palette", ">")}`, "commands"], [`.status ${act("pickBranch")}`, "switchBranch"], ["#st-prob", "problems"], ["#st-tests", "tests"],
-  ["#st-pos", "goToLine"], ["#st-ctx", "contextUsed"], [`.status ${act("pickModel")}`, "conversationModel"], ["#st-mode", "cycleAutonomy"], ["#st-bell", "notifications"],
+  ["#st-pos", "goToLine"], ["#st-indent", "indentation"], ["#st-enc", "encoding"], ["#st-ctx", "contextUsed"], [`.status ${act("pickModel")}`, "conversationModel"], ["#st-mode", "cycleAutonomy"], ["#st-bell", "notifications"],
 ];
 
 /** Onde fica cada texto à vista (o nó de texto do elemento, ao lado do ícone, da tecla ou do contador). */

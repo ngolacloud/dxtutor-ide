@@ -1,8 +1,8 @@
 /* estilos da feature palette — saíram do styles.css por dono (ADR-0004, U6a); a ordem entre ficheiros está em src/app/styles.ts */
   /* paleta */
-  #pal{position:fixed;inset:0;z-index:400;display:none;background:rgba(0,0,0,.25)}
+  #pal{position:fixed;inset:0;z-index:400;display:none}
   #pal.show{display:block}
-  .pal-box{position:absolute;top:44px;left:50%;transform:translateX(-50%);width:min(620px,92vw);background:var(--bg-menu);border:1px solid var(--border-strong);border-radius:var(--r-pop);box-shadow:var(--sh-pop);padding:7px}
+  .pal-box{position:absolute;top:6px;left:50%;transform:translateX(-50%);width:min(620px,92vw);background:var(--bg-menu);border:1px solid var(--border-strong);border-radius:var(--r-pop);box-shadow:var(--sh-pop);padding:7px}
   #pal-in{width:100%;background:var(--bg-input);border:1px solid var(--accent);border-radius:var(--r-ctl);padding:7px 10px;font-size:var(--fs-base);outline:none;user-select:text}
   #pal-list{max-height:340px;overflow:auto;margin-top:6px}
   .pi{display:flex;align-items:center;gap:10px;padding:5px 9px;border-radius:var(--r-ctl);font-size:var(--fs-base);cursor:pointer;white-space:nowrap}

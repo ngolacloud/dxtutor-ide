@@ -6,6 +6,7 @@
    through the scm bridge, read at call time. */
 
 import { bus } from "../../app/bus";
+import { svg } from "../../app/icons";
 import { tabHostLive } from "../../app/tab-host";
 import { VIEW } from "../../app/store/registry";
 import { registerActions } from "../../app/actions";
@@ -133,10 +134,26 @@ setPaneTrack(() => {
   const cur = st.refs.branches.find((b) => b.current);
   return cur ? { upstream: cur.upstream ?? null, ahead: cur.ahead, behind: cur.behind, gone: cur.gone, syncing: !!sync.busy() } : null;
 });
+/* the status bar says how far the branch is from its upstream (`#st-sync`, next to its name): the same refs, read again
+   when the branch or its commit changed. A click opens Source Control, where fetch, pull and push are. */
+function drawSync(): void {
+  const el = document.getElementById("st-sync"), cur = B.gitRoot() ? graphScreen.state().refs?.branches.find((b) => b.current) : null;
+  if (!el) return;
+  const on = !!cur?.upstream && !cur.gone;
+  el.innerHTML = on ? `${svg("sync")}${cur.behind || cur.ahead ? `<span>${cur.behind}↓ ${cur.ahead}↑</span>` : ""}` : "";
+  el.title = on ? `${cur.upstream}: ${t("behind", { n: cur.behind })}, ${t("ahead", { n: cur.ahead })}` : "";
+}
+let syncKey = "";
+function readSync(): void {
+  const b = B.branch(), key = B.gitRoot() ? `${B.gitRoot()} ${b} ${B.git().refs[b] ?? ""}` : "";
+  if (key === syncKey) return;
+  syncKey = key;
+  if (key) { graphScreen.invalidate(); if (!graphScreen.state().loading) void graphScreen.load(); } else drawSync();
+}
 let paneRefs: unknown = null;
 graphScreen.subscribe((what) => {
   const refs = graphScreen.state().refs;
-  if (refs !== paneRefs) { paneRefs = refs; if (document.activeElement?.id !== "scm-msg") B.panes().scm?.(); }
+  if (refs !== paneRefs) { paneRefs = refs; drawSync(); if (document.activeElement?.id !== "scm-msg") B.panes().scm?.(); }
   if (what === "detail" && paintDetail()) return; paint();
 });
 sync.subscribe(() => { paint(); if (document.activeElement?.id !== "scm-msg") B.panes().scm?.(); if (!sync.busy()) graphScreen.invalidate(); });
@@ -167,7 +184,7 @@ export function renderGraphView(_t: unknown, h: HTMLElement): void {
 VIEW.graph = renderGraphView;
 
 /* the repository changed outside the editor (a commit, checkout, the desktop's syncGit): read the refs again */
-bus.on("workspace:changed", ({ fromEditor }) => { if (!fromEditor && tabHostLive(host, "graph")) { graphScreen.invalidate(); paint(); } });
+bus.on("workspace:changed", ({ fromEditor }) => { if (!fromEditor && tabHostLive(host, "graph")) { graphScreen.invalidate(); paint(); } if (!fromEditor) readSync(); });
 
 const select = (h: string | null): void => {
   setGraphSel(h);
