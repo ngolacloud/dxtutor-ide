@@ -1708,6 +1708,12 @@ mod tool_course_tests {
         );
         let c = repo_course("delonix-basics").unwrap();
         assert!(c.overview.contains("Delonix 0.2.1") && c.overview.contains("0.1.x"));
+        // Cada unidade é uma lição e três desafios; todos os programas correm no Delonix.
+        for u in &c.units {
+            assert_eq!(u.steps.len(), 4, "{}", u.id);
+            assert!(!u.steps[0].lesson.is_empty(), "{}: lição", u.id);
+            assert!(u.steps[1..].iter().all(|s| s.kind == StepKind::Challenge));
+        }
     }
 
     /// Os cursos de contentores (Learn P3a): `dockerfile`, comandos no sandbox Podman, imagens

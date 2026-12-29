@@ -65,8 +65,8 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K9a | Dxjs: 1 a 6 (signals, computeds, effects, batch e untrack, donos, contexto e erros) | 6 | feita (#684, 2026-12-29); provas abaixo |
 | K9b | Dxjs: 7 a 12 (um store em módulos, queries, formulários, templates, componentes, a app) | 6 | feita (#687, 2026-12-29); provas abaixo |
 | K9c | Seiva: as 7 unidades (domínio, portas, casos de uso, contrato, web, cinco crates) | 7 | feita (#688, 2026-12-29); provas abaixo |
-| K9d1 | Delonix: o «Correr» das lições mostra o que o Delonix lê (avaliador 0.14.0) | código | em PR (2026-12-29); provas abaixo |
-| K9d2 | Delonix: as 9 unidades | 9 | por fazer |
+| K9d1 | Delonix: o «Correr» das lições mostra o que o Delonix lê (avaliador 0.14.0) | código | feita (#@@K9d1@@, 2026-12-29); provas abaixo |
+| K9d2 | Delonix: as 9 unidades (manifestos, Pods, volumes, redes, segredos, réplicas, compose, Stack) | 9 | em PR (2026-12-29); provas abaixo |
 | K10 | Odoo | 15 | por fazer |
 
 ## Validação
@@ -898,6 +898,26 @@ As lições pedem o avaliador 0.14.0, desta fatia: a imagem dele tem de ser publ
 4. **Ao vivo:** feita a 2026-12-29, com o OK do dono para a descarga: o executável oficial do Delonix 0.2.1 (arm64, soma confirmada) num
    contentor sem rede. Pelo caminho do avaliador, 53 programas de lição, com manifestos e ficheiros de compose certos e errados; os 36
    passos do curso actual passam, e o teste do `tutor-eval` que falha nesta máquina também. Por provar: o avaliador publicado.
+
+### K9d2 — Delonix, as nove unidades (2026-12-29)
+
+Nove lições em inglês e pt-AO (36 programas): os quatro campos, um Pod, volumes, redes e etiquetas, Config e Secret, réplicas e Jobs,
+compose, a ordem de arranque e uma Stack. Dezoito desafios novos, dois por unidade (corrigir e completar); os nove projectos que já lá
+estavam mantêm o id, as verificações, a solução e os pontos, com o enunciado em português e dicas. Saíram os passos de conceito,
+os textos de conceitos e os exercícios de copiar: o curso continua com 9 unidades e 36 passos. O plugin passa à 2.1.0 (por publicar).
+
+As saídas e os erros das lições são os do Delonix 0.2.1 verdadeiro. Duas coisas que o próprio Delonix deixa passar em
+silêncio ficam anotadas para o projecto dele: um campo desconhecido em `metadata` (`lables:`) desaparece, do que a lição das redes
+avisa, e o `valueFrom` do `env` de um Pod passa a um texto vazio.
+
+1. **Testes automáticos:** `dxtutor-grade --check` (0.14.0) num Mac, com o executável oficial do Delonix 0.2.1 num contentor sem rede: 36
+   passaram, 0 falharam (cada lição corre, cada solução passa, cada código inicial falha); `dxt plugin validate --strict`: 0
+   avisos; `ui:test` 2852/2852; `cargo test` do `tutor-core`, do `tutor-plugins` e do `tutor-grade` 156/156, do `tutor-eval` 503;
+   arch, formato, lint, clippy e fmt a 0. Lições desenhadas pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; publicar o plugin é uma ordem do dono. Por correr: a imagem do curso com o avaliador 0.14.0
+   publicado; o CI constrói-a.
 
 ## Riscos
 
