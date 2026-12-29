@@ -5,10 +5,11 @@
   .xt-hide{display:none!important}
   .xt{position:absolute;inset:0;display:flex}
   .xt-main{flex:1;min-width:0;display:flex}
-  .xt-pane{flex:1;min-width:0;position:relative;padding:4px 0 0 10px;background:var(--bg-panel)}
+  .xt-pane{flex:1;min-width:0;position:relative;background:var(--bg-panel)}
   .xt-pane+.xt-pane:not(.xt-hide){border-left:1px solid var(--border)}
   .xt-pane.focus{box-shadow:inset 0 -1px 0 var(--accent)}
-  .xt-pane .xterm{height:100%}
+  /* a margem é do terminal, não do .xt-pane: o FitAddon só desconta a do próprio elemento (no pai dava uma coluna a mais) */
+  .xt-pane .xterm{height:100%;box-sizing:border-box;padding:4px 0 0 10px}
   .xt-pane .xterm-viewport{background:transparent!important}
   .xt-list{display:none;width:190px;flex:none;border-left:1px solid var(--seam);overflow-y:auto;padding:4px 0}
   .xt.with-list .xt-list{display:block}
