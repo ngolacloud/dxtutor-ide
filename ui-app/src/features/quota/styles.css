@@ -5,7 +5,7 @@
 .qt-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
 .qt-src{padding:6px 0;border-top:1px solid var(--seam)}
 .qt-src h4{margin:0 0 4px;font-size:var(--fs-md);font-weight:600}
-.qt-src.qt-active h4::before{content:"● ";color:var(--accent)}
+.qt-src.qt-active h4::before{content:"● ";color:var(--accent-ink,var(--accent))}
 .qt-plan{font-weight:400;color:var(--fg-muted)}
 .qt-win{margin:4px 0}
 .qt-wname{color:var(--fg)}

@@ -16,8 +16,8 @@
   .tb-ic.on{color:var(--fg)}
   /* um interruptor ligado enche a zona que mostra (a barra lateral, o painel, o Co-Dev), como no VS Code: a cor fica para a acção principal */
   svg.ico .on-part{display:none}.tb-ic.on .on-part{display:inline}
-  .update-btn{display:flex;align-items:center;gap:6px;background:var(--accent-soft);color:var(--accent-hover);border:1px solid rgba(224,108,59,.35);border-radius:var(--r-ctl);padding:3px 10px;font-size:var(--fs-md);font-weight:500}
-  .update-btn:hover{background:rgba(224,108,59,.2)}
+  .update-btn{display:flex;align-items:center;gap:6px;background:var(--accent-soft);color:var(--accent-hover);border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);border-radius:var(--r-ctl);padding:3px 10px;font-size:var(--fs-md);font-weight:500}
+  .update-btn:hover{background:color-mix(in srgb,var(--accent) 20%,transparent)}
   /* ── controlos da janela (feature `titlebar`; só na app, sem a moldura do sistema) ── */
   .win-ctl{display:flex;align-items:center;margin-left:6px}
   .win-b{width:34px;height:26px;display:grid;place-items:center;color:var(--fg-muted);border-radius:var(--r-ctl)}

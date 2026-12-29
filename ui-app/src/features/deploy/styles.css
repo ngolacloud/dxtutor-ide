@@ -17,7 +17,7 @@
 .dp-gd{margin:0 0 4px 24px;display:flex;flex-direction:column;gap:3px}.dp-gd code,.dp-gd pre{font-family:var(--font-mono);font-size:var(--fs-sm);white-space:pre-wrap;color:var(--fg-dim);margin:0}
 .dp-mini{background:none;border:1px solid var(--border);border-radius:var(--r-ctl);color:var(--fg-dim);font-size:var(--fs-sm);padding:1px 7px;cursor:pointer;margin-left:4px}
 /* o canary (NOTAS-r23 ponto 4): a fatia e o período escolhidos, e a estratégia como escolha a sério */
-.dp-mini.on{border-color:var(--accent);color:var(--accent)}
+.dp-mini.on{border-color:var(--accent);color:var(--accent-ink,var(--accent))}
 .dp-opt{display:block;font-size:var(--fs-md);margin:2px 0;cursor:pointer}
 /* o rádio é só o desenho da escolha: o clique nele tem de chegar à etiqueta (um input desactivado engole-o) */
 .dp-opt input{pointer-events:none}

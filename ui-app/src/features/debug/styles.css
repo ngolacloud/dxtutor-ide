@@ -71,7 +71,7 @@
 #dbg-exc .chain span{margin-left:auto;color:var(--fg-dim);font-size:var(--fs-sm)}
 #dbg-exc .acts{display:flex;flex-wrap:wrap;gap:6px;padding:6px 10px 8px;border-top:1px solid var(--seam)}
 #dbg-exc .acts button{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--border-strong);border-radius:var(--r-ctl);background:var(--bg-input);color:var(--fg);padding:3px 8px;cursor:pointer;font-size:var(--fs-sm)}
-#dbg-exc .acts button.ai{border-color:rgba(224,108,59,.45);color:var(--accent-hover)}
+#dbg-exc .acts button.ai{border-color:color-mix(in srgb,var(--accent) 45%,transparent);color:var(--accent-hover)}
 .ed-hl .dv-inline.chg{color:var(--yellow);opacity:1;font-weight:600}
 .ed-hl .dv-inline.perf{color:var(--fg-muted);font-style:normal;margin-left:1.5em}
 .dbg-con{margin:4px 10px 4px;max-height:240px;overflow:auto;font-family:var(--font-mono);font-size:var(--fs-sm)}
@@ -181,7 +181,7 @@
   .dbg-p kbd{flex:none;font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--fg-muted);border:1px solid var(--border);border-radius:var(--r-ctl);padding:0 4px;background:var(--bg-base)}
   .dbg-p:first-of-type svg{color:var(--green)}
   .dbg-p.red svg{color:var(--red)}.dbg-p.red:hover{border-color:var(--red)}
-  .dbg-p.ai{border-color:rgba(224,108,59,.35)}.dbg-p.ai svg,.dbg-p.ai span{color:var(--accent-hover)}
+  .dbg-p.ai{border-color:color-mix(in srgb,var(--accent) 35%,transparent)}.dbg-p.ai svg,.dbg-p.ai span{color:var(--accent-hover)}
   .dbg-p:disabled{opacity:.4;cursor:default}.dbg-p:disabled:hover{border-color:var(--border)}
   .dbg-empty .mini{display:inline-flex;align-items:center;gap:6px}
   /* pela largura do painel, não da janela: com as duas barras laterais abertas o painel fica estreito numa janela grande */

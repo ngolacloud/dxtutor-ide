@@ -596,6 +596,28 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (out.rgb !== "rgb(10, 200, 30)" || none.includes(out.red) || out.red === out.rows || out.cell !== "inline-block" || none.includes(out.slider) || out.blocks) throw new Error("terminalStyles: " + JSON.stringify(out));
     return out;
   });
+  /* the optional «VS Code escuro» theme reaches a terminal that is already open, and leaving it puts the colours back */
+  if (R.term) await step("themeVscode", async () => {
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise(r => setTimeout(r, 100)); return f(); };
+    const { setTheme, THEMES } = await import("../../features/theme");
+    const before = layoutStore.theme;
+    await R.term!.runTask("printf '\\033[31mVRED\\033[0m \\033[32mVGREEN\\033[0m \\033[34mVBLUE\\033[0m \\033[33mVYELLOW\\033[0m\\n'", { label: "selftest-theme" });
+    const id = R.term!.inspect().terminals.find((t) => t.label === "selftest-theme")?.id;
+    const cells = (): Record<string, string> => Object.fromEntries([...document.querySelectorAll<HTMLElement>(`.xt-pane[data-id="${id}"] .xterm-rows span`)].filter((e) => /^V[A-Z]+$/.test(e.textContent ?? "")).map((e) => [e.textContent!, getComputedStyle(e).color]));
+    await wait(() => Object.keys(cells()).length === 4, 8000);
+    const own = cells(), t = THEMES["VS Code escuro"], rgb = (h: string) => `rgb(${[1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(", ")})`;
+    const want = { VRED: rgb(t["--red"]), VGREEN: rgb(t["--green"]), VBLUE: rgb(t["--blue"]), VYELLOW: rgb(t["--yellow"]) };
+    const is = (c: Record<string, string>) => Object.entries(c).every(([k, v]) => cells()[k] === v);
+    try {
+      setTheme("VS Code escuro");
+      const applied = await wait(() => is(want), 5000), got = cells();
+      const ground = getComputedStyle(document.querySelector(`.xt-pane[data-id="${id}"] .xterm-scrollable-element`)!).backgroundColor;
+      setTheme(before);
+      const back = Object.keys(own).length === 4 && await wait(() => is(own), 5000);
+      if (!applied || !back || ground !== rgb(t["--bg-panel"])) throw new Error("themeVscode: " + JSON.stringify({ applied, back, ground, want, got, own }));
+      return { applied, back, ground, got };
+    } finally { setTheme(before); }
+  });
   // Caminho de streaming real (sem ferramentas): confirma entrega incremental de tokens via
   // assistant_chat_stream. Sem pasta aberta corre em mode="study" (exercita a política de tutor).
   await step("llmStream", async () => {

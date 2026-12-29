@@ -1,5 +1,5 @@
 /* As actualizações do IDE (features/update): o item da barra de estado e o popover. Prefixo up-. */
-#st-update{color:var(--accent)}
+#st-update{color:var(--accent-ink,var(--accent))}
 .up-pop{position:fixed;z-index:60;width:360px;max-height:60vh;overflow:auto;padding:10px 12px;background:var(--bg-side);border:1px solid var(--seam);border-radius:var(--r-pop);box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:var(--fs-md);color:var(--fg)}
 .up-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
 .up-meta,.up-note,.up-busy{margin:4px 0;color:var(--fg-muted)}

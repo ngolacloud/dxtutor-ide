@@ -24,3 +24,28 @@ it.each(["Grafite laranja", "Slate índigo"])("%s: o texto secundário lê-se e 
   expect(ratio(t["--fg"], t["--fg-dim"])).toBeGreaterThan(1.8);
   expect(ratio(t["--fg-dim"], t["--fg-muted"])).toBeGreaterThan(1.3);
 });
+
+/* As cores são as do VS Code, que só tem dois níveis de texto: aqui a ordem mantém-se, sem as distâncias de cima. */
+it("VS Code escuro: o texto, o acento, os estados e o código lêem-se", async () => {
+  const { THEMES } = await import("../src/features/theme");
+  const t = { ...root, ...THEMES["VS Code escuro"] };
+  for (const fg of ["--fg", "--fg-dim", "--fg-muted", "--accent-ink", "--accent-hover", "--green", "--red", "--yellow", "--blue", "--cyan", "--purple", "--git-u", "--git-m", "--git-d"])
+    for (const bg of ["--bg-side", "--bg-editor", "--bg-elevated", "--bg-menu", "--bg-status", "--bg-panel"])
+      expect(ratio(t[fg], t[bg]), `${fg} em ${bg}`).toBeGreaterThanOrEqual(4.5);
+  for (const k of Object.keys(root).filter((x) => x.startsWith("--syn-"))) expect(ratio(t[k], t["--bg-editor"]), k).toBeGreaterThanOrEqual(4.5);
+  expect(ratio("#ffffff", t["--accent"])).toBeGreaterThanOrEqual(4.5);
+  expect(lum(t["--fg"])).toBeGreaterThan(lum(t["--fg-dim"]));
+  expect(lum(t["--fg-dim"])).toBeGreaterThan(lum(t["--fg-muted"]));
+});
+
+it("é opcional: o tema de origem não muda, e trocar para outro limpa as cores dele", async () => {
+  const { layoutStore } = await import("../src/app/store");
+  const { setTheme, THEMES } = await import("../src/features/theme");
+  expect(layoutStore.theme).toBe("Grafite laranja");
+  expect(THEMES["Grafite laranja"]).toEqual({});
+  const css = document.documentElement.style;
+  setTheme("VS Code escuro");
+  expect(css.getPropertyValue("--accent")).toBe("#297aa0");
+  setTheme("Grafite laranja");
+  for (const k of Object.keys(THEMES["VS Code escuro"])) expect(css.getPropertyValue(k), k).toBe("");
+});
