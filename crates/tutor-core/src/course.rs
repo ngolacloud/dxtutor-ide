@@ -1417,11 +1417,10 @@ mod dxjs_tests {
         let mut projects = 0;
         for (n, u) in c.units.iter().enumerate() {
             assert_eq!(u.difficulty as usize, n + 1, "{}", u.id);
-            // As unidades u01–u06 são lições interactivas: a sua forma é a de `a_lesson_unit_…`.
-            let lesson = !u.steps[0].lesson.is_empty();
-            assert_eq!(lesson, n < 6, "{}: lição", u.id);
-            assert!(lesson || u.concepts.len() > 1000, "{}: concepts", u.id);
+            // Todas as unidades são lições interactivas: a sua forma é a de `a_lesson_unit_…`.
+            assert!(!u.steps[0].lesson.is_empty(), "{}: lição", u.id);
             assert_eq!(u.steps.first().map(|s| s.kind), Some(StepKind::Concept));
+            assert_eq!(u.steps.len(), 4, "{}", u.id);
             let last = u.steps.last().unwrap();
             assert_eq!(last.kind, StepKind::Challenge, "{}", u.id);
             for s in &u.steps {

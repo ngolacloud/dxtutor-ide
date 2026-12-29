@@ -8,7 +8,7 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 | Fatia | O quê | Ainda por fazer se |
 |---|---|---|
-| K9b ([0019](ADR-0019-cursos-em-licoes.md)) | Dxjs, unidades 7 a 12 em lições interactivas, e o fecho do curso; depois a K9c (Seiva) e a K9d (Delonix) | a unidade `dxjs-u07-store` não tem `[[unit.step.lesson]]` no `courses/dxjs/courses/dxjs.toml` |
+| K9c ([0019](ADR-0019-cursos-em-licoes.md)) | Seiva, as 7 unidades em lições interactivas; depois a K9d (Delonix) | a primeira unidade do `courses/seiva` não tem `[[unit.step.lesson]]` |
 
 O resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
 fatia dela para aqui.

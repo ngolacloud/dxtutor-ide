@@ -5,7 +5,7 @@ The official [dxjs](https://ngolacloud.github.io/dxjs/) course for the
 **Frameworks & tools** section. dxjs is NgolaCloud's fine-grained reactive UI engine: signals,
 no Virtual DOM, components that run once, safe by construction under a strict CSP.
 
-12 units, 45 steps, from the first signal to a small app:
+12 units, 48 steps, from the first signal to a small app:
 
 | Level | Units |
 |---|---|
@@ -13,12 +13,9 @@ no Virtual DOM, components that run once, safe by construction under a strict CS
 | Intermediate | batch and untrack, the owner tree, context and error boundaries, a store in modules (project), `@dxjs/query`, `@dxjs/forms` (project) |
 | Advanced | `html` templates and `render`, components and keyed lists (project), a todo app (project) |
 
-Units 1 to 6 open with an interactive **lesson**, in English and Angolan Portuguese: small programs
+Every unit opens with an interactive **lesson**, in English and Angolan Portuguese: small programs
 to run, programs that fail on purpose so that you learn to read an error, and values drawn step by
-step. Then come three **challenges** (fix, complete and write), judged by hidden tests.
-
-The other units, for now in English only, have a **concepts** reading text, a concept step, drills
-(retype a complete program, a comment for every line) and a challenge. Project
+step. Then come three **challenges** (fix, complete and write), judged by hidden tests. Project
 steps span several files and are judged by hidden `node:test` files.
 
 ## Grading
