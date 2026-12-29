@@ -278,7 +278,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const out = { during: during.includes("git init -b main"), answered: said.includes(".git"), noButton: !find(), branch: gitStore.branch === "main", bar: document.getElementById("st-branch-l")?.textContent === "main", real: real === "main" };
       if (Object.values(out).some(v => !v)) throw new Error("repo card: " + JSON.stringify({ ...out, said, shown: gitStore.branch }));
       return out;
-    } finally { await R.open!(back); }
+    } finally {
+      await R.open!(back);
+      // this step's folder leaves the recent ones: «webStore» checks that the run started with an empty store
+      LS.set("dx-recent", LS.get<string[]>("dx-recent", []).filter((p) => !/\/repo-card-[^/]*$/.test(p)));
+    }
   });
   /* U7p22 do ADR-0011: o `writeFile`, o `refresh`, o `extOf` e o `short` saíram do window. Na app real, um ficheiro escrito
      pelo import aparece no explorador, e o botão «refresh» da moldura (pelo registo) volta a desenhá-lo. */
