@@ -63,8 +63,8 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K8c | Kubernetes: 7 a 11 (recursos, namespaces, Ingress, Kustomize, projecto final) | 5 | feita (#679, 2026-12-29); provas abaixo |
 | K8d | Kubernetes: 12 a 18, no cluster de prática | 7 | feita (#682, 2026-12-29); provas abaixo |
 | K9a | Dxjs: 1 a 6 (signals, computeds, effects, batch e untrack, donos, contexto e erros) | 6 | feita (#684, 2026-12-29); provas abaixo |
-| K9b | Dxjs: 7 a 12 (um store em módulos, queries, formulários, templates, componentes, a app) | 6 | em PR (2026-12-29); provas abaixo |
-| K9c | Seiva | 7 | por fazer |
+| K9b | Dxjs: 7 a 12 (um store em módulos, queries, formulários, templates, componentes, a app) | 6 | feita (#687, 2026-12-29); provas abaixo |
+| K9c | Seiva: as 7 unidades (domínio, portas, casos de uso, contrato, web, cinco crates) | 7 | em PR (2026-12-29); provas abaixo |
 | K9d | Delonix | 9 | por fazer |
 | K10 | Odoo | 15 | por fazer |
 
@@ -850,6 +850,29 @@ courses/dxjs --strict`: 0 avisos; `ui:test` 2852/2852; `cargo test` do `tutor-co
 (`real_tools_run_offline_in_the_sandbox_when_installed`, que pede o Delonix); arch, formato, lint, clippy e fmt a 0; à parte, 67 verificações no contentor (saídas, erros citados e desenhos
 passo a passo das lições, soluções que passam e códigos iniciais que falham); (2) não se aplica: nenhum código da app mudou e os cursos não vão dentro dela; (3) e2e `learn-lesson` 2/2;
 (4) não se aplica à fatia: publicar o plugin é uma ordem do dono. Por correr: a imagem do curso com o avaliador 0.13.0 publicado, que só existe para amd64; o CI constrói-a.
+
+### K9c — Seiva, as sete unidades (2026-12-29)
+
+Sete lições em inglês e pt-AO (36 programas): o domínio, as portas, um caso de uso e uma transacção, mudar o que já existe, o contrato,
+os endereços da web e os cinco crates. Catorze desafios novos, dois por unidade (corrigir e completar); os três desafios de um
+ficheiro e os quatro projectos que já lá estavam mantêm o id, os testes, a solução e os pontos, com o enunciado em português e dicas.
+Saíram os passos de conceito, os textos de conceitos e os exercícios de copiar: o curso continua com 7 unidades e 28 passos. O plugin
+passa à 2.1.0 (por publicar) e a imagem ao avaliador 0.13.0, porque as lições pedem o 0.9.0 ou mais novo.
+
+As dependências da `[build]` só chegam aos drills e aos desafios (`tutor_core::build::resolve`): um programa de uma lição não compila contra
+a Seiva. Cada lição passa a dizer as suas em `dependencies`, com as mesmas linhas, o que o avaliador 0.13.0 já aceita. Não se
+mudou o `resolve`: pedia publicar outro avaliador.
+
+1. **Testes automáticos:** `dxtutor-grade --check` (0.13.0) num Mac, sem rede, com as dependências do `seed` já compiladas: 28 passaram, 0
+   falharam; `dxt plugin validate courses/seiva --strict`: 0 avisos; `ui:test` 2852/2852; `cargo test` do `tutor-core`, do
+   `tutor-plugins` e do `tutor-grade` 151/151; `tutor-eval` 497, e uma falha só desta máquina
+   (`real_tools_run_offline_in_the_sandbox_when_installed`, que pede o Delonix); arch, formato, lint, clippy e fmt a 0. À parte: os
+   códigos iniciais dos 17 desafios de um ficheiro falham nos testes, e a saída de cada desenho passo a passo foi vista. Lições e
+   enunciados desenhados pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; publicar o plugin é uma ordem do dono. Por correr: a imagem do curso com o avaliador 0.13.0
+   publicado, que só existe para amd64; o CI constrói-a.
 
 ## Riscos
 

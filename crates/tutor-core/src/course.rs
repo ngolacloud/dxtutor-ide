@@ -1375,6 +1375,29 @@ mod django_tests {
 }
 
 #[cfg(test)]
+mod seiva_tests {
+    use super::*;
+
+    #[test]
+    fn every_seiva_unit_is_a_lesson_with_three_challenges() {
+        let c = repo_course("seiva-basics").expect("curso seiva-basics");
+        assert_eq!(c.units.len(), 7);
+        for (n, u) in c.units.iter().enumerate() {
+            assert_eq!(u.difficulty as usize, n + 1, "{}", u.id);
+            assert_eq!(u.steps.len(), 4, "{}", u.id);
+            let lesson = &u.steps[0];
+            assert!(!lesson.lesson.is_empty(), "{}: lição", u.id);
+            assert!(u.steps[1..].iter().all(|s| s.kind == StepKind::Challenge));
+            // Uma lição não recebe as dependências do curso: diz as dela, e são linhas da `[build]`.
+            for d in &lesson.dependencies {
+                assert!(c.build.dependencies.contains(d), "{}: {d}", lesson.id);
+            }
+            assert_eq!(lesson.dependencies.is_empty(), n == 0, "{}", lesson.id);
+        }
+    }
+}
+
+#[cfg(test)]
 mod dxjs_tests {
     use super::*;
     use std::collections::BTreeSet;
