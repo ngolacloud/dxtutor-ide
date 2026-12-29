@@ -30,6 +30,7 @@ pub mod dapprobe;
 pub mod dbglang;
 pub mod dbgtargets;
 pub mod dbgtools;
+mod delonix_lesson;
 pub mod deps;
 pub mod engine_proxy;
 pub mod entrypoint;

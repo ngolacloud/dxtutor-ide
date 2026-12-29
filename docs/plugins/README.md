@@ -623,6 +623,33 @@ spec:
 `courses/kubernetes` is the example: programs without a cluster (units 1 to 11) and in the practice cluster (units 12 to
 18), two short challenges per unit with their own `checks.toml`, and a project.
 
+#### Programs in a Delonix lesson
+
+In the Delonix course (`subject = "delonix"`, `dxtutor-grade` 0.14.0 or later) a program of a lesson is written the same
+way: one text, with other files and commands after `### ` lines.
+
+```yaml
+apiVersion: compute.delonix.io/v1beta1
+kind: Pod
+metadata:
+  name: menu
+spec:
+  containers:
+    - name: menu
+      image: nginx:1.27.5-alpine
+
+### $ delonix manifest render -f app.yaml
+```
+
+- What comes before the first `### ` is `app.yaml`, or `compose.yaml` if it has a `services:` key at the margin.
+- The commands are the two of the checks: `delonix manifest render -f <file>` and `delonix compose config -f <file> -p
+  <project>`. They read files; nothing is created and the engine is never touched. The same guards apply: a published
+  port names its host port, and a compose file has no `$`.
+- With no command, every YAML file of the program runs with its own: `compose config` (project `app`) for a compose
+  file, `manifest render` for the others.
+- The output and the errors are Delonix's own; only the path of the temporary folder is shown as `.`. With more than one
+  command, each output has its `$ command` line above it, and the first command that fails ends the program.
+
 ### Container courses: `language = "dockerfile"`
 
 The Docker and Podman courses are tool courses written in **`dockerfile`**: drills are Containerfiles
