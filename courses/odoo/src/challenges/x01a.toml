@@ -1,0 +1,102 @@
+id = "broken-manifest"
+task = "fix"
+title = "A manifest Odoo cannot install"
+title_pt = "Um manifesto que o Odoo não consegue instalar"
+points = 25
+difficulty = 1
+main = "cantina/__manifest__.py"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 4
+message = "The module has to install from its manifest."
+intro = "Three lines are wrong, and Odoo stops at the first one."
+intro_pt = "Três linhas estão erradas, e o Odoo pára na primeira."
+instructions = '''
+Odoo {series} refuses to install the module `cantina`. **Fix** `cantina/__manifest__.py`:
+
+- the only dependency is the module `base`;
+- the module works with this version of Odoo: remove the `version`, or write `1.0`;
+- the data file is `views/menu.xml`.
+
+Odoo shows one problem at a time, so grade again after each change.
+'''
+instructions_pt = '''
+O Odoo {series} recusa-se a instalar o módulo `cantina`. **Corrige** o `cantina/__manifest__.py`:
+
+- a única dependência é o módulo `base`;
+- o módulo serve para esta versão do Odoo: tira a `version`, ou escreve `1.0`;
+- o ficheiro de dados é o `views/menu.xml`.
+
+O Odoo mostra um problema de cada vez, por isso volta a avaliar depois de cada mudança.
+'''
+hints = [
+  { en = "`depends` is a list of folder names of modules. Look at the letters of `bases`.", pt = "`depends` é uma lista de nomes de pastas de módulos. Olha bem para as letras de `bases`." },
+  { en = "A path in `data` starts at the folder of the module.", pt = "Um caminho em `data` começa na pasta do módulo." },
+]
+explanation = '''
+A manifest promises three things: which modules come first, which Odoo it is for and which files to load. Odoo checks the dependencies and the version before it runs any code, and opens the data files only at the end.
+'''
+tests = '''
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    def setUp(self):
+        super().setUp()
+        self.module = self.env['ir.module.module'].search([('name', '=', 'cantina')])
+
+    def test_installed(self):
+        self.assertEqual(self.module.state, 'installed')
+
+    def test_depends_only_on_base(self):
+        self.assertEqual(self.module.dependencies_id.mapped('name'), ['base'])
+
+    def test_version(self):
+        base = self.env['ir.module.module'].search([('name', '=', 'base')])
+        self.assertEqual(self.module.latest_version.split('.')[:2], base.latest_version.split('.')[:2])
+
+    def test_menu(self):
+        self.assertEqual(self.env.ref('cantina.menu_root').name, 'Cantina')
+'''
+
+[starter]
+"cantina/__init__.py" = '''
+# The module has no Python code yet.
+'''
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'version': '17.0.1.0',
+    'depends': ['bases'],
+    'data': ['menu.xml'],
+}
+'''
+"cantina/views/menu.xml" = '''
+<odoo>
+    <menuitem id="menu_root" name="Cantina"/>
+</odoo>
+'''
+
+[solution]
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': ['views/menu.xml'],
+}
+'''
+
+[vars."18.0"]
+access = "ir.model.access.csv"
+
+[vars."19.0"]
+access = "ir.model.access.csv"
+
+[vars."20.0"]
+access = "ir.access.csv"

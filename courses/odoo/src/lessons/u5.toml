@@ -1,0 +1,390 @@
+[[unit.step]]
+kind = "concept"
+id = "od-u5-lesson"
+title = "Ask, do the work, disappear"
+points = 5
+difficulty = 3
+intro = '''
+A model that does not last, a dialog, and the Action menu.
+'''
+[unit.step.pt]
+title = "Perguntar, fazer o trabalho, desaparecer"
+intro = '''
+Um modelo que não dura, uma janela, e o menu Acção.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "counter"
+md.en = '''
+## The paper at the counter
+
+At the bank you fill in a small paper: the amount and the account. Somebody does what the paper says, and then the paper goes away. A **wizard** is that paper. It has fields and a button, but nobody wants to keep it.
+
+In Python it is a `models.TransientModel`. It works like any other model, and Odoo cleans its table from time to time.
+'''
+md.pt = '''
+## O papel no balcão
+
+No banco preenches um papel pequeno: o valor e a conta. Alguém faz o que o papel diz, e depois o papel desaparece. Um **wizard** é esse papel. Tem campos e um botão, mas ninguém o quer guardar.
+
+Em Python é um `models.TransientModel`. Funciona como qualquer outro modelo, e o Odoo limpa a tabela dele de vez em quando.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "raise"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+    price = fields.Integer()
+
+
+class RaisePrice(models.TransientModel):
+    _name = 'cantina.raise.price'
+    _description = 'Raise the prices'
+
+    amount = fields.Integer(required=True)
+    dish_ids = fields.Many2many(
+        'cantina.dish', default=lambda self: self._default_dish_ids())
+
+    def _default_dish_ids(self):
+        return self.env['cantina.dish'].browse(self.env.context.get('active_ids', []))
+
+    def action_raise(self):
+        self.ensure_one()
+        for dish in self.dish_ids:
+            dish.price += self.amount
+        return {'type': 'ir.actions.act_window_close'}
+
+### try.py
+dishes = env['cantina.dish'].create([
+    {'name': 'Funge', 'price': 2500},
+    {'name': 'Muamba', 'price': 3500},
+])
+Wizard = env['cantina.raise.price'].with_context(active_ids=dishes[0].ids)
+wizard = Wizard.create({'amount': 100})
+print(wizard.dish_ids.mapped('name'))
+wizard.action_raise()
+print(dishes.mapped('price'))
+'''
+output = '''
+['Funge']
+[2600, 3500]
+'''
+note.en = '''
+The person chose one dish in the list, and the wizard started with it. Odoo passes the choice in the **context**, a dictionary that goes along with every call: `active_ids` has the ids. Here `with_context` does what the screen would do.
+'''
+note.pt = '''
+A pessoa escolheu um prato na lista, e o wizard começou com ele. O Odoo passa a escolha no **contexto**, um dicionário que acompanha cada chamada: o `active_ids` tem os ids. Aqui o `with_context` faz o que o ecrã faria.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "steps"
+code = '''
+def action_raise(self):
+    self.ensure_one()
+    for dish in self.dish_ids:
+        dish.price += self.amount
+    return {'type': 'ir.actions.act_window_close'}
+'''
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "amount", value = "100" },
+  { name = "dish_ids", value = "[Funge, Muamba]" },
+]
+[unit.step.lesson.frames.note]
+en = "The button calls the method. There is one wizard, so `ensure_one` lets it pass."
+pt = "O botão chama o método. Há um só wizard, por isso o `ensure_one` deixa passar."
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "amount", value = "100" },
+  { name = "dish_ids", value = "[Funge, Muamba]" },
+  { name = "dish", value = "Funge" },
+  { name = "price", value = "2600" },
+]
+[unit.step.lesson.frames.note]
+en = "The first dish goes from 2500 to 2600."
+pt = "O primeiro prato passa de 2500 para 2600."
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "amount", value = "100" },
+  { name = "dish_ids", value = "[Funge, Muamba]" },
+  { name = "dish", value = "Muamba" },
+  { name = "price", value = "3600" },
+]
+[unit.step.lesson.frames.note]
+en = "The second one goes from 3500 to 3600. Each keeps its own price."
+pt = "O segundo passa de 3500 para 3600. Cada um mantém o seu próprio preço."
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "amount", value = "100" },
+  { name = "dish_ids", value = "[Funge, Muamba]" },
+  { name = "dialog", value = "\"closed\"" },
+]
+[unit.step.lesson.frames.note]
+en = "What the method returns is an instruction to the screen: close the dialog."
+pt = "O que o método devolve é uma instrução para o ecrã: fecha a janela."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "refuse"
+code = '''
+from odoo import fields, models
+from odoo.exceptions import UserError
+
+
+class RaisePrice(models.TransientModel):
+    _name = 'cantina.raise.price'
+    _description = 'Raise the prices'
+
+    amount = fields.Integer(required=True)
+
+    def action_raise(self):
+        self.ensure_one()
+        if self.amount <= 0:
+            raise UserError(self.env._('Write an amount above zero.'))
+        return {'type': 'ir.actions.act_window_close'}
+
+### try.py
+print(env['cantina.raise.price'].create({'amount': 0}).action_raise())
+'''
+error = "odoo.exceptions.UserError: Write an amount above zero."
+fixed = '''
+from odoo import fields, models
+from odoo.exceptions import UserError
+
+
+class RaisePrice(models.TransientModel):
+    _name = 'cantina.raise.price'
+    _description = 'Raise the prices'
+
+    amount = fields.Integer(required=True)
+
+    def action_raise(self):
+        self.ensure_one()
+        if self.amount <= 0:
+            raise UserError(self.env._('Write an amount above zero.'))
+        return {'type': 'ir.actions.act_window_close'}
+
+### try.py
+print(env['cantina.raise.price'].create({'amount': 100}).action_raise())
+'''
+note.en = '''
+`UserError` is for something that the person did and can put right. The screen shows only the message, and everything that this call changed is undone.
+'''
+note.pt = '''
+O `UserError` é para uma coisa que a pessoa fez e pode corrigir. O ecrã mostra só a mensagem, e tudo o que esta chamada mudou desfaz-se.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "dialog"
+md.en = '''
+## The dialog and its door
+
+The form of a wizard has a `<footer>` with the buttons. `type="object"` calls a method of the model, and `special="cancel"` only closes. The action has two more fields: `target` with `new` opens a dialog, and `binding_model_id` puts it in the **Action** menu of a model.
+'''
+md.pt = '''
+## A janela e a porta dela
+
+O formulário de um wizard tem um `<footer>` com os botões. `type="object"` chama um método do modelo, e `special="cancel"` só fecha. A acção tem mais dois campos: `target` com `new` abre uma janela por cima, e o `binding_model_id` põe-na no menu **Acção** de um modelo.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "bound"
+code = '''
+from odoo import fields, models
+
+
+class RaisePrice(models.TransientModel):
+    _name = 'cantina.raise.price'
+    _description = 'Raise the prices'
+
+    amount = fields.Integer(required=True)
+
+    def action_raise(self):
+        return {'type': 'ir.actions.act_window_close'}
+
+### views.xml
+<odoo>
+    <record id="raise_price_view_form" model="ir.ui.view">
+        <field name="name">cantina.raise.price.form</field>
+        <field name="model">cantina.raise.price</field>
+        <field name="arch" type="xml">
+            <form>
+                <field name="amount"/>
+                <footer>
+                    <button name="action_raise" type="object" string="Raise"/>
+                    <button special="cancel" string="Cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="raise_price_action" model="ir.actions.act_window">
+        <field name="name">Raise the prices</field>
+        <field name="res_model">cantina.raise.price</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="binding_model_id" ref="base.model_res_partner"/>
+        <field name="binding_view_types">list</field>
+    </record>
+</odoo>
+
+### try.py
+found = env['ir.actions.actions'].get_bindings('res.partner')['action']
+print([a['name'] for a in found if a['name'] == 'Raise the prices'])
+print(env.ref('cantina.raise_price_action').target)
+'''
+output = '''
+['Raise the prices']
+new
+'''
+note.en = '''
+Now the list of contacts has *Raise the prices* in its Action menu. For your dishes, `binding_model_id` would point to `model_cantina_dish`. Here we used the contacts to show that it can be the model of another module.
+'''
+note.pt = '''
+Agora a lista de contactos tem *Raise the prices* no menu Acção. Para os teus pratos, o `binding_model_id` apontaria para `model_cantina_dish`. Aqui usámos os contactos para mostrar que pode ser o modelo de outro módulo.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-method"
+code = '''
+from odoo import fields, models
+
+
+class RaisePrice(models.TransientModel):
+    _name = 'cantina.raise.price'
+    _description = 'Raise the prices'
+
+    amount = fields.Integer(required=True)
+
+    def action_raise(self):
+        return {'type': 'ir.actions.act_window_close'}
+
+### views.xml
+<odoo>
+    <record id="raise_price_view_form" model="ir.ui.view">
+        <field name="name">cantina.raise.price.form</field>
+        <field name="model">cantina.raise.price</field>
+        <field name="arch" type="xml">
+            <form>
+                <field name="amount"/>
+                <footer>
+                    <button name="raise_all" type="object" string="Raise"/>
+                    <button special="cancel" string="Cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>
+'''
+error = "raise_all is not a valid action on cantina.raise.price"
+fixed = '''
+from odoo import fields, models
+
+
+class RaisePrice(models.TransientModel):
+    _name = 'cantina.raise.price'
+    _description = 'Raise the prices'
+
+    amount = fields.Integer(required=True)
+
+    def action_raise(self):
+        return {'type': 'ir.actions.act_window_close'}
+
+### views.xml
+<odoo>
+    <record id="raise_price_view_form" model="ir.ui.view">
+        <field name="name">cantina.raise.price.form</field>
+        <field name="model">cantina.raise.price</field>
+        <field name="arch" type="xml">
+            <form>
+                <field name="amount"/>
+                <footer>
+                    <button name="action_raise" type="object" string="Raise"/>
+                    <button special="cancel" string="Cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>
+'''
+note.en = '''
+Odoo checks the buttons too. The name of the button has to be a method of the model, and it cannot start with `_`.
+'''
+note.pt = '''
+O Odoo também confirma os botões. O nome do botão tem de ser um método do modelo, e não pode começar por `_`.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "rights"
+tone = "warning"
+md.en = '''
+A wizard also needs access rights, like any model, in the file of your version. And if only some people should see it, the action has groups: `groups_id` in Odoo 18, `group_ids` in 19 and 20.
+'''
+md.pt = '''
+Um wizard também precisa de direitos de acesso, como qualquer modelo, no ficheiro da tua versão. E se só algumas pessoas o devem ver, a acção tem grupos: `groups_id` no Odoo 18, `group_ids` no 19 e no 20.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "keep"
+question.en = "You need to know, next year, who raised the prices and when. Do you keep it in the wizard?"
+question.pt = "Precisas de saber, para o ano, quem subiu os preços e quando. Guardas isso no wizard?"
+options = [
+  { en = "Yes, the wizard has a table", pt = "Sim, o wizard tem uma tabela" },
+  { en = "No, Odoo deletes the records of a wizard", pt = "Não, o Odoo apaga os registos de um wizard" },
+  { en = "Yes, but only with `store=True`", pt = "Sim, mas só com `store=True`" },
+]
+answer = 1
+why.en = "The table exists, but Odoo cleans it. What has to last goes in a normal model, and the wizard can create that record."
+why.pt = "A tabela existe, mas o Odoo limpa-a. O que tem de durar vai para um modelo normal, e o wizard pode criar esse registo."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "a wizard", pt = "um wizard" },
+    { en = "`models.TransientModel`", pt = "`models.TransientModel`" },
+  ],
+  [
+    { en = "the records that were chosen", pt = "os registos escolhidos" },
+    { en = "`self.env.context.get('active_ids', [])`", pt = "`self.env.context.get('active_ids', [])`" },
+  ],
+  [
+    { en = "to refuse", pt = "recusar" },
+    { en = "`raise UserError(self.env._('…'))`", pt = "`raise UserError(self.env._('…'))`" },
+  ],
+  [
+    { en = "to open as a dialog", pt = "abrir como janela" },
+    { en = "`target` with `new`", pt = "`target` com `new`" },
+  ],
+  [
+    { en = "to close", pt = "fechar" },
+    { en = "`return {'type': 'ir.actions.act_window_close'}`", pt = "`return {'type': 'ir.actions.act_window_close'}`" },
+  ],
+]

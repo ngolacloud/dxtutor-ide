@@ -1821,6 +1821,14 @@ mod odoo_tests {
         assert_eq!(by_series["18.0"], by_series["19.0"]);
         assert_eq!(by_series["20.0"] + 1, by_series["18.0"]);
         assert_eq!(enterprise, 2);
+        // As unidades já em lições (ADR-0019 K10b): uma lição e três desafios por versão, nas duas línguas.
+        for u in &c.units[..5] {
+            assert_eq!(u.steps.len(), 10, "{}", u.id);
+            assert!(!u.steps[0].lesson.is_empty(), "{}: lição", u.id);
+            assert!(u.steps[1..].iter().all(|s| s.kind == StepKind::Challenge
+                && !s.pt.instructions.is_empty()
+                && s.hints.len() >= 2));
+        }
         assert!(c.overview.contains("noupdate=\"1\""));
     }
 }

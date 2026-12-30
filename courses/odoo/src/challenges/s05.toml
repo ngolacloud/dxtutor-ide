@@ -41,6 +41,28 @@ as the dialog. `binding_model_id` puts the action in the *Action* menu of that m
 `ir.actions.act_window_close` closes the dialog. Since Odoo 14 a transient model needs access
 lines like any other model. {groups_explanation}
 '''
+title_pt = "Um wizard: dar um motivo a vários impostos"
+intro_pt = "Um TransientModel, uma janela e uma entrada no menu Acção."
+instructions_pt = '''
+Dar um motivo de isenção imposto a imposto é cansativo. Escreve um wizard que o faça para todos os impostos escolhidos na lista.
+
+Em `l10n_ao/wizard/l10n_ao_exemption_reason_assign.py`, um `models.TransientModel` com o nome `l10n_ao.exemption.reason.assign` e:
+
+- `reason_id` (Many2one para o motivo de isenção, obrigatório);
+- `tax_ids` (Many2many para `account.tax`), que por omissão tem os impostos escolhidos na lista: quando o contexto tem `active_model == 'account.tax'`, usa os `active_ids` dele;
+- `action_assign()`: recusa com `UserError` se nenhum imposto foi escolhido, ou se algum deles não é um imposto de percentagem a 0% (e então não muda nada); senão, escreve o motivo em todos e devolve `{'type': 'ir.actions.act_window_close'}`.
+
+Em `l10n_ao/wizard/l10n_ao_exemption_reason_assign_views.xml`:
+
+- um formulário `l10n_ao_exemption_reason_assign_view_form` com os dois campos e um `<footer>`: primeiro um botão que chama `action_assign` (`type="object"`), depois um botão para cancelar (`special="cancel"`);
+- uma acção `action_l10n_ao_exemption_reason_assign` que o abre numa janela (`target` `new`, `view_mode` `form`), ligada à **lista** dos impostos (`binding_model_id` `account.model_account_tax`, `binding_view_types` `list`) e só para os gestores da contabilidade: {groups_rule}
+
+As linhas de acesso do wizard, o manifesto e os ficheiros `__init__.py` já lá estão.
+'''
+hints = [
+  { en = "Check everything before the first change: `if any(… for tax in self.tax_ids):`.", pt = "Confirma tudo antes da primeira mudança: `if any(… for tax in self.tax_ids):`." },
+  { en = "A default that depends on the context needs a function: `default=lambda self: self._default_tax_ids()`.", pt = "Um valor por omissão que depende do contexto precisa de uma função: `default=lambda self: self._default_tax_ids()`." },
+]
 
 [vars."18.0"]
 groups_rule = "in Odoo 18 the action's groups field is `groups_id`: `<field name=\"groups_id\" eval=\"[(4, ref('account.group_account_manager'))]\"/>`."
@@ -53,3 +75,12 @@ groups_explanation = "Odoo 19 renamed `groups_id` to `group_ids` on actions, men
 [vars."20.0"]
 groups_rule = "as in Odoo 19, the field is **`group_ids`**: `<field name=\"group_ids\" eval=\"[(4, ref('account.group_account_manager'))]\"/>`."
 groups_explanation = "Odoo 20 keeps 19's `group_ids`. The wizard's access line is an `ir.access` row with `crud` for account managers."
+
+[vars_pt."18.0"]
+groups_rule = "no Odoo 18 o campo dos grupos da acção é `groups_id`: `<field name=\"groups_id\" eval=\"[(4, ref('account.group_account_manager'))]\"/>`."
+
+[vars_pt."19.0"]
+groups_rule = "o Odoo 19 mudou o nome do campo dos grupos das acções (e dos utilizadores) para **`group_ids`**: `<field name=\"group_ids\" eval=\"[(4, ref('account.group_account_manager'))]\"/>`. Escrever `groups_id` faz falhar a instalação."
+
+[vars_pt."20.0"]
+groups_rule = "como no Odoo 19, o campo é **`group_ids`**: `<field name=\"group_ids\" eval=\"[(4, ref('account.group_account_manager'))]\"/>`."

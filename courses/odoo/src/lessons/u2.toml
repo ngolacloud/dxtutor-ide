@@ -1,0 +1,421 @@
+[[unit.step]]
+kind = "concept"
+id = "od-u2-lesson"
+title = "From a class to a table"
+points = 5
+difficulty = 2
+intro = '''
+Fields, relations, calculated values, and rules that changed between versions.
+'''
+[unit.step.pt]
+title = "De uma classe a uma tabela"
+intro = '''
+Campos, relações, valores calculados, e regras que mudaram entre versões.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "class"
+md.en = '''
+## One class, one table
+
+A paper form has a title and boxes to fill in. A **model** is the form, and each **field** is a box. Every filled form is a **record**, a row in the database.
+
+`_name` is the name that the rest of Odoo uses. The table has the same name, with `_` in the place of the dots.
+'''
+md.pt = '''
+## Uma classe, uma tabela
+
+Um formulário em papel tem um título e espaços para preencher. Um **modelo** é o formulário, e cada **campo** é um espaço. Cada formulário preenchido é um **registo**, uma linha na base de dados.
+
+O `_name` é o nome que o resto do Odoo usa. A tabela tem o mesmo nome, com `_` no lugar dos pontos.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "first"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+    active = fields.Boolean(default=True)
+
+### try.py
+Dish = env['cantina.dish']
+Dish.create({'name': 'Funge', 'price': 2500})
+Dish.create({'name': 'Muamba', 'price': 3500})
+for dish in Dish.search([('price', '>', 3000)]):
+    print(dish.name, dish.price, dish.active)
+'''
+output = '''
+Muamba 3500 True
+'''
+note.en = '''
+`search` takes a **domain**, a list of conditions with three parts: field, comparison, value. `active` is special: a record with `active` equal to `False` disappears from the searches, but it stays in the table.
+'''
+note.pt = '''
+O `search` recebe um **domínio**, uma lista de condições com três partes: campo, comparação, valor. O `active` é especial: um registo com `active` igual a `False` desaparece das pesquisas, mas continua na tabela.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "relations"
+code = '''
+from odoo import fields, models
+
+
+class Category(models.Model):
+    _name = 'cantina.category'
+    _description = 'Category'
+
+    name = fields.Char(required=True)
+    dish_ids = fields.One2many('cantina.dish', 'category_id')
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    category_id = fields.Many2one('cantina.category', ondelete='restrict')
+
+### try.py
+mains = env['cantina.category'].create({'name': 'Mains'})
+env['cantina.dish'].create({'name': 'Funge', 'category_id': mains.id})
+env['cantina.dish'].create({'name': 'Muamba', 'category_id': mains.id})
+print(mains.dish_ids.mapped('name'))
+'''
+output = '''
+['Funge', 'Muamba']
+'''
+note.en = '''
+Only `Many2one` makes a column: each dish remembers its category. `One2many` is the same connection seen from the other side. `ondelete='restrict'` refuses to delete a category that still has dishes.
+'''
+note.pt = '''
+Só o `Many2one` faz uma coluna: cada prato lembra-se da sua categoria. O `One2many` é a mesma ligação vista do outro lado. `ondelete='restrict'` recusa apagar uma categoria que ainda tem pratos.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "many"
+md.en = '''
+## `self` can be many records
+
+A method receives a set of records in `self`: none, one or a hundred. Odoo does this to work fast. If the code asks for `self.name` and there are two records, Odoo does not guess.
+'''
+md.pt = '''
+## O `self` pode ser vários registos
+
+Um método recebe em `self` um conjunto de registos: nenhum, um ou cem. O Odoo faz isto para trabalhar depressa. Se o código pede `self.name` e há dois registos, o Odoo não adivinha.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "singleton"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+
+    def shout(self):
+        return [self.name.upper()]
+
+### try.py
+dishes = env['cantina.dish'].create([{'name': 'Funge'}, {'name': 'Muamba'}])
+print(dishes.shout())
+'''
+error = "ValueError: Expected singleton: cantina.dish(1, 2)"
+fixed = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+
+    def shout(self):
+        return [dish.name.upper() for dish in self]
+
+### try.py
+dishes = env['cantina.dish'].create([{'name': 'Funge'}, {'name': 'Muamba'}])
+print(dishes.shout())
+'''
+note.en = '''
+"Expected singleton" means: this needed one record and got more. Loop over `self`, or write `self.ensure_one()` when the method only makes sense for one.
+'''
+note.pt = '''
+«Expected singleton» quer dizer: isto precisava de um registo e recebeu mais. Percorre o `self`, ou escreve `self.ensure_one()` quando o método só faz sentido para um.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "computed"
+code = '''
+from odoo import api, fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    code = fields.Char(required=True)
+    name = fields.Char(required=True)
+
+    @api.depends('code', 'name')
+    def _compute_display_name(self):
+        for dish in self:
+            dish.display_name = f'{dish.code} - {dish.name}'
+
+### try.py
+dish = env['cantina.dish'].create({'code': 'D01', 'name': 'Funge'})
+print(dish.display_name)
+dish.name = 'Funge de milho'
+print(dish.display_name)
+'''
+output = '''
+D01 - Funge
+D01 - Funge de milho
+'''
+note.en = '''
+`display_name` is the label that Odoo shows for a record. Every model has it, and here you say how to calculate it. `@api.depends` names the fields that the calculation reads. When one of them changes, Odoo calculates again.
+'''
+note.pt = '''
+O `display_name` é o nome que o Odoo mostra para um registo. Todos os modelos o têm, e aqui dizes como se calcula. O `@api.depends` diz que campos o cálculo lê. Quando um deles muda, o Odoo volta a calcular.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "check"
+code = '''
+from odoo import api, fields, models
+from odoo.exceptions import ValidationError
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+
+    @api.constrains('price')
+    def _check_price(self):
+        for dish in self:
+            if dish.price < 0:
+                raise ValidationError(self.env._('The price cannot be negative.'))
+
+### try.py
+env['cantina.dish'].create({'name': 'Funge', 'price': -10})
+'''
+error = "odoo.exceptions.ValidationError: The price cannot be negative."
+fixed = '''
+from odoo import api, fields, models
+from odoo.exceptions import ValidationError
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+
+    @api.constrains('price')
+    def _check_price(self):
+        for dish in self:
+            if dish.price < 0:
+                raise ValidationError(self.env._('The price cannot be negative.'))
+
+### try.py
+env['cantina.dish'].create({'name': 'Funge', 'price': 10})
+'''
+note.en = '''
+Here the program is right and the data is wrong. `@api.constrains` runs after each create and each change of `price`, and the error undoes everything. `self.env._()` lets the message be translated.
+'''
+note.pt = '''
+Aqui o programa está certo e os dados estão errados. O `@api.constrains` corre depois de cada criação e de cada mudança do `price`, e o erro desfaz tudo. O `self.env._()` deixa traduzir a mensagem.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "unique"
+md.en = '''
+## A rule that changed its form
+
+To say "never two equal codes", the best guard is the database itself. The way to write this rule changed in Odoo 19. In Odoo 18 it is a list called `_sql_constraints`. In 19 and 20 it is a `models.Constraint`. This is the most dangerous difference in this course, because the old form does not stop the installation.
+'''
+md.pt = '''
+## Uma regra que mudou de forma
+
+Para dizer «nunca dois códigos iguais», o melhor guarda é a própria base de dados. A maneira de escrever esta regra mudou no Odoo 19. No Odoo 18 é uma lista chamada `_sql_constraints`. No 19 e no 20 é um `models.Constraint`. Esta é a diferença mais perigosa deste curso, porque a forma antiga não pára a instalação.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "old-rule"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+    _sql_constraints = [
+        ('code_uniq', 'UNIQUE(code)', 'This code already exists.'),
+    ]
+
+    code = fields.Char(required=True)
+
+### try.py
+Dish = env['cantina.dish']
+Dish.create({'code': 'D01'})
+Dish.create({'code': 'D01'})
+print(Dish.search_count([]), 'dishes with the code D01')
+
+### $ odoo 19.0
+### $ odoo 20.0
+'''
+output = '''
+$ odoo 19.0
+2 dishes with the code D01
+$ odoo 20.0
+2 dishes with the code D01
+'''
+note.en = '''
+Two dishes with the same code, and no error. Odoo 19 and 20 only wrote a warning, that the old list is no longer supported. In Odoo 18 this same program stops at the second dish. When you bring a module from 18, look for this word first.
+'''
+note.pt = '''
+Dois pratos com o mesmo código, e nenhum erro. O Odoo 19 e o 20 só escreveram um aviso, de que a lista antiga já não é aceite. No Odoo 18 este mesmo programa pára no segundo prato. Quando trazes um módulo do 18, procura primeiro esta palavra.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "new-rule"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    code = fields.Char(required=True)
+
+    _code_uniq = models.Constraint('UNIQUE(code)', 'This code already exists.')
+
+### try.py
+Dish = env['cantina.dish']
+Dish.create({'code': 'D01'})
+Dish.create({'code': 'D01'})
+
+### $ odoo 19.0
+'''
+error = "duplicate key value violates unique constraint \"cantina_dish_code_uniq\""
+fixed = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    code = fields.Char(required=True)
+
+    _code_uniq = models.Constraint('UNIQUE(code)', 'This code already exists.')
+
+### try.py
+Dish = env['cantina.dish']
+Dish.create({'code': 'D01'})
+Dish.create({'code': 'D02'})
+
+### $ odoo 19.0
+'''
+note.en = '''
+This is the form of 19 and 20, and now the second dish is refused. On the screen the person reads your message. In code you see the error of the database, with the name of the rule.
+'''
+note.pt = '''
+Esta é a forma do 19 e do 20, e agora o segundo prato é recusado. No ecrã a pessoa lê a tua mensagem. No código vês o erro da base de dados, com o nome da regra.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "inherit"
+code = '''
+from odoo import fields, models
+
+
+class Partner(models.Model):
+    _inherit = 'res.partner'
+
+    cantina_favourite = fields.Char()
+
+### try.py
+ana = env['res.partner'].create({'name': 'Ana', 'cantina_favourite': 'Funge'})
+print(ana.name, ana.cantina_favourite)
+'''
+output = '''
+Ana Funge
+'''
+note.en = '''
+`_inherit` without `_name` adds to a model that already exists. `res.partner` is where Odoo keeps its contacts, and now each contact has one more field. Put the name of your module in front, so that two modules never use the same name.
+'''
+note.pt = '''
+O `_inherit` sem `_name` acrescenta a um modelo que já existe. O `res.partner` é onde o Odoo guarda os contactos, e agora cada contacto tem mais um campo. Põe o nome do teu módulo à frente, para dois módulos nunca usarem o mesmo nome.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "extend"
+question.en = "You write `_inherit = 'res.partner'` and also `_name = 'cantina.client'`. What do you get?"
+question.pt = "Escreves `_inherit = 'res.partner'` e também `_name = 'cantina.client'`. O que recebes?"
+options = [
+  { en = "The contacts get the new fields", pt = "Os contactos ficam com os campos novos" },
+  { en = "An error", pt = "Um erro" },
+  { en = "A new model that starts as a copy of the contacts, with its own table", pt = "Um modelo novo que começa como uma cópia dos contactos, com a sua própria tabela" },
+]
+answer = 2
+why.en = "With another `_name` you create another model. To add to the contacts themselves, write only `_inherit`."
+why.pt = "Com outro `_name` crias outro modelo. Para acrescentar aos próprios contactos, escreve só `_inherit`."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "a required text", pt = "um texto obrigatório" },
+    { en = "`fields.Char(required=True)`", pt = "`fields.Char(required=True)`" },
+  ],
+  [
+    { en = "one of some options", pt = "uma de algumas opções" },
+    { en = "`fields.Selection([('iva', 'IVA'), ('is', 'Imposto do Selo')])`", pt = "`fields.Selection([('iva', 'IVA'), ('is', 'Imposto do Selo')])`" },
+  ],
+  [
+    { en = "to search in two fields", pt = "pesquisar em dois campos" },
+    { en = "`_rec_names_search = ['code', 'name']`", pt = "`_rec_names_search = ['code', 'name']`" },
+  ],
+  [
+    { en = "a unique value in Odoo 18", pt = "um valor único no Odoo 18" },
+    { en = "`_sql_constraints = [('code_uniq', 'UNIQUE(code)', 'message')]`", pt = "`_sql_constraints = [('code_uniq', 'UNIQUE(code)', 'mensagem')]`" },
+  ],
+  [
+    { en = "a unique value in Odoo 19 and 20", pt = "um valor único no Odoo 19 e 20" },
+    { en = "`_code_uniq = models.Constraint('UNIQUE(code)', 'message')`", pt = "`_code_uniq = models.Constraint('UNIQUE(code)', 'mensagem')`" },
+  ],
+]

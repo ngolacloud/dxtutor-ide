@@ -1,0 +1,233 @@
+id = "only-ready-dishes"
+task = "complete"
+title = "Only the dishes that are ready"
+title_pt = "Só os pratos que estão prontos"
+points = 30
+difficulty = 3
+main = "cantina/{rulefile}"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 3
+message = "Users see the ready dishes, and the administrators see all of them."
+intro = "The same list, with different rows for each person."
+intro_pt = "A mesma lista, com linhas diferentes para cada pessoa."
+instructions = '''
+The internal users can read the dishes, but they should only see the ones that are ready. **Complete** the access rights:
+
+- an internal user (`base.group_user`) only sees dishes with `ready` equal to `True`;
+- an administrator (`base.group_system`) sees all of them.
+
+{how}
+'''
+instructions_pt = '''
+Os utilizadores internos podem ler os pratos, mas só deviam ver os que estão prontos. **Completa** os direitos de acesso:
+
+- um utilizador interno (`base.group_user`) só vê pratos com `ready` igual a `True`;
+- um administrador (`base.group_system`) vê todos.
+
+{how}
+'''
+hints = [
+  { en = "The filter is a domain: `[('ready', '=', True)]`.", pt = "O filtro é um domínio: `[('ready', '=', True)]`." },
+  { en = "A filter without a group applies to everybody, also to the administrators.", pt = "Um filtro sem grupo aplica-se a toda a gente, também aos administradores." },
+]
+explanation = '''
+The first layer says what a group can do with the model, and the second one says with which rows. In Odoo 18 and 19 the rows are in `ir.rule`; in Odoo 20 the same line of `ir.access` has the two.
+'''
+tests = '''
+from odoo.tests import TransactionCase, new_test_user, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    def setUp(self):
+        super().setUp()
+        self.env['cantina.dish'].create([{'name': 'Funge', 'ready': True}, {'name': 'Muamba'}])
+
+    def _names(self, login, groups):
+        user = new_test_user(self.env, login, groups=groups)
+        return sorted(self.env['cantina.dish'].with_user(user).search([]).mapped('name'))
+
+    def test_users_see_the_ready_ones(self):
+        self.assertEqual(self._names('cantina_ana', 'base.group_user'), ['Funge'])
+
+    def test_administrators_see_all(self):
+        self.assertEqual(self._names('cantina_boss', 'base.group_user,base.group_system'), ['Funge', 'Muamba'])
+
+    def test_users_still_only_read(self):
+        user = new_test_user(self.env, 'cantina_rui', groups='base.group_user')
+        self.assertFalse(self.env['cantina.dish'].with_user(user).has_access('write'))
+'''
+
+[starter]
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'security/@@access@@',
+    ],
+}
+'''
+"cantina/models.py" = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+    ready = fields.Boolean()
+'''
+
+[solution]
+
+[vars."18.0"]
+access = "ir.model.access.csv"
+rulefile = "security/rules.xml"
+how = "Complete the record `dish_ready` of `security/rules.xml`: the group goes in `groups`, and the filter in `domain_force`. The record `dish_all` already lets the administrators see everything."
+
+[vars_pt."18.0"]
+how = "Completa o registo `dish_ready` do `security/rules.xml`: o grupo vai em `groups`, e o filtro em `domain_force`. O registo `dish_all` já deixa os administradores verem tudo."
+
+[series."18.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish_user,model_cantina_dish,base.group_user,1,0,0,0
+dish_boss,dish_boss,model_cantina_dish,base.group_system,1,1,1,1
+'''
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'security/@@access@@',
+        'security/rules.xml',
+    ],
+}
+'''
+"cantina/security/rules.xml" = '''
+<odoo>
+    <record id="dish_ready" model="ir.rule">
+        <field name="name">users see the ready dishes</field>
+        <field name="model_id" ref="model_cantina_dish"/>
+        <!-- the group and the filter go here -->
+    </record>
+    <record id="dish_all" model="ir.rule">
+        <field name="name">administrators see every dish</field>
+        <field name="model_id" ref="model_cantina_dish"/>
+        <field name="groups" eval="[(4, ref('base.group_system'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+</odoo>
+'''
+
+[series."18.0".solution]
+"cantina/security/rules.xml" = '''
+<odoo>
+    <record id="dish_ready" model="ir.rule">
+        <field name="name">users see the ready dishes</field>
+        <field name="model_id" ref="model_cantina_dish"/>
+        <field name="groups" eval="[(4, ref('base.group_user'))]"/>
+        <field name="domain_force">[('ready', '=', True)]</field>
+    </record>
+    <record id="dish_all" model="ir.rule">
+        <field name="name">administrators see every dish</field>
+        <field name="model_id" ref="model_cantina_dish"/>
+        <field name="groups" eval="[(4, ref('base.group_system'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+</odoo>
+'''
+
+[vars."19.0"]
+access = "ir.model.access.csv"
+rulefile = "security/rules.xml"
+how = "Complete the record `dish_ready` of `security/rules.xml`: the group goes in `groups`, and the filter in `domain_force`. The record `dish_all` already lets the administrators see everything."
+
+[vars_pt."19.0"]
+how = "Completa o registo `dish_ready` do `security/rules.xml`: o grupo vai em `groups`, e o filtro em `domain_force`. O registo `dish_all` já deixa os administradores verem tudo."
+
+[series."19.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish_user,model_cantina_dish,base.group_user,1,0,0,0
+dish_boss,dish_boss,model_cantina_dish,base.group_system,1,1,1,1
+'''
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'security/@@access@@',
+        'security/rules.xml',
+    ],
+}
+'''
+"cantina/security/rules.xml" = '''
+<odoo>
+    <record id="dish_ready" model="ir.rule">
+        <field name="name">users see the ready dishes</field>
+        <field name="model_id" ref="model_cantina_dish"/>
+        <!-- the group and the filter go here -->
+    </record>
+    <record id="dish_all" model="ir.rule">
+        <field name="name">administrators see every dish</field>
+        <field name="model_id" ref="model_cantina_dish"/>
+        <field name="groups" eval="[(4, ref('base.group_system'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+</odoo>
+'''
+
+[series."19.0".solution]
+"cantina/security/rules.xml" = '''
+<odoo>
+    <record id="dish_ready" model="ir.rule">
+        <field name="name">users see the ready dishes</field>
+        <field name="model_id" ref="model_cantina_dish"/>
+        <field name="groups" eval="[(4, ref('base.group_user'))]"/>
+        <field name="domain_force">[('ready', '=', True)]</field>
+    </record>
+    <record id="dish_all" model="ir.rule">
+        <field name="name">administrators see every dish</field>
+        <field name="model_id" ref="model_cantina_dish"/>
+        <field name="groups" eval="[(4, ref('base.group_system'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+</odoo>
+'''
+
+[vars."20.0"]
+access = "ir.access.csv"
+rulefile = "security/ir.access.csv"
+how = "Write the filter in the column `domain` of the line `dish_user` of `security/ir.access.csv`, between double quotes, because it has commas."
+
+[vars_pt."20.0"]
+how = "Escreve o filtro na coluna `domain` da linha `dish_user` do `security/ir.access.csv`, entre aspas duplas, porque tem vírgulas."
+
+[series."20.0".starter]
+"cantina/security/ir.access.csv" = '''
+id,name,model_id,group_id/id,operation,domain
+dish_user,dish_user,cantina.dish,base.group_user,r,
+dish_boss,dish_boss,cantina.dish,base.group_system,crud,
+'''
+
+[series."20.0".solution]
+"cantina/security/ir.access.csv" = '''
+id,name,model_id,group_id/id,operation,domain
+dish_user,dish_user,cantina.dish,base.group_user,r,"[('ready', '=', True)]"
+dish_boss,dish_boss,cantina.dish,base.group_system,crud,
+'''

@@ -8,6 +8,10 @@ times, so the module lives as real files that can be installed and reviewed:
     courses/odoo/src/odoo.src.toml          the course text; each line `#@challenge sNN` is
                                             replaced by that stage's challenge steps
     courses/odoo/src/challenges/sNN.toml    a stage: title, instructions, modules to install…
+    courses/odoo/src/lessons/uN.toml        a unit's interactive lesson (its concept step, with
+                                            the blocks); the line `#@lesson uN` is replaced by it
+    courses/odoo/src/challenges/xNNa.toml   a small challenge of its own (`#@challenge xNNa`): its
+                                            files are in the TOML, not in the cumulative module
     courses/odoo/src/modules/<layer>/sNN/   the files that stage adds or changes
     courses/odoo/src/modules/<layer>/sNN.starter/   what the learner starts that stage with
     courses/odoo/src/modules/<layer>/sNN.grade/     the hidden grader module of that stage
@@ -20,6 +24,11 @@ of a series at stage N is every stage up to N overlaid in order. For a stage:
   those files are the editable ones; everything else is read-only, graded from the course copy);
 - the hidden files are the grader module plus a generated `checks.toml` with the [odoo] table;
 - a stage may `exclude` path prefixes (the HR stages leave `l10n_ao/` out: they do not need it).
+
+A small challenge (`xNN…`) holds its files in `[starter]`, `[solution]` (only what changes) and
+`[tests]` (the hidden `test_check.py`), and `[series."18.0".starter]`… override them where a
+version differs; `@@name@@` in them is a text of `vars`. `vars` and `vars_pt` fill `{names}` in the texts of a series; `*_pt` are the
+Portuguese texts and `hints` a list of `{en, pt}`.
 
 A file whose content is exactly `@delete` in an overlay removes that file from the tree.
 
@@ -125,10 +134,12 @@ def key(k: str) -> str:
     return '"' + k.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def sub(text: str, series: str, meta: dict) -> str:
+def sub(text: str, series: str, meta: dict, pt: bool = False) -> str:
     major = series.split(".")[0]
     vals = {"series": series, "major": major}
     vals.update(meta.get("vars", {}).get(series, {}))
+    if pt:
+        vals.update(meta.get("vars_pt", {}).get(series, {}))
     return re.sub(r"\{(\w+)\}", lambda m: str(vals.get(m.group(1), m.group(0))), text)
 
 
@@ -148,11 +159,43 @@ def checks_toml(meta: dict, series: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+def small_files(series: str, meta: dict):
+    """The starter, solution and hidden files of a small challenge (`xNN…`)."""
+    own = meta.get("series", {}).get(series, {})
+    starter = meta.get("starter", {}) | own.get("starter", {})
+    solution = meta.get("solution", {}) | own.get("solution", {})
+    vals = meta.get("vars", {}).get(series, {})
+
+    def fill(files: dict[str, str]) -> dict[str, str]:
+        def name(t: str) -> str:
+            return re.sub(r"@@(\w+)@@", lambda m: vals[m.group(1)], t)
+        return {name(k): name(v) for k, v in files.items()}
+
+    starter, solution = fill(starter), fill(solution)
+    extra = set(solution) - set(starter)
+    if extra:
+        raise SystemExit(f"{series} {meta['id']}: new in the solution, no starter: {sorted(extra)}")
+    test = own.get("tests") or meta["tests"]
+    grade = {
+        "dxt_check/__init__.py": "",
+        "dxt_check/__manifest__.py": (
+            "{\n    'name': 'dxtutor grader',\n    'author': 'dxtutor',\n"
+            "    'depends': ['" + meta["install"][0] + "'],\n    'license': 'LGPL-3',\n}\n"
+        ),
+        "dxt_check/tests/__init__.py": "from . import test_check\n",
+        "dxt_check/tests/test_check.py": test.lstrip("\n"),
+    }
+    return starter, solution, grade
+
+
 def challenge(stage: str) -> str:
     meta = tomllib.loads((SRC / "challenges" / f"{stage}.toml").read_text(encoding="utf-8"))
     out = []
     for series in meta.get("versions", SERIES):
-        starter, solution, grade = stage_files(series, stage, tuple(meta.get("exclude", [])))
+        if stage.startswith("x"):
+            starter, solution, grade = small_files(series, meta)
+        else:
+            starter, solution, grade = stage_files(series, stage, tuple(meta.get("exclude", [])))
         if not solution:
             raise SystemExit(f"{series} {stage}: the solution changes nothing")
         major = series.split(".")[0]
@@ -168,13 +211,31 @@ def challenge(stage: str) -> str:
         out.append(f"title = {key(title)}")
         out.append(f"points = {meta.get('points', 40)}")
         out.append(f"difficulty = {meta.get('difficulty', 2)}")
+        if meta.get("task"):
+            out.append(f"task = {key(meta['task'])}")
         out.append("intro = " + q(sub(meta["intro"], series, meta).strip() + "\n"))
         instr = meta["instructions"]
         extra = meta.get("notes", {}).get(series)
         if extra:
             instr = instr.rstrip() + "\n\n" + extra.strip() + "\n"
         out.append("instructions = " + q(sub(instr, series, meta).strip() + "\n"))
+        if meta.get("hints"):
+            out.append("hints = [")
+            for h in meta["hints"]:
+                en, pt = (key(sub(h[k], series, meta, k == "pt")) for k in ("en", "pt"))
+                out.append(f"  {{ en = {en}, pt = {pt} }},")
+            out.append("]")
         out.append("")
+        if meta.get("title_pt"):
+            out.append("[unit.step.pt]")
+            out.append(f"title = {key(sub(meta['title_pt'], series, meta, True) + f' (Odoo {series})')}")
+            out.append("intro = " + q(sub(meta["intro_pt"], series, meta, True).strip() + "\n"))
+            instr = meta["instructions_pt"]
+            extra = meta.get("notes_pt", {}).get(series)
+            if extra:
+                instr = instr.rstrip() + "\n\n" + extra.strip() + "\n"
+            out.append("instructions = " + q(sub(instr, series, meta, True).strip() + "\n"))
+            out.append("")
         out.append("[unit.step.project]")
         out.append(f"main = {key(main)}")
         if readonly:
@@ -209,8 +270,12 @@ def build() -> str:
     )
     lines = []
     for line in src.splitlines():
-        m = re.fullmatch(r"#@challenge (s\d+)", line.strip())
-        lines.append(challenge(m.group(1)) if m else line)
+        m = re.fullmatch(r"#@challenge (s\d+|x\d+[a-z])", line.strip())
+        n = re.fullmatch(r"#@lesson (u\d+)", line.strip())
+        if n:
+            lines.append((SRC / "lessons" / f"{n.group(1)}.toml").read_text(encoding="utf-8").strip("\n") + "\n")
+        else:
+            lines.append(challenge(m.group(1)) if m else line)
     return head + "\n".join(lines) + "\n"
 
 

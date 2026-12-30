@@ -1,0 +1,123 @@
+id = "forgotten-files"
+task = "complete"
+title = "Files that nobody loads"
+title_pt = "Ficheiros que ninguém carrega"
+points = 30
+difficulty = 1
+main = "cantina/__manifest__.py"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 3
+message = "The module has to load its Python file and its data files."
+intro = "The code and the data are there. Odoo does not know it."
+intro_pt = "O código e os dados estão lá. O Odoo não sabe."
+instructions = '''
+The module `cantina` has a model in `models.py`, access rights and a menu, but nothing loads them. **Complete** two files:
+
+- `cantina/__init__.py` imports `models`;
+- `cantina/__manifest__.py` has the key `data` with `security/{access}` and `views/menu.xml`, in this order.
+'''
+instructions_pt = '''
+O módulo `cantina` tem um modelo em `models.py`, direitos de acesso e um menu, mas nada os carrega. **Completa** dois ficheiros:
+
+- o `cantina/__init__.py` importa `models`;
+- o `cantina/__manifest__.py` tem a chave `data` com `security/{access}` e `views/menu.xml`, por esta ordem.
+'''
+hints = [
+  { en = "In a package, you import a neighbour with `from . import models`.", pt = "Num pacote, importas um ficheiro vizinho com `from . import models`." },
+  { en = "`data` is a list of texts, with a comma between them.", pt = "`data` é uma lista de textos, com uma vírgula entre eles." },
+]
+explanation = '''
+Python files reach Odoo through `__init__.py`, and XML and CSV files through `data`. A file that is in neither is silently ignored: no error, and no feature.
+'''
+tests = '''
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    def test_model_is_loaded(self):
+        self.assertIn('cantina.dish', self.env, "cantina/__init__.py must import models")
+
+    def test_access_is_loaded(self):
+        self.assertTrue(self.env.ref('cantina.dish_user', raise_if_not_found=False),
+                        "the access file must be in data")
+
+    def test_menu_is_loaded(self):
+        self.assertTrue(self.env.ref('cantina.menu_root', raise_if_not_found=False),
+                        "views/menu.xml must be in data")
+'''
+
+[starter]
+"cantina/__init__.py" = '''
+# Import the Python files of the module here.
+'''
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+}
+'''
+"cantina/models.py" = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+'''
+"cantina/views/menu.xml" = '''
+<odoo>
+    <menuitem id="menu_root" name="Cantina"/>
+</odoo>
+'''
+
+[solution]
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'security/@@access@@',
+        'views/menu.xml',
+    ],
+}
+'''
+
+[vars."18.0"]
+access = "ir.model.access.csv"
+
+[series."18.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish_user,model_cantina_dish,base.group_user,1,1,1,1
+'''
+
+[vars."19.0"]
+access = "ir.model.access.csv"
+
+[series."19.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish_user,model_cantina_dish,base.group_user,1,1,1,1
+'''
+
+[vars."20.0"]
+access = "ir.access.csv"
+
+[series."20.0".starter]
+"cantina/security/ir.access.csv" = '''
+id,name,model_id,group_id/id,operation,domain
+dish_user,dish_user,cantina.dish,base.group_user,crud,
+'''

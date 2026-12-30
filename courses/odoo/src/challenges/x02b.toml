@@ -1,0 +1,161 @@
+id = "order-total"
+task = "complete"
+title = "The total of an order"
+title_pt = "O total de um pedido"
+points = 30
+difficulty = 2
+main = "cantina/models.py"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 4
+message = "The total follows the lines of the order."
+intro = "A field that Odoo calculates again when a line changes."
+intro_pt = "Um campo que o Odoo volta a calcular quando uma linha muda."
+instructions = '''
+An order (`cantina.order`) has lines (`cantina.order.line`). **Complete** `cantina/models.py`:
+
+- in the line, `order_id`: a required Many2one to `cantina.order`; when the order is deleted, its lines go too (`ondelete='cascade'`);
+- in the order, `total`: an Integer calculated by `_compute_total` and **stored** in the table. It is the sum of `quantity * price` of the lines;
+- the total follows any change in the lines, in their quantity and in their price.
+'''
+instructions_pt = '''
+Um pedido (`cantina.order`) tem linhas (`cantina.order.line`). **Completa** o `cantina/models.py`:
+
+- na linha, `order_id`: um Many2one obrigatório para `cantina.order`; quando o pedido se apaga, as linhas vão com ele (`ondelete='cascade'`);
+- no pedido, `total`: um Integer calculado por `_compute_total` e **guardado** na tabela. É a soma de `quantity * price` das linhas;
+- o total acompanha qualquer mudança nas linhas, na quantidade e no preço delas.
+'''
+hints = [
+  { en = "`fields.Integer(compute='_compute_total', store=True)`", pt = "`fields.Integer(compute='_compute_total', store=True)`" },
+  { en = "`@api.depends` accepts a path: `'line_ids.price'`.", pt = "`@api.depends` aceita um caminho: `'line_ids.price'`." },
+]
+explanation = '''
+`@api.depends` names every field that the calculation reads, also through a relation. If you forget one, the stored total stays old and nothing tells you.
+'''
+tests = '''
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    def setUp(self):
+        super().setUp()
+        self.order = self.env['cantina.order'].create({'line_ids': [
+            (0, 0, {'quantity': 2, 'price': 2500}), (0, 0, {'price': 300})]})
+
+    def test_total(self):
+        self.assertEqual(self.order.total, 5300)
+        self.assertEqual(self.env['cantina.order'].create({}).total, 0)
+
+    def test_total_follows_the_lines(self):
+        self.order.line_ids[0].quantity = 1
+        self.assertEqual(self.order.total, 2800)
+        self.order.line_ids[1].price = 500
+        self.assertEqual(self.order.total, 3000)
+        self.order.line_ids[1].unlink()
+        self.assertEqual(self.order.total, 2500)
+
+    def test_total_is_stored(self):
+        self.assertTrue(self.env['cantina.order']._fields['total'].store)
+        self.assertEqual(self.env['cantina.order'].search([('total', '=', 5300)]), self.order)
+
+    def test_lines_go_with_the_order(self):
+        lines = self.order.line_ids
+        self.assertTrue(self.env['cantina.order.line']._fields['order_id'].required)
+        self.order.unlink()
+        self.assertFalse(lines.exists())
+'''
+
+[starter]
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'security/@@access@@',
+    ],
+}
+'''
+"cantina/models.py" = '''
+from odoo import api, fields, models
+
+
+class Order(models.Model):
+    _name = 'cantina.order'
+    _description = 'Order'
+
+    line_ids = fields.One2many('cantina.order.line', 'order_id')
+    # total and _compute_total go here
+
+
+class OrderLine(models.Model):
+    _name = 'cantina.order.line'
+    _description = 'Order line'
+
+    # order_id goes here
+    quantity = fields.Integer(default=1)
+    price = fields.Integer()
+'''
+
+[solution]
+"cantina/models.py" = '''
+from odoo import api, fields, models
+
+
+class Order(models.Model):
+    _name = 'cantina.order'
+    _description = 'Order'
+
+    line_ids = fields.One2many('cantina.order.line', 'order_id')
+    total = fields.Integer(compute='_compute_total', store=True)
+
+    @api.depends('line_ids.quantity', 'line_ids.price')
+    def _compute_total(self):
+        for order in self:
+            order.total = sum(line.quantity * line.price for line in order.line_ids)
+
+
+class OrderLine(models.Model):
+    _name = 'cantina.order.line'
+    _description = 'Order line'
+
+    order_id = fields.Many2one('cantina.order', required=True, ondelete='cascade')
+    quantity = fields.Integer(default=1)
+    price = fields.Integer()
+'''
+
+[vars."18.0"]
+access = "ir.model.access.csv"
+
+[series."18.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+order_user,order_user,model_cantina_order,base.group_user,1,1,1,1
+line_user,line_user,model_cantina_order_line,base.group_user,1,1,1,1
+'''
+
+[vars."19.0"]
+access = "ir.model.access.csv"
+
+[series."19.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+order_user,order_user,model_cantina_order,base.group_user,1,1,1,1
+line_user,line_user,model_cantina_order_line,base.group_user,1,1,1,1
+'''
+
+[vars."20.0"]
+access = "ir.access.csv"
+
+[series."20.0".starter]
+"cantina/security/ir.access.csv" = '''
+id,name,model_id,group_id/id,operation,domain
+order_user,order_user,cantina.order,base.group_user,crud,
+line_user,line_user,cantina.order.line,base.group_user,crud,
+'''

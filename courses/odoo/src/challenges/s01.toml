@@ -30,6 +30,23 @@ category is a path, created on the fly (`Accounting` → `Localizations` → `Ac
 of that country; `auto_install: ['account']` must name a dependency, or Odoo refuses the manifest.
 {version_explanation}
 '''
+title_pt = "O manifesto do l10n_ao"
+intro_pt = "Transforma uma pasta vazia num módulo de localização que se instala."
+instructions_pt = '''
+O `l10n_ao/` é o módulo que este curso constrói, passo a passo: a localização angolana. Por agora, o manifesto dele só tem um nome. Completa o `l10n_ao/__manifest__.py` como as localizações nativas do Odoo {series} (`l10n_mz`, `l10n_pt`) escrevem o delas:
+
+- `category` é `Accounting/Localizations/Account Charts`;
+- `countries` é `['ao']`: o Odoo instala o módulo sozinho nas empresas angolanas;
+- depende de `account` e instala-se com ele: `auto_install` é `['account']`;
+- `author` está preenchido (usa `dxtutor` ou o teu nome) e `license` é `LGPL-3`;
+- {version_rule}
+
+O avaliador instala o `l10n_ao` no Odoo {series} e lê o que o Odoo guardou sobre ele (`ir.module.module`): licença, categoria, países, dependências, autor e versão. O registo do Odoo não pode ter avisos.
+'''
+hints = [
+  { en = "`countries`, `depends` and `auto_install` are lists, even with only one item.", pt = "`countries`, `depends` e `auto_install` são listas, mesmo com um só elemento." },
+  { en = "`auto_install` can only name modules that are also in `depends`.", pt = "O `auto_install` só pode ter módulos que também estejam no `depends`." },
+]
 
 [vars."18.0"]
 version_rule = "`version` is `'1.0'`: Odoo prefixes it with the series, so the installed version reads `18.0.1.0`."
@@ -42,3 +59,12 @@ version_explanation = "Since Odoo 19, a manifest without `author` logs `Missing 
 [vars."20.0"]
 version_rule = "there is **no** `version` key: the native manifests of Odoo 20 dropped it, and Odoo still records the module as `20.0.1.0` (the default `1.0` with the series prefix). Since Odoo 19 a manifest without `author` logs a warning."
 version_explanation = "Odoo 20's native localizations removed the `version` key from their manifests; the default is `1.0`, so the installed version is `20.0.1.0`. A missing `author` logs a warning, as in 19."
+
+[vars_pt."18.0"]
+version_rule = "`version` é `'1.0'`: o Odoo põe-lhe a série à frente, e a versão instalada fica `18.0.1.0`."
+
+[vars_pt."19.0"]
+version_rule = "`version` é `'1.0'`: o Odoo põe-lhe a série à frente, e a versão instalada fica `19.0.1.0`. Desde o Odoo 19, um manifesto sem `author` dá um aviso."
+
+[vars_pt."20.0"]
+version_rule = "**não** há chave `version`: os manifestos nativos do Odoo 20 deixaram de a ter, e o Odoo regista o módulo como `20.0.1.0` (o valor por omissão, `1.0`, com a série à frente). Desde o Odoo 19, um manifesto sem `author` dá um aviso."

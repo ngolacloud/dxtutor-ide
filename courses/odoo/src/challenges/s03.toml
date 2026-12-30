@@ -38,6 +38,24 @@ inherited view uses `position="after"` on a field of the parent arch; the anchor
 `tax_group_id` exists in the tax form of Odoo 18, 19 and 20, which is why it was chosen.
 {view_explanation}
 '''
+title_pt = "Vistas, uma acção e um menu"
+intro_pt = "Dá um ecrã aos motivos de isenção, e põe o motivo no formulário do imposto."
+instructions_pt = '''
+Escreve o `l10n_ao/views/l10n_ao_tax_exemption_reason_views.xml` (já está no manifesto):
+
+- uma vista de **lista** `l10n_ao_tax_exemption_reason_view_list` com `code`, `name`, `tax_type`, por esta ordem; a etiqueta de fora é `<list>`;
+- uma vista de **formulário** `l10n_ao_tax_exemption_reason_view_form` com uma `<sheet>` e os campos `code`, `tax_type`, `active`, `name` e `description`;
+- uma vista de **pesquisa** `l10n_ao_tax_exemption_reason_view_search`: pesquisa em `code` e `name`, filtros com os nomes `iva` (`tax_type = 'iva'`) e `inactive` (registos arquivados), e um filtro de agrupamento `group_tax_type` (`context="{'group_by': 'tax_type'}"`) dentro de um `<group>`;
+- uma acção de janela `action_l10n_ao_tax_exemption_reason` (`view_mode` `list,form`) e um menu `menu_l10n_ao_tax_exemption_reason` em **Accounting › Configuration › Accounting** (`account.account_account_menu`), para `account.group_account_manager`;
+- um acrescento ao formulário do imposto `account.view_tax_form` (registo `view_tax_form_inherit_l10n_ao`) que põe `l10n_ao_exemption_reason_id` logo depois de `tax_group_id`, visível só nos impostos angolanos de percentagem a 0%: `invisible="country_code != 'AO' or amount_type != 'percent' or amount != 0"`.
+
+O Odoo {series} confirma todas as vistas quando o módulo se instala: uma etiqueta errada, um campo que não existe ou um `attrs=` antigo param a instalação, e o avaliador mostra a mensagem do Odoo.
+'''
+hints = [
+  { en = "Write one view, grade, and only then the next one. The message of Odoo names the record.", pt = "Escreve uma vista, avalia, e só depois a seguinte. A mensagem do Odoo diz qual é o registo." },
+  { en = "Archived records: `domain=\"[('active', '=', False)]\"`.", pt = "Registos arquivados: `domain=\"[('active', '=', False)]\"`." },
+  { en = "A menu can have `groups=\"account.group_account_manager\"`. The action must come before it in the file.", pt = "Um menu pode ter `groups=\"account.group_account_manager\"`. A acção tem de vir antes dele no ficheiro." },
+]
 
 [vars."18.0"]
 view_explanation = "In Odoo 18 the search view's group-by `<group>` takes no attributes (the old `expand=\"0\" string=\"Group By\"` are optional and ignored)."
