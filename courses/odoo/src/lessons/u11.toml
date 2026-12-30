@@ -1,0 +1,415 @@
+[[unit.step]]
+kind = "concept"
+id = "od-u11-lesson"
+title = "A number that identifies you"
+points = 5
+difficulty = 3
+intro = '''
+The method that Odoo looks for, in each version.
+'''
+[unit.step.pt]
+title = "Um número que te identifica"
+intro = '''
+O método que o Odoo procura, em cada versão.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "number"
+md.en = '''
+## One digit wrong
+
+You write a phone number on paper, and you forget one digit. You only find out when you call. A tax number is the same: if the shop writes it wrong, the client finds out months later, when the invoice is useless.
+
+In Odoo, a client, a supplier and a bank are all **partners** (`res.partner`). The tax number is in the field `vat`. In Angola its name is **NIF**.
+'''
+md.pt = '''
+## Um algarismo a menos
+
+Escreves um número de telefone num papel, e esqueces um algarismo. Só dás por isso quando ligas. Um número de contribuinte é igual: se a loja o escreve mal, o cliente descobre-o meses depois, quando a factura já não serve.
+
+No Odoo, um cliente, um fornecedor e um banco são todos **parceiros** (`res.partner`). O número de contribuinte está no campo `vat`. Em Angola chama-se **NIF**.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "label"
+code = '''
+<odoo>
+    <record id="base.ao" model="res.country">
+        <field name="vat_label">NIF</field>
+    </record>
+</odoo>
+
+### try.py
+print(env.ref('base.ao').vat_label, env.ref('base.pt').vat_label)
+'''
+output = '''
+NIF VAT
+'''
+note.en = '''
+The country Angola already exists, with the id `base.ao`, so this file does not create it: it changes one field. Now the form of a partner in Angola says *NIF*. The other countries stay as they were.
+'''
+note.pt = '''
+O país Angola já existe, com o id `base.ao`, por isso este ficheiro não o cria: muda um campo. Agora o formulário de um parceiro de Angola diz *NIF*. Os outros países ficam como estavam.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "name"
+md.en = '''
+## A method with the right name
+
+How do you tell Odoo what a good NIF is? You write a method, and its **name** does the work: `check_vat_` and the code of the country. For Angola it is `check_vat_ao`. It receives the number, and it answers `True` or `False`.
+
+You never call it. Odoo calls it when somebody saves a partner of that country.
+'''
+md.pt = '''
+## Um método com o nome certo
+
+Como dizes ao Odoo o que é um bom NIF? Escreves um método, e é o **nome** que faz o trabalho: `check_vat_` e o código do país. Para Angola é `check_vat_ao`. Recebe o número, e responde `True` ou `False`.
+
+Tu nunca o chamas. É o Odoo que o chama quando alguém grava um parceiro desse país.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "nobody-asks"
+code = '''
+from odoo import models
+
+
+class Partner(models.Model):
+    _inherit = 'res.partner'
+
+    def check_vat_ao(self, vat):
+        return vat.isdigit()
+
+### try.py
+from odoo.exceptions import ValidationError
+
+angola = env.ref('base.ao')
+for vat in ['5417000000', 'ABC']:
+    try:
+        env['res.partner'].create({'name': 'Kilamba', 'vat': vat, 'country_id': angola.id})
+        print(vat, 'accepted')
+    except ValidationError as error:
+        print(vat, 'refused')
+
+### $ odoo 18.0
+### $ odoo 19.0
+### $ odoo 20.0
+'''
+output = '''
+$ odoo 18.0
+5417000000 accepted
+ABC accepted
+$ odoo 19.0
+5417000000 accepted
+ABC accepted
+$ odoo 20.0
+5417000000 accepted
+ABC refused
+'''
+note.en = '''
+The first number has only digits, so it is good. `ABC` is not. Odoo 20 refuses it, and 18 and 19 **save it without a word**. The method is right, but in those two versions nobody asks it.
+'''
+note.pt = '''
+O primeiro número só tem algarismos, por isso é bom. O `ABC` não é. O Odoo 20 recusa-o, e o 18 e o 19 **gravam-no sem dizer nada**. O método está certo, mas nessas duas versões ninguém lhe pergunta.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "who"
+md.en = '''
+## Who asks?
+
+In Odoo 18 and 19, the part that asks is in another module, `base_vat`. If your module needs it, it says so in `depends`. In Odoo 20 that part moved into `base`, which is always there.
+'''
+md.pt = '''
+## Quem pergunta?
+
+No Odoo 18 e no 19, a parte que pergunta está noutro módulo, o `base_vat`. Se o teu módulo precisa dele, di-lo no `depends`. No Odoo 20 essa parte passou para o `base`, que está sempre lá.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "with-base-vat"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'depends': ['base_vat'],
+}
+
+### models.py
+from odoo import models
+
+
+class Partner(models.Model):
+    _inherit = 'res.partner'
+
+    def check_vat_ao(self, vat):
+        return vat.isdigit()
+
+### try.py
+from odoo.exceptions import ValidationError
+
+angola = env.ref('base.ao')
+for vat in ['5417000000', 'ABC']:
+    try:
+        env['res.partner'].create({'name': 'Kilamba', 'vat': vat, 'country_id': angola.id})
+        print(vat, 'accepted')
+    except ValidationError as error:
+        print(vat, 'refused')
+
+### $ odoo 18.0
+### $ odoo 19.0
+'''
+output = '''
+$ odoo 18.0
+5417000000 accepted
+ABC refused
+$ odoo 19.0
+5417000000 accepted
+ABC refused
+'''
+note.en = '''
+One word in the manifest, and `ABC` is refused in 18 and in 19. The Python did not change.
+'''
+note.pt = '''
+Uma palavra no manifesto, e o `ABC` é recusado no 18 e no 19. O Python não mudou.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "gone"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'depends': ['base_vat'],
+}
+
+### models.py
+from odoo import models
+
+
+class Partner(models.Model):
+    _inherit = 'res.partner'
+
+    def check_vat_ao(self, vat):
+        return vat.isdigit()
+
+### try.py
+from odoo.exceptions import ValidationError
+
+angola = env.ref('base.ao')
+for vat in ['5417000000', 'ABC']:
+    try:
+        env['res.partner'].create({'name': 'Kilamba', 'vat': vat, 'country_id': angola.id})
+        print(vat, 'accepted')
+    except ValidationError as error:
+        print(vat, 'refused')
+
+### $ odoo 20.0
+'''
+error = "depends on module \"base_vat\""
+fixed = '''
+from odoo import models
+
+
+class Partner(models.Model):
+    _inherit = 'res.partner'
+
+    def check_vat_ao(self, vat):
+        return vat.isdigit()
+
+### try.py
+from odoo.exceptions import ValidationError
+
+angola = env.ref('base.ao')
+for vat in ['5417000000', 'ABC']:
+    try:
+        env['res.partner'].create({'name': 'Kilamba', 'vat': vat, 'country_id': angola.id})
+        print(vat, 'accepted')
+    except ValidationError as error:
+        print(vat, 'refused')
+
+### $ odoo 20.0
+'''
+note.en = '''
+The module `base_vat` does not exist in Odoo 20, so your module does not even install. Take it out of `depends`: here `base` already asks.
+'''
+note.pt = '''
+O módulo `base_vat` não existe no Odoo 20, por isso o teu módulo nem se instala. Tira-o do `depends`: aqui o `base` já pergunta.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "silent"
+question.en = "Your check of the NIF works in Odoo 20. You take the same module to Odoo 18, and it installs without an error. What do you do next?"
+question.pt = "A tua verificação do NIF funciona no Odoo 20. Levas o mesmo módulo para o Odoo 18, e instala-se sem erros. O que fazes a seguir?"
+options = [
+  { en = "Nothing: it installed, so it works", pt = "Nada: instalou-se, por isso funciona" },
+  { en = "Save a partner with a wrong NIF, and see if it is refused", pt = "Gravar um parceiro com um NIF errado, e ver se é recusado" },
+  { en = "Give the method another name", pt = "Dar outro nome ao método" },
+]
+answer = 1
+why.en = "The installation only says that the files are readable. In 18 the method is there, and nobody asks it. You see that only when you try a wrong number."
+why.pt = "A instalação só diz que os ficheiros se conseguem ler. No 18 o método está lá, e ninguém lhe pergunta. Só o vês quando experimentas um número errado."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "two-kinds"
+md.en = '''
+## What is a good NIF?
+
+The law gives two kinds of number:
+
+- a **person** of Angola uses the number of the Bilhete de Identidade: 14 characters, digits and capital letters, like `004567890LA042`;
+- a **company**, or a foreigner, gets a number with digits only. The law does not say how many. An electronic invoice accepts up to 15.
+
+People also write spaces, dots and small letters. First you clean, and then you compare.
+'''
+md.pt = '''
+## O que é um bom NIF?
+
+A lei dá dois tipos de número:
+
+- uma **pessoa** de Angola usa o número do Bilhete de Identidade: 14 caracteres, algarismos e letras maiúsculas, como `004567890LA042`;
+- uma **empresa**, ou um estrangeiro, recebe um número só com algarismos. A lei não diz quantos. Uma factura electrónica aceita até 15.
+
+As pessoas também escrevem espaços, pontos e letras minúsculas. Primeiro limpas, e depois comparas.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "formats"
+code = '''
+import re
+
+from odoo import models
+
+
+class Partner(models.Model):
+    _inherit = 'res.partner'
+
+    def check_vat_ao(self, vat):
+        vat = re.sub(r'[\s.-]', '', vat).upper()
+        return bool(re.fullmatch(r'[0-9A-Z]{14}|[0-9]{1,15}', vat))
+
+### try.py
+check = env['res.partner'].check_vat_ao
+for vat in ['004567890LA042', '004567890 la 042', '5417000000', '999999999', 'ABC', '1234567890123456']:
+    print(vat, check(vat))
+'''
+output = '''
+004567890LA042 True
+004567890 la 042 True
+5417000000 True
+999999999 True
+ABC False
+1234567890123456 False
+'''
+note.en = '''
+`re.sub` takes out the spaces, the dots and the dashes. `re.fullmatch` compares the **whole** text, and the `|` means *or*: 14 digits and letters, or 1 to 15 digits. The last number has 16 digits, one too many.
+'''
+note.pt = '''
+O `re.sub` tira os espaços, os pontos e os traços. O `re.fullmatch` compara o texto **inteiro**, e o `|` quer dizer *ou*: 14 algarismos e letras, ou 1 a 15 algarismos. O último número tem 16 algarismos, um a mais.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "no-guess"
+tone = "warning"
+md.en = '''
+The last character of a BI is a check digit, but the way to calculate it is not published. Do not guess it. A rule that you invent refuses the numbers of real people.
+'''
+md.pt = '''
+O último carácter de um BI é um dígito de controlo, mas a maneira de o calcular não está publicada. Não a adivinhes. Uma regra que inventas recusa os números de pessoas verdadeiras.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "without-country"
+code = '''
+from odoo import models
+
+
+class Partner(models.Model):
+    _inherit = 'res.partner'
+
+    def check_vat_ao(self, vat):
+        return vat.isdigit()
+
+### try.py
+Partner = env['res.partner']
+print(Partner.create({'name': 'Rui', 'vat': 'ABC'}).vat)
+print(Partner.create({'name': 'Ana', 'vat': 'PT123456789', 'country_id': env.ref('base.pt').id}).vat)
+
+### $ odoo 20.0
+'''
+output = '''
+ABC
+PT123456789
+'''
+note.en = '''
+Rui has no country, so Odoo does not know which method to call, and it accepts anything. Ana is in Portugal: her number goes to the check of Portugal, and not to yours.
+'''
+note.pt = '''
+O Rui não tem país, por isso o Odoo não sabe que método chamar, e aceita qualquer coisa. A Ana está em Portugal: o número dela vai para a verificação de Portugal, e não para a tua.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "nifs"
+head = [
+  { en = "Who", pt = "Quem" },
+  { en = "NIF", pt = "NIF" },
+]
+rows = [
+  [
+    { en = "a citizen of Angola", pt = "um cidadão de Angola" },
+    { en = "the number of the BI, with 14 characters", pt = "o número do BI, com 14 caracteres" },
+  ],
+  [
+    { en = "a company, or a foreigner", pt = "uma empresa, ou um estrangeiro" },
+    { en = "digits only; the length is not published", pt = "só algarismos; o comprimento não está publicado" },
+  ],
+  [
+    { en = "a client who does not say", pt = "um cliente que não diz" },
+    { en = "`999999999`, the *Consumidor final*", pt = "`999999999`, o *Consumidor final*" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "note"
+id = "law"
+tone = "key"
+md.en = '''
+The NIF of a citizen is the number of the BI: Decreto Presidencial n.º 245/21, art. 5.º. The format of the BI is in the Lei n.º 4/09, art. 9.º. The 15 characters of the electronic invoice come from the Decreto Executivo n.º 683/25.
+'''
+md.pt = '''
+O NIF de um cidadão é o número do BI: Decreto Presidencial n.º 245/21, art. 5.º. O formato do BI está na Lei n.º 4/09, art. 9.º. Os 15 caracteres da factura electrónica vêm do Decreto Executivo n.º 683/25.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "versions"
+head = [
+  { en = "Version", pt = "Versão" },
+  { en = "Who calls `check_vat_ao`", pt = "Quem chama o `check_vat_ao`" },
+]
+rows = [
+  [
+    { en = "Odoo 18 and 19", pt = "Odoo 18 e 19" },
+    { en = "the module `base_vat`: write it in `depends`", pt = "o módulo `base_vat`: escreve-o no `depends`" },
+  ],
+  [
+    { en = "Odoo 20", pt = "Odoo 20" },
+    { en = "`base`; the module `base_vat` is gone", pt = "o `base`; o módulo `base_vat` desapareceu" },
+  ],
+]

@@ -31,7 +31,7 @@ available); no Enterprise code is in this repository.
 
 | | 18.0 | 19.0 | 20.0 |
 |---|---|---|---|
-| SQL constraints | `_sql_constraints = [...]` | `models.Constraint('UNIQUE(code)', 'msg')`; the old list is ignored with a WARNING | same as 19 |
+| SQL constraints | `_sql_constraints = [...]` | `models.Constraint('UNIQUE(code)', 'msg')`; the old list is ignored with a WARNING, and the rule is gone from the database | same as 19 |
 | list view | `<list>`; `<tree>` fails: *Invalid view type: 'tree'* | same | same |
 | `invisible`/`readonly` | Python expressions (`attrs` gone since 17) | same | same |
 | groups of actions and users | `groups_id` | `group_ids` (users also `all_group_ids`) | same as 19 |
@@ -59,7 +59,8 @@ available); no Enterprise code is in this repository.
 | CSV of a template with a column of another version | ignored without a message (`fiscal_position_ids` in 18: the export keeps the 14%) | `tax_ids/tax_src_id`: `KeyError: 'tax_src_id'`; the rest is ignored | same as 19 (also `account.group-<cc>.csv` and `tax_payable_account_id`) |
 | chart templates are looked up in | modules with the category `Accounting/Localizations/Account Charts` | same | same |
 | automatic position, when two fit | the most specific one | the first by `sequence` | same as 19 |
-| VAT check | `check_vat_<cc>` in `base_vat` (dependency) | same | `base_vat` removed; `base` looks up `check_vat_<cc>` |
+| VAT check | `check_vat_<cc>` in `base_vat` (dependency); without it the method is never called, and any number is saved **without a message** | same | `base_vat` removed; `base` looks up `check_vat_<cc>` |
+| VAT of one character | not checked | refused, except `/`; `check_vat_<cc>` is not called | refused (one or two characters), except the ones that mean «no VAT» |
 | `res.country.vat_label` | yes | yes | yes |
 
 ## HR
@@ -71,6 +72,8 @@ available); no Enterprise code is in this repository.
 | `identification_id` | `hr.employee` | `hr.version` | `hr.version` |
 | `resource.calendar.leaves` kind | `time_type` | `time_type` | `count_as` |
 | time zone of a schedule | `resource.calendar.tz` | `resource.calendar.tz` | removed: `res.company.tz` (and resources) |
+| the wage | on `hr.contract` | `wage` on the employee, stored in `hr.version` | same as 19 |
+| `hr_contract` in `depends` | installs | *module is not available in your system* | same |
 | HR configuration menu | `hr.menu_human_resources_configuration` | same | same |
 
 ## Enterprise payroll (read only; 20 not available)

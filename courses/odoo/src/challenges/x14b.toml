@@ -1,0 +1,136 @@
+id = "what-the-company-pays"
+task = "complete"
+title = "What the company pays"
+title_pt = "O que a empresa paga"
+points = 30
+difficulty = 3
+main = "cantina/data/cantina.rule.csv"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 4
+timeout_secs = 900
+message = "The worker loses 3%, and the 8% of the company does not touch the net."
+intro = "Two INSS, and only one comes out of the salary."
+intro_pt = "Dois INSS, e só um sai do salário."
+instructions = '''
+The engine is ready, and works in every Odoo without Enterprise. **Complete** the rules in `data/cantina.rule.csv`. The first one is there:
+
+- `INSS`, 110: 3% of the gross, **negative**, because the worker loses it;
+- `INSS_COMP`, 130: 8% of the gross, **positive**: the company pays it, besides the salary;
+- `NET`, 200: what the worker takes home.
+'''
+instructions_pt = '''
+O motor está pronto, e corre em qualquer Odoo sem o Enterprise. **Completa** as regras em `data/cantina.rule.csv`. A primeira já lá está:
+
+- `INSS`, 110: 3% do bruto, **negativo**, porque o trabalhador perde-o;
+- `INSS_COMP`, 130: 8% do bruto, **positivo**: paga-o a empresa, além do salário;
+- `NET`, 200: o que o trabalhador leva para casa.
+'''
+hints = [
+  { en = "A percentage in Python: 3% of the gross is `GROSS * 0.03`.", pt = "Uma percentagem em Python: 3% do bruto é `GROSS * 0.03`." },
+  { en = "`INSS` is already negative, so the net adds it. Leave `INSS_COMP` out.", pt = "O `INSS` já é negativo, por isso o líquido soma-o. Deixa o `INSS_COMP` de fora." },
+]
+explanation = '''
+In the Enterprise payroll these are the categories: DED for what the worker loses, and COMP for what the company pays. NET adds the first and never the second.
+'''
+tests = '''
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    def test_worker(self):
+        self.assertEqual(self.env['cantina.rule'].payslip(250000)['INSS'], -7500)
+
+    def test_company(self):
+        self.assertEqual(self.env['cantina.rule'].payslip(250000)['INSS_COMP'], 20000)
+
+    def test_net(self):
+        self.assertEqual(self.env['cantina.rule'].payslip(250000)['NET'], 242500)
+
+    def test_sequences(self):
+        rules = self.env['cantina.rule'].search([])
+        self.assertEqual([(r.code, r.sequence) for r in rules],
+                         [('GROSS', 100), ('INSS', 110), ('INSS_COMP', 130), ('NET', 200)])
+'''
+
+[starter]
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'security/@@access@@',
+        'data/cantina.rule.csv',
+    ],
+}
+'''
+"cantina/data/cantina.rule.csv" = '''
+id,code,sequence,amount
+gross,GROSS,100,wage
+'''
+"cantina/models.py" = '''
+from odoo import fields, models
+from odoo.tools.safe_eval import safe_eval
+
+
+class Rule(models.Model):
+    _name = 'cantina.rule'
+    _description = 'Salary rule'
+    _order = 'sequence'
+
+    code = fields.Char(required=True)
+    sequence = fields.Integer()
+    amount = fields.Char(required=True)
+
+    def payslip(self, wage):
+        done = {'wage': wage}
+        for rule in self.search([]):
+            done[rule.code] = round(safe_eval(rule.amount, dict(done)), 2)
+        return done
+'''
+
+[solution]
+"cantina/data/cantina.rule.csv" = '''
+id,code,sequence,amount
+gross,GROSS,100,wage
+inss,INSS,110,-GROSS * 0.03
+inss_comp,INSS_COMP,130,GROSS * 0.08
+net,NET,200,GROSS + INSS
+'''
+
+[vars."18.0"]
+series_name = "18.0"
+access = """ir.model.access.csv"""
+
+[series."18.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+cantina_rule,cantina.rule,model_cantina_rule,base.group_user,1,1,1,1
+'''
+
+[vars."19.0"]
+series_name = "19.0"
+access = """ir.model.access.csv"""
+
+[series."19.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+cantina_rule,cantina.rule,model_cantina_rule,base.group_user,1,1,1,1
+'''
+
+[vars."20.0"]
+series_name = "20.0"
+access = """ir.access.csv"""
+
+[series."20.0".starter]
+"cantina/security/ir.access.csv" = '''
+id,name,model_id,group_id/id,operation,domain
+cantina_rule,cantina.rule,cantina.rule,base.group_user,crud,
+'''

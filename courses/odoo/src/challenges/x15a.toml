@@ -1,0 +1,186 @@
+id = "tests-that-never-run"
+task = "fix"
+title = "The tests that never run"
+title_pt = "Os testes que nunca correm"
+points = 30
+difficulty = 3
+main = "cantina/tests/test_dish.py"
+install = ["cantina", "dxt_check"]
+test_tags = ["/cantina", "/dxt_check"]
+min_tests = 5
+timeout_secs = 900
+message = "The two tests of the module run, and the bug that they were hiding is gone."
+intro = "Zero failures. Also zero tests."
+intro_pt = "Zero falhas. E também zero testes."
+instructions = '''
+The module has two good tests, and Odoo runs none of them. That is why nobody saw a bug in the price. **Fix** the module:
+
+- Odoo finds the file of the tests;
+- it runs the two tests, after the installation;
+- when they run, one of them fails. It is right: fix the **model**, and not the test.
+'''
+instructions_pt = '''
+O módulo tem dois bons testes, e o Odoo não corre nenhum. Foi por isso que ninguém viu um erro no preço. **Corrige** o módulo:
+
+- o Odoo encontra o ficheiro dos testes;
+- corre os dois testes, depois da instalação;
+- quando correm, um deles falha. Ele tem razão: corrige o **modelo**, e não o teste.
+'''
+hints = [
+  { en = "Odoo only sees the files that `tests/__init__.py` imports.", pt = "O Odoo só vê os ficheiros que o `tests/__init__.py` importa." },
+  { en = "And in each file, only the methods whose name starts with `test_`.", pt = "E em cada ficheiro, só os métodos cujo nome começa por `test_`." },
+]
+explanation = '''
+Three things make a test run: the import in `tests/__init__.py`, a name that starts with `test_`, and the tags. Always read how many tests ran: `0 failed of 0 tests` is not good news.
+'''
+tests = '''
+import inspect
+
+from odoo.exceptions import ValidationError
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    def test_the_price(self):
+        Dish = self.env['cantina.dish']
+        self.assertEqual(Dish.create({'name': 'Tea', 'price': 1}).price, 1)
+        for price in (0, -5):
+            with self.assertRaises(ValidationError):
+                Dish.create({'name': 'Tea', 'price': price})
+
+    def test_the_tests_run(self):
+        from odoo.addons.cantina.tests import test_dish
+        names = [n for n in dir(test_dish.TestDish) if n.startswith('test_') and callable(getattr(test_dish.TestDish, n))]
+        self.assertGreaterEqual(len(names), 2)
+        self.assertEqual(test_dish.TestDish.test_tags & {'post_install', 'at_install'}, {'post_install'})
+
+    def test_the_test_is_still_strict(self):
+        from odoo.addons.cantina.tests import test_dish
+        source = inspect.getsource(test_dish)
+        self.assertIn('assertRaises', source)
+        self.assertIn("'price': 0", source)
+'''
+
+[starter]
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'security/@@access@@',
+    ],
+}
+'''
+"cantina/models.py" = '''
+from odoo import api, fields, models
+from odoo.exceptions import ValidationError
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+
+    @api.constrains('price')
+    def _check_price(self):
+        for dish in self:
+            if dish.price < 0:
+                raise ValidationError(self.env._('The price must be positive.'))
+'''
+"cantina/tests/__init__.py" = '''
+# from . import test_dish
+'''
+"cantina/tests/test_dish.py" = '''
+from odoo.exceptions import ValidationError
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install')
+class TestDish(TransactionCase):
+
+    def test_price(self):
+        dish = self.env['cantina.dish'].create({'name': 'Funge', 'price': 2500})
+        self.assertEqual(dish.price, 2500)
+
+    def free_dish(self):
+        with self.assertRaises(ValidationError):
+            self.env['cantina.dish'].create({'name': 'Funge', 'price': 0})
+'''
+
+[solution]
+"cantina/models.py" = '''
+from odoo import api, fields, models
+from odoo.exceptions import ValidationError
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+
+    @api.constrains('price')
+    def _check_price(self):
+        for dish in self:
+            if dish.price <= 0:
+                raise ValidationError(self.env._('The price must be positive.'))
+'''
+"cantina/tests/__init__.py" = '''
+from . import test_dish
+'''
+"cantina/tests/test_dish.py" = '''
+from odoo.exceptions import ValidationError
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestDish(TransactionCase):
+
+    def test_price(self):
+        dish = self.env['cantina.dish'].create({'name': 'Funge', 'price': 2500})
+        self.assertEqual(dish.price, 2500)
+
+    def test_free_dish(self):
+        with self.assertRaises(ValidationError):
+            self.env['cantina.dish'].create({'name': 'Funge', 'price': 0})
+'''
+
+[vars."18.0"]
+series_name = "18.0"
+access = """ir.model.access.csv"""
+
+[series."18.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+cantina_dish,cantina.dish,model_cantina_dish,base.group_user,1,1,1,1
+'''
+
+[vars."19.0"]
+series_name = "19.0"
+access = """ir.model.access.csv"""
+
+[series."19.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+cantina_dish,cantina.dish,model_cantina_dish,base.group_user,1,1,1,1
+'''
+
+[vars."20.0"]
+series_name = "20.0"
+access = """ir.access.csv"""
+
+[series."20.0".starter]
+"cantina/security/ir.access.csv" = '''
+id,name,model_id,group_id/id,operation,domain
+cantina_dish,cantina.dish,cantina.dish,base.group_user,crud,
+'''

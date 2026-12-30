@@ -6,11 +6,9 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 ## 1. Prontas a começar (por esta ordem)
 
-| Fatia | O quê | Ainda por fazer se |
-|---|---|---|
-| K10d ([0019](ADR-0019-cursos-em-licoes.md)) | Odoo, as unidades 11 a 15 em lições interactivas (a última fatia do curso) | a unidade `od-u11-nif` do `courses/odoo` não tem `[[unit.step.lesson]]` |
+Nenhuma. A K10d, a última fatia dos cursos em lições ([0019](ADR-0019-cursos-em-licoes.md)), está em PR.
 
-O resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
+Tudo o resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
 fatia dela para aqui.
 
 ## 2. À espera de uma decisão do dono

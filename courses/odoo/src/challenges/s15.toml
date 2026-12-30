@@ -24,6 +24,27 @@ Native localizations carry a `tests/` package, and the grader of this step runs 
 `post_install` runs the tests once every module is installed (the data of other modules is there);
 `-at_install` stops them from also running during the install itself.
 '''
+title_pt = "Os testes do próprio módulo"
+intro_pt = "Um módulo nativo traz os seus testes; o Odoo corre-os com --test-tags."
+instructions_pt = '''
+As localizações nativas trazem um pacote `tests/`, e neste passo o avaliador corre **os teus**
+(`--test-tags /l10n_ao`), além dos dele. Em `l10n_ao/tests/test_l10n_ao.py` (importado pelo
+`tests/__init__.py`, que já lá está), escreve um `TransactionCase` com a etiqueta
+`@tagged('post_install', '-at_install')` e pelo menos três testes:
+
+- a verificação do NIF: o `res.partner.check_vat_ao` aceita um número de Bilhete de Identidade como o
+  `004567890LA042` e o genérico `999999999`, e recusa `ABC`;
+- a regra do motivo de isenção: criar um imposto de 14% com `l10n_ao_exemption_reason_id` (usa o
+  `l10n_ao.exemption_reason_m13`) lança `ValidationError`;
+- as províncias: Angola (`base.ao`) tem 21 registos `res.country.state`.
+
+O `post_install` corre os testes quando todos os módulos estão instalados (os dados dos outros já lá estão); o
+`-at_install` impede que corram também durante a instalação.
+'''
+hints = [
+  { en = "A test method starts with `test_`. With another name, Odoo does not run it and says nothing.", pt = "Um método de teste começa por `test_`. Com outro nome, o Odoo não o corre e não diz nada." },
+  { en = "To prove that something is refused, write it inside `with self.assertRaises(ValidationError):`.", pt = "Para provar que uma coisa é recusada, escreve-a dentro de `with self.assertRaises(ValidationError):`." },
+]
 explanation = '''
 `--test-tags` selects tests by tag, module, class or method (`/l10n_ao:TestL10nAo.test_nif_formats`);
 in Odoo {series} it also turns the test mode on. Each test of a `TransactionCase` runs in a

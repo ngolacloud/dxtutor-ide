@@ -38,6 +38,43 @@ given. Three files:
 The grader checks the 2026 calendar of the law — twelve holidays and pontes on 2 January,
 16 February and 18 September —, edits the rules, and runs the wizard.
 '''
+title_pt = "Feriados: regras, uma função que propõe, um wizard que cria"
+intro_pt = "As regras são registos que se podem mudar; a função propõe, e a pessoa responsável decide."
+instructions_pt = '''
+O `l10n_ao_hr.holiday` guarda as **regras** dos feriados nacionais (um dia e um mês fixos, ou um número de
+dias a contar da Páscoa, com ou sem *ponte*); as vistas, o menu e os direitos de acesso já lá estão. Três
+ficheiros:
+
+1. `data/l10n_ao_hr_holiday_data.xml` (`noupdate="1"`): os dez feriados fixos já lá estão; acrescenta os dois
+   móveis como regras com `rule` `easter`: `holiday_carnaval` «Dia do Carnaval» com `easter_offset` **−47** e
+   `holiday_sexta_feira_santa` «Sexta-Feira Santa» com **−2**, e diz em `source` que a lei os nomeia sem os
+   calcular (Páscoa − 47 e − 2, por costume).
+2. `tools/holidays.py`, Python puro:
+   - `easter(year)` — o domingo de Páscoa no calendário gregoriano (o algoritmo anónimo de Meeus, Jones e
+     Butcher);
+   - `holiday_date(year, rule)` — a data de uma regra;
+   - `propose(year, rules)` — uma lista ordenada de `(date, name, kind)`: cada regra como `'holiday'` e, para
+     uma regra com `bridge`, mais uma `'bridge'` com o nome `"Ponte – <nome>"` na **segunda-feira antes de um
+     feriado à terça** ou na **sexta-feira depois de um à quinta** (Lei n.º 10/11, art. 6.º, na redacção da
+     Lei n.º 11/18), a não ser que esse dia já esteja na lista. Um feriado ao fim-de-semana não passa para
+     outro dia.
+3. `wizard/l10n_ao_hr_public_holiday_wizard.py`:
+   - `action_propose()` troca as linhas pelo `propose(self.year, regras dos registos activos de
+     l10n_ao_hr.holiday)`, todas escolhidas, e devolve uma acção que volta a abrir o wizard
+     (`ir.actions.act_window`, este modelo e este registo, `target` `new`);
+   - `action_create()` cria um `resource.calendar.leaves` por cada linha **escolhida** (com a data que a pessoa
+     possa ter mudado): `resource_id` vazio, a empresa e o horário do wizard, da meia-noite às 23:59:59 no
+     fuso que o `_l10n_ao_tz()` devolve (já feito: {tz_rule}), guardado em UTC; salta um feriado que já existe
+     (mesma empresa, mesmo horário, mesmo início), por isso correr duas vezes não cria nada de novo.
+
+O avaliador verifica o calendário de 2026 da lei — doze feriados, e pontes a 2 de Janeiro, 16 de Fevereiro e
+18 de Setembro —, muda as regras, e corre o wizard.
+'''
+hints = [
+  { en = "Easter of 2026 is on 5 April. Check your function with that before you go on.", pt = "A Páscoa de 2026 é a 5 de Abril. Confirma a tua função com isso antes de continuares." },
+  { en = "In Python, `weekday()` gives 0 for Monday, so Tuesday is 1 and Thursday is 3.", pt = "Em Python, o `weekday()` dá 0 à segunda-feira, por isso a terça é 1 e a quinta é 3." },
+  { en = "Odoo wants UTC without a time zone: convert, and then `.replace(tzinfo=None)`.", pt = "O Odoo quer UTC sem fuso: converte, e depois `.replace(tzinfo=None)`." },
+]
 explanation = '''
 Odoo has no notion of a recurring public holiday: it stores concrete days (`resource.calendar.leaves`
 without a resource), so a country module either ships fixed calendars that expire every year or
@@ -58,3 +95,12 @@ version_explanation = "Odoo 19 keeps `time_type` and `resource.calendar.tz`; the
 [vars."20.0"]
 tz_rule = "the company's `tz`, else the user's, else UTC — Odoo 20 removed `tz` from `resource.calendar` and put it on `res.company`"
 version_explanation = "Odoo 20 renamed `time_type` to `count_as` (`absence`/`working_time`), which the wizard does not set, and moved the time zone from the working schedule to the company (`res.company.tz`; a schedule has none) — the one line of the wizard that differs from 18 and 19."
+
+[vars_pt."18.0"]
+tz_rule = "o `tz` do horário de trabalho, senão o do horário da empresa, senão o do utilizador, senão UTC"
+
+[vars_pt."19.0"]
+tz_rule = "o `tz` do horário de trabalho, senão o do horário da empresa, senão o do utilizador, senão UTC"
+
+[vars_pt."20.0"]
+tz_rule = "o `tz` da empresa, senão o do utilizador, senão UTC — o Odoo 20 tirou o `tz` do `resource.calendar` e pô-lo na `res.company`"

@@ -1,0 +1,172 @@
+id = "numbers-that-exist"
+task = "fix"
+title = "The check refuses real numbers"
+title_pt = "A verificação recusa números verdadeiros"
+points = 25
+difficulty = 3
+main = "cantina/models.py"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 4
+timeout_secs = 900
+message = "The number of the BI and the number of a company are accepted, and anything else is refused."
+intro = "Ana cannot save her own number, and a wrong one goes in."
+intro_pt = "A Ana não consegue gravar o número dela, e um errado entra."
+instructions = '''
+The canteen checks the NIF of its clients, and gets it wrong. **Fix** the module, so that an Angolan partner:
+
+- can have a number of **14** digits and capital letters, like the one in the BI;
+- can have a number of **1 to 15 digits**, like the one of a company;
+- can write it with spaces, dots or dashes, and in small letters;
+- cannot have anything else.
+
+{how}
+'''
+instructions_pt = '''
+A cantina verifica o NIF dos clientes, e engana-se. **Corrige** o módulo, para que um parceiro angolano:
+
+- possa ter um número de **14** algarismos e letras maiúsculas, como o do BI;
+- possa ter um número de **1 a 15 algarismos**, como o de uma empresa;
+- o possa escrever com espaços, pontos ou traços, e em minúsculas;
+- não possa ter mais nada.
+
+{how}
+'''
+hints = [
+  { en = "Clean the text first, and only then compare it.", pt = "Primeiro limpa o texto, e só depois o comparas." },
+  { en = "`re.fullmatch(r'A|B', vat)` accepts format A or format B, and the whole text must match.", pt = "O `re.fullmatch(r'A|B', vat)` aceita o formato A ou o formato B, e tem de servir para o texto inteiro." },
+]
+explanation = '''
+Clean, then compare the whole text with the two known formats. Accept only what the law publishes, and do not invent a check digit: a rule that you guess refuses real people.
+'''
+tests = '''
+from odoo.exceptions import ValidationError
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    def _partner(self, vat, country='ao'):
+        return self.env['res.partner'].create({
+            'name': 'Client', 'vat': vat, 'country_id': self.env.ref('base.' + country).id})
+
+    def test_real_numbers(self):
+        for vat in ('004567890LA042', '5417000000', '999999999'):
+            self.assertTrue(self._partner(vat), vat)
+
+    def test_written_by_hand(self):
+        check = self.env['res.partner'].check_vat_ao
+        for vat in ('004567890 LA 042', '004567890la042', '541.700.0000', '5417-000-000', '1', '123456789012345'):
+            self.assertTrue(check(vat), vat)
+
+    def test_wrong_numbers(self):
+        check = self.env['res.partner'].check_vat_ao
+        for vat in ('ABC', '004567890LA04', '004567890LA0421', '1234567890123456', '', '54170000O0'):
+            self.assertFalse(check(vat), vat)
+
+    def test_odoo_asks_the_method(self):
+        with self.assertRaises(ValidationError):
+            self._partner('ABC')
+'''
+
+[starter]
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/models.py" = '''
+from odoo import models
+
+
+class Partner(models.Model):
+    _inherit = 'res.partner'
+
+    def check_vat_ao(self, vat):
+        return len(vat) == 10
+'''
+
+[solution]
+"cantina/models.py" = '''
+import re
+
+from odoo import models
+
+
+class Partner(models.Model):
+    _inherit = 'res.partner'
+
+    def check_vat_ao(self, vat):
+        vat = re.sub(r'[\s.-]', '', vat).upper()
+        return bool(re.fullmatch(r'[0-9A-Z]{14}|[0-9]{1,15}', vat))
+'''
+
+[vars."18.0"]
+series_name = "18.0"
+how = """Look at the manifest too: in Odoo 18 the module that asks `check_vat_ao` is `base_vat`."""
+
+[vars_pt."18.0"]
+how = """Olha também para o manifesto: no Odoo 18, o módulo que chama o `check_vat_ao` é o `base_vat`."""
+
+[series."18.0".starter]
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+}
+'''
+
+[series."18.0".solution]
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base_vat'],
+}
+'''
+
+[vars."19.0"]
+series_name = "19.0"
+how = """Look at the manifest too: in Odoo 19 the module that asks `check_vat_ao` is `base_vat`."""
+
+[vars_pt."19.0"]
+how = """Olha também para o manifesto: no Odoo 19, o módulo que chama o `check_vat_ao` é o `base_vat`."""
+
+[series."19.0".starter]
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+}
+'''
+
+[series."19.0".solution]
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base_vat'],
+}
+'''
+
+[vars."20.0"]
+series_name = "20.0"
+how = """The manifest is right: in Odoo 20 it is `base` that asks `check_vat_ao`."""
+
+[vars_pt."20.0"]
+how = """O manifesto está certo: no Odoo 20 é o `base` que chama o `check_vat_ao`."""
+
+[series."20.0".starter]
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+}
+'''

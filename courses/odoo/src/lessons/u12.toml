@@ -1,0 +1,472 @@
+[[unit.step]]
+kind = "concept"
+id = "od-u12-lesson"
+title = "From the gross to the net"
+points = 5
+difficulty = 4
+intro = '''
+Brackets, rates with a date, and the employee in 18, 19 and 20.
+'''
+[unit.step.pt]
+title = "Do bruto ao líquido"
+intro = '''
+Escalões, taxas com data, e o funcionário no 18, no 19 e no 20.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "jars"
+md.en = '''
+## The salary does not arrive whole
+
+Ana agreed to a salary of 250 000 kwanzas. Less than that arrives in her bank. Before it arrives, two parts go out:
+
+1. the **INSS**, for her pension: 3% of the salary. The company pays 8% more, from its own pocket;
+2. the **IRT**, the tax on work. It is calculated on what is left after the INSS.
+
+The IRT is not one percentage. It is a table with **brackets**, like the steps of a stair: who earns more is on a higher step.
+'''
+md.pt = '''
+## O salário não chega inteiro
+
+A Ana combinou um salário de 250 000 kwanzas. Ao banco dela chega menos. Antes de chegar, saem duas partes:
+
+1. o **INSS**, para a reforma dela: 3% do salário. A empresa paga mais 8%, do seu bolso;
+2. o **IRT**, o imposto sobre o trabalho. Calcula-se sobre o que sobra depois do INSS.
+
+O IRT não é uma só percentagem. É uma tabela com **escalões**, como os degraus de uma escada: quem ganha mais está num degrau mais alto.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "brackets"
+code = '''
+from odoo import fields, models
+
+
+class Bracket(models.Model):
+    _name = 'cantina.bracket'
+    _description = 'IRT bracket'
+    _order = 'above'
+
+    above = fields.Float()
+    fixed = fields.Float()
+    rate = fields.Float()
+
+    def tax(self, taxable):
+        for bracket in self.search([], order='above desc'):
+            if taxable > bracket.above:
+                return round(bracket.fixed + (taxable - bracket.above) * bracket.rate / 100, 2)
+        return 0.0
+
+### data/cantina.bracket.csv
+id,above,fixed,rate
+irt_2,150000,12500,16
+irt_3,200000,31250,18
+irt_4,300000,49250,19
+
+### try.py
+for taxable in [100000, 150000, 150001, 250000]:
+    print(taxable, env['cantina.bracket'].tax(taxable))
+'''
+output = '''
+100000 0.0
+150000 0.0
+150001 12500.16
+250000 40250.0
+'''
+note.en = '''
+The table is in the CSV, and the Python only knows how to read it. It starts at the highest bracket and goes down, until it finds one that the salary is over. With 250 000 that is the one of 200 000: 31 250, and 18% of the other 50 000.
+
+Look at the jump: with 150 000 you pay nothing, and with one kwanza more you pay 12 500. It looks like a mistake, but it is what the law published, so you copy it as it is.
+'''
+note.pt = '''
+A tabela está no CSV, e o Python só a sabe ler. Começa no escalão mais alto e vai descendo, até encontrar um que o salário ultrapassa. Com 250 000 é o de 200 000: 31 250, e 18% dos outros 50 000.
+
+Olha para o salto: com 150 000 não pagas nada, e com mais um kwanza pagas 12 500. Parece um engano, mas é o que a lei publicou, por isso copias como está.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "net"
+code = '''
+from odoo import fields, models
+
+
+class Bracket(models.Model):
+    _name = 'cantina.bracket'
+    _description = 'IRT bracket'
+    _order = 'above'
+
+    above = fields.Float()
+    fixed = fields.Float()
+    rate = fields.Float()
+
+    def tax(self, taxable):
+        for bracket in self.search([], order='above desc'):
+            if taxable > bracket.above:
+                return round(bracket.fixed + (taxable - bracket.above) * bracket.rate / 100, 2)
+        return 0.0
+
+### data/cantina.bracket.csv
+id,above,fixed,rate
+irt_2,150000,12500,16
+irt_3,200000,31250,18
+irt_4,300000,49250,19
+
+### try.py
+salary = 250000
+inss = salary * 3 / 100
+irt = env['cantina.bracket'].tax(salary - inss)
+print('INSS', inss)
+print('IRT', irt)
+print('net', salary - inss - irt)
+'''
+output = '''
+INSS 7500.0
+IRT 38900.0
+net 203600.0
+'''
+note.en = '''
+The order matters. First the INSS goes out, and only then you look for the bracket. If you calculate the IRT on the whole 250 000, Ana pays 40 250, too much.
+'''
+note.pt = '''
+A ordem conta. Primeiro sai o INSS, e só depois procuras o escalão. Se calculas o IRT sobre os 250 000 inteiros, a Ana paga 40 250, que é a mais.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "order"
+question.en = "The salary is 154 000. The INSS takes 4 620. In which step of the table is Ana?"
+question.pt = "O salário é de 154 000. O INSS leva 4 620. Em que degrau da tabela está a Ana?"
+options = [
+  { en = "In the one of 200 000", pt = "No dos 200 000" },
+  { en = "In the one of 150 000, because she earns 154 000", pt = "No dos 150 000, porque ganha 154 000" },
+  { en = "In none: she pays no IRT", pt = "Em nenhum: não paga IRT" },
+]
+answer = 2
+why.en = "154 000 less 4 620 is 149 380, and that is not over 150 000. The table looks at what is left after the INSS."
+why.pt = "154 000 menos 4 620 são 149 380, e isso não passa de 150 000. A tabela olha para o que sobra depois do INSS."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "dates"
+md.en = '''
+## The law changes, and the past does not
+
+In January a new law can bring a new rate. But in January you still print the payslip of December, with the old one. So a rate is not one number. It is a list: *from this day, this value*.
+
+In the next program the 4% of 2027 is invented, to show the idea.
+'''
+md.pt = '''
+## A lei muda, e o passado não
+
+Em Janeiro, uma lei nova pode trazer uma taxa nova. Mas em Janeiro ainda imprimes o recibo de Dezembro, com a antiga. Por isso uma taxa não é um número. É uma lista: *a partir deste dia, este valor*.
+
+No programa seguinte os 4% de 2027 são inventados, para mostrar a ideia.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "dated"
+code = '''
+from odoo import fields, models
+from odoo.exceptions import UserError
+
+
+class Rate(models.Model):
+    _name = 'cantina.rate'
+    _description = 'Rate'
+
+    code = fields.Char(required=True)
+    since = fields.Date(required=True)
+    value = fields.Float()
+
+    def value_at(self, code, day):
+        found = self.search([('code', '=', code), ('since', '<=', day)], order='since desc', limit=1)
+        if not found:
+            raise UserError(self.env._('There is no %(code)s for %(day)s.', code=code, day=day))
+        return found.value
+
+### data/cantina.rate.csv
+id,code,since,value
+inss_2019,inss_worker,2019-01-01,3
+inss_2027,inss_worker,2027-01-01,4
+
+### try.py
+Rate = env['cantina.rate']
+print(Rate.value_at('inss_worker', '2026-12-31'))
+print(Rate.value_at('inss_worker', '2027-01-31'))
+'''
+output = '''
+3.0
+4.0
+'''
+note.en = '''
+`value_at` receives a code and a day. It looks for the records that had already started, puts the newest first, and takes one. Nobody deletes the old record.
+'''
+note.pt = '''
+O `value_at` recebe um código e um dia. Procura os registos que já tinham começado, põe o mais novo primeiro, e fica com um. Ninguém apaga o registo antigo.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "missing"
+code = '''
+from odoo import fields, models
+from odoo.exceptions import UserError
+
+
+class Rate(models.Model):
+    _name = 'cantina.rate'
+    _description = 'Rate'
+
+    code = fields.Char(required=True)
+    since = fields.Date(required=True)
+    value = fields.Float()
+
+    def value_at(self, code, day):
+        found = self.search([('code', '=', code), ('since', '<=', day)], order='since desc', limit=1)
+        if not found:
+            raise UserError(self.env._('There is no %(code)s for %(day)s.', code=code, day=day))
+        return found.value
+
+### data/cantina.rate.csv
+id,code,since,value
+inss_2019,inss_worker,2019-01-01,3
+inss_2027,inss_worker,2027-01-01,4
+
+### try.py
+print(env['cantina.rate'].value_at('inss_ceiling', '2026-12-31'))
+'''
+error = "There is no inss_ceiling for 2026-12-31."
+fixed = '''
+from odoo import fields, models
+from odoo.exceptions import UserError
+
+
+class Rate(models.Model):
+    _name = 'cantina.rate'
+    _description = 'Rate'
+
+    code = fields.Char(required=True)
+    since = fields.Date(required=True)
+    value = fields.Float()
+
+    def value_at(self, code, day):
+        found = self.search([('code', '=', code), ('since', '<=', day)], order='since desc', limit=1)
+        if not found:
+            raise UserError(self.env._('There is no %(code)s for %(day)s.', code=code, day=day))
+        return found.value
+
+### data/cantina.rate.csv
+id,code,since,value
+inss_2019,inss_worker,2019-01-01,3
+inss_2027,inss_worker,2027-01-01,4
+ceiling,inss_ceiling,2026-01-01,500000
+
+### try.py
+print(env['cantina.rate'].value_at('inss_ceiling', '2026-12-31'))
+'''
+note.en = '''
+Nobody wrote that value, and the program stops and says its name. That is what you want. If it used 0, the salary would be wrong and nobody would know. The cure is a record, written by somebody who read the law. The 500 000 here is invented.
+'''
+note.pt = '''
+Ninguém escreveu esse valor, e o programa pára e diz o nome dele. É o que tu queres. Se usasse 0, o salário ficava errado e ninguém sabia. A cura é um registo, escrito por alguém que leu a lei. Os 500 000 daqui são inventados.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "employee"
+md.en = '''
+## The employee
+
+Now you need to know who gets the salary. The module `hr` brings the employees, in `hr.employee`. You add your field there, like in any other model.
+'''
+md.pt = '''
+## O funcionário
+
+Agora precisas de saber quem recebe o salário. O módulo `hr` traz os funcionários, no `hr.employee`. Acrescentas lá o teu campo, como em qualquer outro modelo.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "inss-number"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'depends': ['hr'],
+}
+
+### models.py
+from odoo import fields, models
+
+
+class Employee(models.Model):
+    _inherit = 'hr.employee'
+
+    inss_number = fields.Char('INSS number', groups='hr.group_hr_user')
+
+### try.py
+ana = env['hr.employee'].create({'name': 'Ana', 'inss_number': '001234567'})
+print(ana.name, ana.inss_number)
+'''
+output = '''
+Ana 001234567
+'''
+note.en = '''
+`groups='hr.group_hr_user'` says that only the people of HR see this field. The data of a person is not for the whole company.
+'''
+note.pt = '''
+O `groups='hr.group_hr_user'` diz que só o pessoal dos recursos humanos vê este campo. Os dados de uma pessoa não são para a empresa toda.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "versions"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'depends': ['hr'],
+}
+
+### try.py
+Employee = env['hr.employee']
+print('hr.contract', 'hr.contract' in env)
+print('hr.version', 'hr.version' in env)
+print('ssnid', 'ssnid' in Employee._fields)
+print('identification_id', 'identification_id' in Employee._fields)
+
+### $ odoo 18.0
+### $ odoo 19.0
+### $ odoo 20.0
+'''
+output = '''
+$ odoo 18.0
+hr.contract False
+hr.version False
+ssnid True
+identification_id True
+$ odoo 19.0
+hr.contract False
+hr.version True
+ssnid True
+identification_id True
+$ odoo 20.0
+hr.contract False
+hr.version True
+ssnid False
+identification_id True
+'''
+note.en = '''
+Odoo has a field for this kind of number, `ssnid`, and Odoo 20 took it away. A field of your own works in the three versions.
+
+And there is something new: `hr.version`. From Odoo 19, an employee has versions: each one keeps the salary and the data of a period, like your rates with a date.
+'''
+note.pt = '''
+O Odoo tem um campo para este tipo de número, o `ssnid`, e o Odoo 20 tirou-o. Um campo teu funciona nas três versões.
+
+E há uma novidade: o `hr.version`. A partir do Odoo 19, um funcionário tem versões: cada uma guarda o salário e os dados de um período, como as tuas taxas com data.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "wage"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'depends': ['hr'],
+}
+
+### try.py
+ana = env['hr.employee'].create({'name': 'Ana', 'wage': 250000})
+print(ana.wage, ana.version_id._name)
+
+### $ odoo 19.0
+### $ odoo 20.0
+'''
+output = '''
+$ odoo 19.0
+250000.0 hr.version
+$ odoo 20.0
+250000.0 hr.version
+'''
+note.en = '''
+In 19 and 20 you write the salary in the employee, and Odoo keeps it in the version. In Odoo 18 the salary is in a contract, `hr.contract`, that comes in another module: `hr_contract`.
+'''
+note.pt = '''
+No 19 e no 20 escreves o salário no funcionário, e o Odoo guarda-o na versão. No Odoo 18 o salário está num contrato, o `hr.contract`, que vem noutro módulo: o `hr_contract`.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "law"
+head = [
+  { en = "What the law says", pt = "O que diz a lei" },
+  { en = "Value", pt = "Valor" },
+]
+rows = [
+  [
+    { en = "INSS", pt = "INSS" },
+    { en = "3% the worker, 8% the company (DP n.º 227/18)", pt = "3% o trabalhador, 8% a empresa (DP n.º 227/18)" },
+  ],
+  [
+    { en = "a retired person who still works", pt = "um reformado que ainda trabalha" },
+    { en = "8% and not 3%", pt = "8%, e não 3%" },
+  ],
+  [
+    { en = "subsídio de férias", pt = "subsídio de férias" },
+    { en = "out of the INSS", pt = "fora do INSS" },
+  ],
+  [
+    { en = "food and transport", pt = "alimentação e transporte" },
+    { en = "no IRT up to 30 000 each, in a month", pt = "sem IRT até 30 000 cada um, por mês" },
+  ],
+  [
+    { en = "abono de família", pt = "abono de família" },
+    { en = "no IRT up to 5% of the base salary", pt = "sem IRT até 5% do salário base" },
+  ],
+  [
+    { en = "IRT of 2026", pt = "IRT de 2026" },
+    { en = "nothing up to 150 000, then from 16% to 25% (Lei n.º 14/25)", pt = "nada até 150 000, depois de 16% a 25% (Lei n.º 14/25)" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "note"
+id = "not-said"
+tone = "warning"
+md.en = '''
+Three things are not clear in the laws that this course read: the maximum of the INSS, the table of 2027, and how the IRT falls on the subsídios de férias and de Natal. The module does not invent them. It leaves them empty, and it refuses the calculation with the name of what is missing.
+'''
+md.pt = '''
+Três coisas não ficam claras nas leis que este curso leu: o máximo do INSS, a tabela de 2027, e como cai o IRT nos subsídios de férias e de Natal. O módulo não as inventa. Deixa-as vazias, e recusa a conta com o nome do que falta.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "where"
+head = [
+  { en = "What", pt = "O quê" },
+  { en = "18, then 19, then 20", pt = "18, depois 19, depois 20" },
+]
+rows = [
+  [
+    { en = "the salary", pt = "o salário" },
+    { en = "in `hr.contract` (18), in `hr.version` (19 and 20)", pt = "no `hr.contract` (18), no `hr.version` (19 e 20)" },
+  ],
+  [
+    { en = "the field `ssnid`", pt = "o campo `ssnid`" },
+    { en = "in the employee (18), in the version (19), gone (20)", pt = "no funcionário (18), na versão (19), desapareceu (20)" },
+  ],
+  [
+    { en = "the number of the BI", pt = "o número do BI" },
+    { en = "`identification_id`, in all of them", pt = "`identification_id`, em todas" },
+  ],
+]

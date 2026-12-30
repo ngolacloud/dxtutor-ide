@@ -25,6 +25,28 @@ Odoo validates a partner's tax number by calling `check_vat_<country>` on `res.p
 
 Also set `vat_label` of `base.ao` to `NIF` in `data/res_country_data.xml`, and {dependency_rule}
 '''
+title_pt = "Parceiros: o NIF"
+intro_pt = "Ligar Angola à validação de números de contribuinte do Odoo, sem inventar um dígito de controlo."
+instructions_pt = '''
+O Odoo valida o número de contribuinte de um parceiro chamando o `check_vat_<país>` do `res.partner` (ou um
+módulo do `python-stdnum`, que não tem Angola). Escreve o `check_vat_ao(self, vat)` em
+`l10n_ao/models/res_partner.py`:
+
+- tira os espaços, os pontos e os traços, e põe o valor em maiúsculas;
+- aceita um número de **14 caracteres**, com algarismos e letras maiúsculas: o NIF de um cidadão nacional é o
+  número do Bilhete de Identidade (Decreto Presidencial n.º 245/21, art. 5.º; Lei n.º 4/09, art. 9.º);
+- aceita **1 a 15 algarismos**: o NIF sequencial que a AGT dá às empresas e aos estrangeiros (o comprimento
+  não está publicado, e a factura electrónica permite 15 caracteres), que também cobre o NIF genérico do
+  consumidor final, `999999999`;
+- recusa tudo o resto. **Sem dígito de controlo**: não há nenhum publicado, e inventar um recusava números
+  verdadeiros.
+
+Põe também o `vat_label` de `base.ao` igual a `NIF` em `data/res_country_data.xml`, e {dependency_rule}
+'''
+hints = [
+  { en = "Clean first, then check. `re.sub` takes characters out, and `re.fullmatch` checks the whole text.", pt = "Primeiro limpa, depois verifica. O `re.sub` tira caracteres, e o `re.fullmatch` verifica o texto inteiro." },
+  { en = "Two formats are accepted: `[0-9A-Z]{14}` and `[0-9]{1,15}`. Return True or False, and do not raise an error.", pt = "Aceitam-se dois formatos: `[0-9A-Z]{14}` e `[0-9]{1,15}`. Devolve True ou False, e não lances um erro." },
+]
 explanation = '''
 Odoo's partner constraint looks up `check_vat_<country code>` by name, so a localization adds a
 country by adding one method — the same way `l10n_br` and `l10n_pt` do. Validating only the
@@ -43,3 +65,12 @@ dependency_explanation = "In Odoo 19 the mechanism is still the `base_vat` modul
 [vars."20.0"]
 dependency_rule = "do **not** depend on `base_vat`: Odoo 20 removed that module and moved the VAT checks (and the `check_vat_<country>` lookup) into `base/models/res_partner.py`."
 dependency_explanation = "Odoo 20 removed `base_vat`; `base` itself looks up `check_vat_<country>` (`_check_vat_number`), so the module only depends on `account`."
+
+[vars_pt."18.0"]
+dependency_rule = "acrescenta `base_vat` ao `depends` do manifesto: no Odoo 18 o mecanismo do `check_vat_<país>` vive no módulo `base_vat`."
+
+[vars_pt."19.0"]
+dependency_rule = "acrescenta `base_vat` ao `depends` do manifesto: no Odoo 19 o mecanismo do `check_vat_<país>` vive no módulo `base_vat`."
+
+[vars_pt."20.0"]
+dependency_rule = "**não** dependas do `base_vat`: o Odoo 20 tirou esse módulo e passou a validação (e a procura do `check_vat_<país>`) para `base/models/res_partner.py`."
