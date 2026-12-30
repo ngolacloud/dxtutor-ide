@@ -8,7 +8,7 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 | Fatia | O quê | Ainda por fazer se |
 |---|---|---|
-| K10 ([0019](ADR-0019-cursos-em-licoes.md)) | Odoo, as 15 unidades em lições interactivas, em fatias | a primeira unidade do `courses/odoo` não tem `[[unit.step.lesson]]` |
+| K10b ([0019](ADR-0019-cursos-em-licoes.md)) | Odoo, as unidades 1 a 5 em lições interactivas (pede o avaliador 0.15.0 publicado); depois a K10c e a K10d | a primeira unidade do `courses/odoo` não tem `[[unit.step.lesson]]` |
 
 O resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
 fatia dela para aqui.

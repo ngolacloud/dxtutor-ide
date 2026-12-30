@@ -53,6 +53,7 @@ pub mod lspconf;
 pub mod lspinstall;
 pub mod measured;
 mod odoo_check;
+mod odoo_lesson;
 pub mod onboard;
 pub mod ops;
 pub mod plugin;

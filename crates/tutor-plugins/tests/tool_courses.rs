@@ -246,3 +246,47 @@ fn a_delonix_lesson_program_that_cannot_run_is_a_validation_error() {
         );
     }
 }
+
+/// Os programas das lições de Odoo lêem-se na validação (ADR-0019 K10): só `odoo <versão>`, das que o curso prepara.
+#[test]
+fn an_odoo_lesson_program_that_cannot_run_is_a_validation_error() {
+    let src = course_dir("odoo");
+    let toml = std::fs::read_to_string(src.join("courses/odoo.toml")).unwrap();
+    // Basta o cabeçalho: o curso inteiro tem 35 mil linhas.
+    let head = &toml[..toml.find("[[unit]]").unwrap()];
+    let errors = |command: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("courses")).unwrap();
+        std::fs::copy(
+            src.join("dxtutor-plugin.json"),
+            dir.path().join("dxtutor-plugin.json"),
+        )
+        .unwrap();
+        let lesson = format!(
+            "[[unit]]\nid = \"od-lesson\"\nlevel = \"basic\"\ntitle = \"L\"\nintro = \"I\"\n\n\
+             [[unit.step]]\nkind = \"concept\"\nid = \"od-lesson-c\"\ntitle = \"L\"\npoints = 5\n\n\
+             [[unit.step.lesson]]\nkind = \"run\"\nid = \"r\"\noutput = \"hi\"\ncode = '''\nx = 1\n### $ {command}\n'''\n"
+        );
+        std::fs::write(
+            dir.path().join("courses/odoo.toml"),
+            format!("{head}{lesson}"),
+        )
+        .unwrap();
+        report(dir.path()).errors.join("\n")
+    };
+    let clean = errors("odoo 20.0");
+    assert!(!clean.contains("block `r`"), "{clean}");
+    for (command, why) in [
+        ("odoo shell", "does not run here"),
+        (
+            "odoo 17.0",
+            "the course has no Odoo 17.0 (it has 18.0, 19.0, 20.0)",
+        ),
+    ] {
+        let e = errors(command);
+        assert!(
+            e.contains("step `od-lesson-c`: block `r`: line 2") && e.contains(why),
+            "{command}: {e}"
+        );
+    }
+}

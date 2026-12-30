@@ -830,7 +830,19 @@ pub(crate) fn over_memory_note(limits: &Rlimits) -> String {
 /// opcional e um timeout de parede. Ao exceder, abate todo o grupo com SIGKILL
 /// (no macOS também quando passa do tecto de memória: [`over_memory`]).
 pub(crate) fn run_guarded(
+    cmd: Command,
+    out_dir: &Path,
+    tag: &str,
+    timeout: Duration,
+    rlimits: Option<Rlimits>,
+) -> Result<RunOutcome> {
+    run_guarded_fed(cmd, Stdio::null(), out_dir, tag, timeout, rlimits)
+}
+
+/// O [`run_guarded`] com uma entrada: o que o programa lê do `stdin`.
+pub(crate) fn run_guarded_fed(
     mut cmd: Command,
+    stdin: Stdio,
     out_dir: &Path,
     tag: &str,
     timeout: Duration,
@@ -841,7 +853,7 @@ pub(crate) fn run_guarded(
     let out_file = File::create(&out_path).context("criar ficheiro de stdout do sandbox")?;
     let err_file = File::create(&err_path).context("criar ficheiro de stderr do sandbox")?;
 
-    cmd.stdin(Stdio::null());
+    cmd.stdin(stdin);
     cmd.stdout(Stdio::from(out_file));
     cmd.stderr(Stdio::from(err_file));
 
