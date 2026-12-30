@@ -20,3 +20,7 @@ export function socketPath(answer: string): string | null {
   const line = answer.trim().split("\n")[0].trim().replace(/^unix:\/\//, "");
   return line.startsWith("/") ? line : null;
 }
+
+/** O `--format` que dá as linhas em JSON. O Docker antes do 23 (o 20.10 do Debian 12) lê `json` como texto e escreve a
+ *  palavra em cada linha; o modelo serve em todas as versões. No Podman o modelo tem outros campos: fica o `json`. */
+export const rowFormat = (rt: string): string => (rt === "podman" ? "json" : "{{json .}}");
