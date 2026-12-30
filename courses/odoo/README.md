@@ -18,13 +18,20 @@ Enterprise payroll structure (`l10n_ao_hr_payroll`) for 18 and 19.
   pointing at your Enterprise addons (mounted read-only); otherwise `dxt plugin test` skips them with
   the reason. dxtutor never downloads or copies Enterprise code.
 
+Units 1 to 5 open with an interactive **lesson**, in English and Angolan Portuguese: modules that you
+change and install in the real Odoo of the container, others that fail on purpose, and the differences
+between 18, 19 and 20 side by side. Then come three **challenges** for each version (fix, complete and
+write). The other units still open with a text; their lessons come next.
+
 ## Sources and generation
 
 `courses/odoo.toml` is **generated** — never edit it by hand:
 
 ```
 courses/odoo/src/odoo.src.toml          the course text (units, concepts, drills)
+courses/odoo/src/lessons/uN.toml        a unit's interactive lesson
 courses/odoo/src/challenges/sNN.toml    one stage: instructions, modules, tests to run
+courses/odoo/src/challenges/xNNa.toml   a small challenge with its own files (module `cantina`)
 courses/odoo/src/modules/<layer>/sNN/   files a stage adds or changes (layer: common, 18.0, 19.0, 20.0)
 courses/odoo/src/modules/<layer>/sNN.starter/   what the learner starts with
 courses/odoo/src/modules/<layer>/sNN.grade/     the hidden grader module

@@ -77,7 +77,7 @@ cpp, sql.
   linguagem sem plugin.
 - **Lições interactivas** (`tutor_core::lesson`; no Rust, todas as unidades: `u1` a `u26` e as de bases de dados `udb1` a `udb6`; no Go, todas as unidades: `u1` a `u20` e
   `udb1` a `udb6`; no Python, todas as unidades: `py-u01` a `py-u28` e `py-udb1` a `py-udb6`; no TypeScript, todas as unidades:
-  `ts-u01` a `ts-u28` e `ts-udb1` a `ts-udb6`; no Java, todas as unidades: `java-u01` a `java-u34`; no C#, todas as unidades: `cs-u01` a `cs-u34`; no Kotlin, todas as unidades: `kt-u01` a `kt-u34`; no C++, todas as unidades: `cpp-u01` a `cpp-u28` e `cpp-udb1` a `cpp-udb6`; no SQL, todas as unidades: `sql-u01` a `sql-u28` e `sql-udb1` a `sql-udb6`; no Swift, todas as unidades: `sw-u01` a `sw-u34`; no Django, todas as unidades: `dj-u01` a `dj-u09`; no Docker, todas as unidades: `dk-u1` a `dk-u10`; no Podman, todas as unidades: `pm-u1` a `pm-u10`; no Kubernetes, todas as unidades: `k8s-u1` a `k8s-u18`; no Dxjs, todas as unidades: `dxjs-u01` a `dxjs-u12`; na Seiva, todas as unidades: `sv-u1` a `sv-u7`; no Delonix, todas as unidades: `dlx-u1` a `dlx-u9`): um passo
+  `ts-u01` a `ts-u28` e `ts-udb1` a `ts-udb6`; no Java, todas as unidades: `java-u01` a `java-u34`; no C#, todas as unidades: `cs-u01` a `cs-u34`; no Kotlin, todas as unidades: `kt-u01` a `kt-u34`; no C++, todas as unidades: `cpp-u01` a `cpp-u28` e `cpp-udb1` a `cpp-udb6`; no SQL, todas as unidades: `sql-u01` a `sql-u28` e `sql-udb1` a `sql-udb6`; no Swift, todas as unidades: `sw-u01` a `sw-u34`; no Django, todas as unidades: `dj-u01` a `dj-u09`; no Docker, todas as unidades: `dk-u1` a `dk-u10`; no Podman, todas as unidades: `pm-u1` a `pm-u10`; no Kubernetes, todas as unidades: `k8s-u1` a `k8s-u18`; no Dxjs, todas as unidades: `dxjs-u01` a `dxjs-u12`; na Seiva, todas as unidades: `sv-u1` a `sv-u7`; no Delonix, todas as unidades: `dlx-u1` a `dlx-u9`; no Odoo, as unidades 1 a 5: `od-u1` a `od-u5`): um passo
   `concept` com `[[unit.step.lesson]]` (text/note/run/fail/trace/ask/table) abre num leitor a toda a largura no lugar do
   `body`. Cada texto é `{en, pt}` e o curso segue a língua da IDE (`[unit.pt]`, `[unit.step.pt]`, `justification_pt`): o backend manda as
   duas e só o `learn/domain/lesson.ts` (`localizeCourse`) escolhe, ao ler (`course()`; o `LOCALE` ainda não existe no eval).
@@ -191,7 +191,8 @@ cpp, sql.
   (INSS, IRT, feriados) para o **Odoo 18, 19 e 20**, um desafio por série (ids `odoo<série>-sNN-…`). O TOML
   é **GERADO** por `scripts/build-odoo-course.py` a partir de `courses/odoo/src/` (texto, estágios e
   módulos reais por camada `common`/`18.0`/`19.0`/`20.0`; `--check`, `--tree série estágio pasta`):
-  nunca se edita à mão. Cada desafio declara no `checks.toml` uma tabela `[odoo]` (`tutor_core::odootest`:
+  nunca se edita à mão. As lições estão em `src/lessons/uN.toml` e os desafios pequenos (`xNNa`, `xNNb`, módulo
+  `cantina`, com os ficheiros no próprio TOML) em `src/challenges/`. Cada desafio declara no `checks.toml` uma tabela `[odoo]` (`tutor_core::odootest`:
   série, módulos, etiquetas, `min_tests`, `enterprise`) e o `tutor_eval::odoo_check::run_local` corre-a no contentor
   do curso, cuja imagem traz o PostgreSQL e os Odoo (`DXTUTOR_PG_BIN`, `DXTUTOR_ODOO_HOME`): `-i … --test-tags …
   --stop-after-init` (`--without-demo=all` só no 18), e lê o registo: módulos carregados, a linha

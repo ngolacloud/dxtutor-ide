@@ -1,0 +1,165 @@
+id = "one-dish-only"
+task = "fix"
+title = "Only one dish gets the new price"
+title_pt = "Só um prato fica com o preço novo"
+points = 25
+difficulty = 2
+main = "cantina/models.py"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 3
+message = "The wizard raises the price of every dish that was chosen."
+intro = "The person chose five dishes, and one changed."
+intro_pt = "A pessoa escolheu cinco pratos, e mudou um."
+instructions = '''
+A person chooses dishes in a list, opens this wizard and writes an amount. **Fix** `cantina/models.py`:
+
+- `dish_ids` starts with **all** the dishes that were chosen: Odoo puts their ids in `active_ids`, in the context. Without a choice, it starts empty;
+- `action_raise` adds the amount to the price of each one, and keeps the differences between them;
+- at the end it closes the dialog.
+'''
+instructions_pt = '''
+Uma pessoa escolhe pratos numa lista, abre este wizard e escreve um valor. **Corrige** o `cantina/models.py`:
+
+- o `dish_ids` começa com **todos** os pratos escolhidos: o Odoo põe os ids deles em `active_ids`, no contexto. Sem escolha, começa vazio;
+- o `action_raise` soma o valor ao preço de cada um, e mantém as diferenças entre eles;
+- no fim, fecha a janela.
+'''
+hints = [
+  { en = "`active_id` is one id, and `active_ids` is the list of all of them.", pt = "`active_id` é um só id, e `active_ids` é a lista de todos." },
+  { en = "A wizard closes with `return {'type': 'ir.actions.act_window_close'}`.", pt = "Um wizard fecha-se com `return {'type': 'ir.actions.act_window_close'}`." },
+]
+explanation = '''
+The list and the wizard only talk through the context. `active_ids` has the whole choice, and `active_id` only the first one. A loop over `dish_ids` then treats each dish with its own price.
+'''
+tests = '''
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    def setUp(self):
+        super().setUp()
+        self.dishes = self.env['cantina.dish'].create([
+            {'name': 'Funge', 'price': 2500}, {'name': 'Muamba', 'price': 3500}, {'name': 'Tea', 'price': 300}])
+
+    def _wizard(self, dishes):
+        return self.env['cantina.raise.price'].with_context(
+            active_model='cantina.dish', active_id=dishes[:1].id, active_ids=dishes.ids).create({'amount': 100})
+
+    def test_starts_with_the_choice(self):
+        self.assertEqual(self._wizard(self.dishes[:2]).dish_ids, self.dishes[:2])
+        self.assertFalse(self.env['cantina.raise.price'].create({'amount': 1}).dish_ids)
+
+    def test_raises_each_price(self):
+        self._wizard(self.dishes[:2]).action_raise()
+        self.assertEqual(self.dishes.mapped('price'), [2600, 3600, 300])
+
+    def test_closes(self):
+        self.assertEqual(self._wizard(self.dishes).action_raise(), {'type': 'ir.actions.act_window_close'})
+'''
+
+[starter]
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'security/@@access@@',
+    ],
+}
+'''
+"cantina/models.py" = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+
+
+class RaisePrice(models.TransientModel):
+    _name = 'cantina.raise.price'
+    _description = 'Raise the prices'
+
+    amount = fields.Integer(required=True)
+    dish_ids = fields.Many2many(
+        'cantina.dish', default=lambda self: self._default_dish_ids())
+
+    def _default_dish_ids(self):
+        return self.env['cantina.dish'].browse(self.env.context.get('active_id'))
+
+    def action_raise(self):
+        self.ensure_one()
+        self.dish_ids.write({'price': self.dish_ids[:1].price + self.amount})
+'''
+
+[solution]
+"cantina/models.py" = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+
+
+class RaisePrice(models.TransientModel):
+    _name = 'cantina.raise.price'
+    _description = 'Raise the prices'
+
+    amount = fields.Integer(required=True)
+    dish_ids = fields.Many2many(
+        'cantina.dish', default=lambda self: self._default_dish_ids())
+
+    def _default_dish_ids(self):
+        return self.env['cantina.dish'].browse(self.env.context.get('active_ids', []))
+
+    def action_raise(self):
+        self.ensure_one()
+        for dish in self.dish_ids:
+            dish.price += self.amount
+        return {'type': 'ir.actions.act_window_close'}
+'''
+
+[vars."18.0"]
+access = "ir.model.access.csv"
+
+[series."18.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish_user,model_cantina_dish,base.group_user,1,1,1,1
+raise_user,raise_user,model_cantina_raise_price,base.group_user,1,1,1,1
+'''
+
+[vars."19.0"]
+access = "ir.model.access.csv"
+
+[series."19.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish_user,model_cantina_dish,base.group_user,1,1,1,1
+raise_user,raise_user,model_cantina_raise_price,base.group_user,1,1,1,1
+'''
+
+[vars."20.0"]
+access = "ir.access.csv"
+
+[series."20.0".starter]
+"cantina/security/ir.access.csv" = '''
+id,name,model_id,group_id/id,operation,domain
+dish_user,dish_user,cantina.dish,base.group_user,crud,
+raise_user,raise_user,cantina.raise.price,base.group_user,crud,
+'''

@@ -67,8 +67,8 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K9c | Seiva: as 7 unidades (domínio, portas, casos de uso, contrato, web, cinco crates) | 7 | feita (#688, 2026-12-29); provas abaixo |
 | K9d1 | Delonix: o «Correr» das lições mostra o que o Delonix lê (avaliador 0.14.0) | código | feita (#689, 2026-12-29); provas abaixo |
 | K9d2 | Delonix: as 9 unidades (manifestos, Pods, volumes, redes, segredos, réplicas, compose, Stack) | 9 | feita (#692, 2026-12-30); provas abaixo |
-| K10a | Odoo: o «Correr» das lições instala o módulo num Odoo a sério (avaliador 0.15.0) | código | em PR (2026-12-30); provas abaixo |
-| K10b | Odoo: 1 a 5 (anatomia de um módulo, modelos, vistas, segurança, wizards) | 5 | por fazer |
+| K10a | Odoo: o «Correr» das lições instala o módulo num Odoo a sério (avaliador 0.15.0) | código | feita (#693, 2026-12-30); provas abaixo |
+| K10b | Odoo: 1 a 5 (anatomia de um módulo, modelos, vistas, segurança, wizards) | 5 | em PR (2026-12-30); provas abaixo |
 | K10c | Odoo: 6 a 10 (dados, localização, plano de contas, impostos, posições fiscais) | 5 | por fazer |
 | K10d | Odoo: 11 a 15 (NIF, recursos humanos, feriados, processamento de salários, testes e versões) | 5 | por fazer |
 
@@ -571,7 +571,7 @@ exercícios de copiar que restavam saíram. O curso passa de 142 para 136 passos
 
 ### K6a — Django, unidades 1 a 5 (2026-12-27)
 
-Cinco lições em inglês e pt-AO (32 programas) e 10 desafios de um só ficheiro: vistas e URLs, modelos e migrações, o ORM, templates,
+Cinco lições em inglês e pt-AO (33 programas) e 10 desafios de um só ficheiro: vistas e URLs, modelos e migrações, o ORM, templates,
 formulários. Cada unidade continua a acabar no seu projecto Django, com o mesmo id, ficheiros, testes, solução e pontos, agora com
 o enunciado em português e dicas. Os passos de conceito e os exercícios de copiar destas unidades saíram; o curso continua com 36
 passos. O plugin passa à 2.1.0 (por publicar) e a imagem ao avaliador 0.11.0, porque as lições pedem o 0.9.0 ou mais novo.
@@ -948,6 +948,33 @@ cuja publicação é uma ordem do dono.
    rede e com o utilizador do curso. Pelo caminho do avaliador, programas certos e errados (modelo, vista, erro de escrita, regra
    antiga, testes, ACL) no 18, no 19 e no 20, um programa nas três versões seguidas e um que depende da contabilidade. Os
    desafios das unidades 1 e 4 do curso, que usam o mesmo arranque, continuam a passar nas três versões. Por provar: o avaliador publicado.
+
+### K10b — Odoo, unidades 1 a 5 (2026-12-30)
+
+Cinco lições em inglês e pt-AO (33 programas): o manifesto, os modelos, as vistas, a segurança e os wizards. Dez desafios novos, dois por
+unidade (corrigir e completar), cada um no 18, no 19 e no 20; os cinco que já lá estavam mantêm o id, os testes, as soluções e os
+pontos, com o enunciado em português e dicas. Saíram, destas unidades, os textos de conceitos e os exercícios de copiar. O plugin passa
+à 2.1.0 (por publicar) e a imagem ao avaliador 0.15.0, publicado a 2026-12-30.
+
+- **As versões** aparecem na lição do seu tema, com um programa para correr: `_sql_constraints` (18) e `models.Constraint` (19, 20),
+  `groups_id` e `group_ids`, `ir.model.access` com `ir.rule` (18, 19) e `ir.access` (20).
+- **O gerador** (`scripts/build-odoo-course.py`) ganhou `#@lesson uN` (`src/lessons/uN.toml`) e os desafios pequenos `xNNa`/`xNNb`, com os
+  ficheiros no próprio TOML e o que muda por versão em `[series."18.0"]`.
+- **O PostgreSQL pára a bem** (`odoo_check::Server`): morto à força, deixava cinco processos por recolher em cada corrida, e a prova do
+  curso inteiro, que corre num só contentor, esgotava os 512 dele a meio da unidade 4 (o CI deste PR). Uma avaliação normal, com um
+  contentor só para ela, não dava por isso.
+- **Por corrigir no avaliador:** quando o Odoo recusa um registo («somewhere inside»), a lição mostra o registo mas não a causa
+  (`External ID not found`, `Invalid field`), que o Odoo põe no erro anterior da cadeia. Fica para a próxima versão do avaliador.
+
+1. **Testes automáticos:** `dxtutor-grade --check` (0.15.0) num Mac, com as três imagens oficiais do Odoo num contentor sem rede: 50
+   passaram, 0 falharam (cada lição corre, cada solução passa e cada código inicial falha, no 18, no 19 e no 20);
+   `dxt plugin validate --strict`: 0 avisos; `ui:test` 2852/2852; `cargo test` do `tutor-core`, do `tutor-plugins` e do `tutor-grade` 164/164,
+   do `tutor-eval` 512, e uma falha só desta máquina (`real_tools_run_offline_in_the_sandbox_when_installed`, que pede o Delonix); arch,
+   formato, lint, clippy e fmt a 0. Lições desenhadas pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; publicar o plugin é uma ordem do dono. Por correr: a imagem do curso com o avaliador 0.15.0
+   publicado; o CI constrói-a.
 
 ## Riscos
 

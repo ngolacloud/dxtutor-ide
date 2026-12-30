@@ -28,6 +28,24 @@ Access rights are additive: a user gets the union of the lines of all their grou
 with no line for a user's groups is closed to them. Record rules (row-level filters) are a
 second layer on top. {format_explanation}
 '''
+title_pt = "Direitos de acesso por grupo"
+intro_pt = "Troca a linha de acesso provisória por direitos a sério, por grupo."
+instructions_pt = '''
+A unidade 2 deu ao `l10n_ao.tax.exemption.reason` uma linha de acesso provisória: só administradores. Os utilizadores a sério precisam de mais, e de menos. Reescreve o `{security_file}` para que:
+
+- cada **utilizador interno** (`base.group_user`) possa **ler** os motivos, porque as facturas os mostram;
+- os **gestores da contabilidade** (`account.group_account_manager`) possam ler, criar, mudar e apagar;
+- mais ninguém (nem os utilizadores do portal) tenha acesso;
+- a linha provisória `access_l10n_ao_tax_exemption_reason_system` desapareça.
+
+{format_rule}
+
+O avaliador entra como utilizador interno, como gestor da contabilidade e como utilizador do portal, e experimenta cada operação.
+'''
+hints = [
+  { en = "Two lines are enough, one for each group.", pt = "Duas linhas chegam, uma para cada grupo." },
+  { en = "Who is not in any line has no access. You do not write a line to refuse.", pt = "Quem não está em nenhuma linha não tem acesso. Não escreves uma linha para recusar." },
+]
 
 [vars."18.0"]
 security_file = "l10n_ao/security/ir.model.access.csv"
@@ -43,3 +61,12 @@ format_explanation = "Odoo 19 still uses `ir.model.access` plus separate `ir.rul
 security_file = "l10n_ao/security/ir.access.csv"
 format_rule = "Odoo 20 replaced `ir.model.access` (and `ir.rule`) with **`ir.access`**: the file is `security/ir.access.csv`, header `id,name,model_id,group_id/id,operation,domain`. `model_id` is the model's **name** (`l10n_ao.tax.exemption.reason`), `operation` is a subset of `crud` (`r` for read only, `crud` for everything) and `domain` is empty for a plain permission. An `ir.model.access.csv` makes the install fail in Odoo 20 (`KeyError: 'ir.model.access'`)."
 format_explanation = "In Odoo 20 one `ir.access` record is both: with a group it is a *permission* for the operations in `operation`; without a group it is a *restriction* (what a global record rule used to be), and `domain` filters the rows. The CSV of the native modules (e.g. `account/security/ir.access.csv`) shows both kinds."
+
+[vars_pt."18.0"]
+format_rule = "No Odoo 18 o ficheiro é o `security/ir.model.access.csv` (modelo `ir.model.access`), com o cabeçalho `id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink`, o modelo escrito como `model_l10n_ao_tax_exemption_reason` e uma coluna `0`/`1` por operação."
+
+[vars_pt."19.0"]
+format_rule = "No Odoo 19 o ficheiro é o `security/ir.model.access.csv` (modelo `ir.model.access`), com o cabeçalho `id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink`, o modelo escrito como `model_l10n_ao_tax_exemption_reason` e uma coluna `0`/`1` por operação."
+
+[vars_pt."20.0"]
+format_rule = "O Odoo 20 trocou o `ir.model.access` (e o `ir.rule`) pelo **`ir.access`**: o ficheiro é o `security/ir.access.csv`, com o cabeçalho `id,name,model_id,group_id/id,operation,domain`. O `model_id` é o **nome** do modelo (`l10n_ao.tax.exemption.reason`), a `operation` é uma parte de `crud` (`r` para só ler, `crud` para tudo) e o `domain` fica vazio numa permissão simples. Um `ir.model.access.csv` faz falhar a instalação no Odoo 20 (`KeyError: 'ir.model.access'`)."

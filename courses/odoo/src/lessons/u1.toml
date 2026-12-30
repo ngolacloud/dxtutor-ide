@@ -1,0 +1,357 @@
+[[unit.step]]
+kind = "concept"
+id = "od-u1-lesson"
+title = "A folder that Odoo can install"
+points = 5
+difficulty = 1
+intro = '''
+Two files make a module. The rest is what you put in it.
+'''
+[unit.step.pt]
+title = "Uma pasta que o Odoo consegue instalar"
+intro = '''
+Dois ficheiros fazem um módulo. O resto é o que lá pões.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "box"
+md.en = '''
+## A box with a label
+
+Think of a box that arrives at a shop. Before opening it, you read the label: what it is, who sent it, and what you need to have first. A module is a folder with two files that are never missing:
+
+- `__manifest__.py`: the label. It is a Python dictionary, and Odoo only reads it. No code runs there;
+- `__init__.py`: the door to the Python files of the module.
+
+The other folders have usual names: `models/` for the data, `views/` for the screens, `security/` for who can do what, and `data/` for records that come with the module.
+'''
+md.pt = '''
+## Uma caixa com etiqueta
+
+Pensa numa caixa que chega a uma loja. Antes de a abrir, lês a etiqueta: o que é, quem a mandou, e o que tens de ter primeiro. Um módulo é uma pasta com dois ficheiros que nunca faltam:
+
+- `__manifest__.py`: a etiqueta. É um dicionário de Python, e o Odoo só o lê. Ali não corre código;
+- `__init__.py`: a porta para os ficheiros de Python do módulo.
+
+As outras pastas têm nomes habituais: `models/` para os dados, `views/` para os ecrãs, `security/` para quem pode fazer o quê, e `data/` para os registos que vêm com o módulo.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "smallest"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+}
+'''
+output = '''
+Odoo 19.0 installed the module `cantina`
+'''
+note.en = '''
+This text is the whole `__manifest__.py`. dxtutor put it in a folder called `cantina`, started a real Odoo with an empty database, and installed the module. It takes some seconds. `base` is the module that every Odoo has.
+'''
+note.pt = '''
+Este texto é o `__manifest__.py` inteiro. O dxtutor pô-lo numa pasta chamada `cantina`, abriu um Odoo a sério com uma base de dados vazia, e instalou o módulo. Demora alguns segundos. O `base` é o módulo que todos os Odoo têm.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "the-text"
+tone = "tip"
+md.en = '''
+In the lessons of this course the module is always `cantina`, a small canteen. A line like `### models.py` starts another file of the module, and `### try.py` is a file that runs after the installation, to try things. Files that dxtutor can write for you, like an empty `__init__.py`, can stay out.
+'''
+md.pt = '''
+Nas lições deste curso o módulo é sempre a `cantina`. Uma linha como `### models.py` começa outro ficheiro do módulo, e `### try.py` é um ficheiro que corre depois da instalação, para experimentar. Os ficheiros que o dxtutor pode escrever por ti, como um `__init__.py` vazio, podem ficar de fora.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "recorded"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+}
+
+### try.py
+module = env['ir.module.module'].search([('name', '=', 'cantina')])
+print(module.shortdesc, module.state)
+print(module.latest_version)
+
+### $ odoo 18.0
+### $ odoo 19.0
+### $ odoo 20.0
+'''
+output = '''
+$ odoo 18.0
+Cantina installed
+18.0.1.0
+$ odoo 19.0
+Cantina installed
+19.0.1.0
+$ odoo 20.0
+Cantina installed
+20.0.1.0
+'''
+note.en = '''
+Odoo keeps a list of modules in its own database, and `env` lets you ask for it. The lines with `### $ odoo` run the same module in the three versions of this course. Nobody wrote a `version`, so Odoo used `1.0`, with its own number in front.
+'''
+note.pt = '''
+O Odoo guarda uma lista dos módulos na sua própria base de dados, e o `env` deixa-te perguntar por ela. As linhas com `### $ odoo` correm o mesmo módulo nas três versões deste curso. Ninguém escreveu uma `version`, por isso o Odoo usou `1.0`, com o seu próprio número à frente.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "installing"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': ['views/menu.xml'],
+}
+
+### views/menu.xml
+<odoo>
+    <menuitem id="menu_root" name="Cantina"/>
+</odoo>
+'''
+
+[[unit.step.lesson.frames]]
+line = 5
+stack = [
+  { name = "step", value = "\"1. dependencies\"" },
+  { name = "installed", value = "['base']" },
+]
+[unit.step.lesson.frames.note]
+en = "First Odoo installs every module in `depends`, if it is not there yet."
+pt = "Primeiro o Odoo instala todos os módulos do `depends`, se ainda não estiverem lá."
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "step", value = "\"2. Python\"" },
+  { name = "installed", value = "['base']" },
+  { name = "tables", value = "\"created\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Then it imports the folder through `__init__.py`, and creates the tables of its models."
+pt = "Depois importa a pasta pelo `__init__.py`, e cria as tabelas dos modelos dela."
+
+[[unit.step.lesson.frames]]
+line = 6
+stack = [
+  { name = "step", value = "\"3. data files\"" },
+  { name = "installed", value = "['base']" },
+  { name = "tables", value = "\"created\"" },
+  { name = "records", value = "\"loaded\"" },
+]
+[unit.step.lesson.frames.note]
+en = "Only now it loads the files of `data`, one by one, in the order of the list."
+pt = "Só agora carrega os ficheiros do `data`, um a um, pela ordem da lista."
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "step", value = "\"4. done\"" },
+  { name = "installed", value = "['base', 'cantina']" },
+  { name = "tables", value = "\"created\"" },
+  { name = "records", value = "\"loaded\"" },
+]
+[unit.step.lesson.frames.note]
+en = "If nothing failed, the module is marked as installed. If something failed, nothing stays."
+pt = "Se nada falhou, o módulo fica marcado como instalado. Se alguma coisa falhou, não fica nada."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "wrong-label"
+md.en = '''
+## When the label is wrong
+
+Odoo reads the label before anything else, so a mistake there stops the installation at once. Two are very common: a dependency that does not exist, and a version of another Odoo.
+'''
+md.pt = '''
+## Quando a etiqueta está errada
+
+O Odoo lê a etiqueta antes de tudo o resto, por isso um erro ali pára logo a instalação. Dois são muito comuns: uma dependência que não existe, e uma versão de outro Odoo.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "unknown-dependency"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'depends': ['kitchen'],
+}
+'''
+error = "But the latter module is not available in your system."
+fixed = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+}
+'''
+note.en = '''
+The message names the two modules: yours, and the one that Odoo did not find. Check the spelling, and check that the folder of that module is where Odoo looks for modules.
+'''
+note.pt = '''
+A mensagem diz os dois módulos: o teu, e o que o Odoo não encontrou. Confirma as letras, e confirma que a pasta desse módulo está onde o Odoo procura os módulos.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "other-version"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'version': '17.0.1.0',
+    'depends': ['base'],
+}
+'''
+error = "incompatible version"
+fixed = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'version': '1.0',
+    'depends': ['base'],
+}
+'''
+note.en = '''
+`17.0.1.0` says that this module is for Odoo 17, so 19 refuses it. Odoo 20 gives the same message, and Odoo 18 says `invalid manifest`. With `1.0`, each Odoo puts its own number in front.
+'''
+note.pt = '''
+`17.0.1.0` diz que este módulo é para o Odoo 17, por isso o 19 recusa-o. O Odoo 20 dá a mesma mensagem, e o Odoo 18 diz `invalid manifest`. Com `1.0`, cada Odoo põe o seu próprio número à frente.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "silent"
+md.en = '''
+## The mistake that says nothing
+
+A file that nobody loads gives no error. Python files need a line in `__init__.py`, and XML and CSV files need a place in `data`. In the next program the model is written, but `__init__.py` does not import it.
+'''
+md.pt = '''
+## O erro que não diz nada
+
+Um ficheiro que ninguém carrega não dá erro. Os ficheiros de Python precisam de uma linha no `__init__.py`, e os de XML e CSV precisam de um lugar no `data`. No programa seguinte o modelo está escrito, mas o `__init__.py` não o importa.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "not-imported"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+
+### __init__.py
+# nothing here
+
+### try.py
+print(env['cantina.dish'])
+'''
+error = "KeyError: 'cantina.dish'"
+fixed = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+
+### __init__.py
+from . import models
+
+### try.py
+print(env['cantina.dish'])
+'''
+note.en = '''
+The module installed without a word. The problem only appeared when somebody asked for the model. If a new model "does not exist", look at `__init__.py` first.
+'''
+note.pt = '''
+O módulo instalou-se sem dizer nada. O problema só apareceu quando alguém pediu o modelo. Se um modelo novo «não existe», vê primeiro o `__init__.py`.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "data-order"
+question.en = "`views/menu.xml` uses a group that is in `security/groups.xml`. How do you write `data`?"
+question.pt = "O `views/menu.xml` usa um grupo que está no `security/groups.xml`. Como escreves o `data`?"
+options = [
+  { en = "`['views/menu.xml', 'security/groups.xml']`", pt = "`['views/menu.xml', 'security/groups.xml']`" },
+  { en = "`['security/groups.xml', 'views/menu.xml']`", pt = "`['security/groups.xml', 'views/menu.xml']`" },
+  { en = "The order does not matter", pt = "A ordem não interessa" },
+]
+answer = 1
+why.en = "Odoo loads the files in the order of the list. When it gets to the menu, the group must already exist."
+why.pt = "O Odoo carrega os ficheiros pela ordem da lista. Quando chega ao menu, o grupo já tem de existir."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "keys"
+head = [
+  { en = "Key", pt = "Chave" },
+  { en = "What it says", pt = "O que diz" },
+]
+rows = [
+  [
+    { en = "`name`, `author`, `license`", pt = "`name`, `author`, `license`" },
+    { en = "what it is, who wrote it, and what others may do with it. Without `author`, Odoo 19 and 20 give a warning", pt = "o que é, quem o escreveu, e o que os outros podem fazer com ele. Sem `author`, o Odoo 19 e o 20 avisam" },
+  ],
+  [
+    { en = "`depends`", pt = "`depends`" },
+    { en = "the modules that come first", pt = "os módulos que vêm primeiro" },
+  ],
+  [
+    { en = "`data`", pt = "`data`" },
+    { en = "the XML and CSV files, in order", pt = "os ficheiros XML e CSV, por ordem" },
+  ],
+  [
+    { en = "`version`", pt = "`version`" },
+    { en = "the version of the module. `1.0` works in 18, 19 and 20, and the modules of Odoo 20 leave it out", pt = "a versão do módulo. `1.0` serve no 18, no 19 e no 20, e os módulos do Odoo 20 não a escrevem" },
+  ],
+  [
+    { en = "`category`, `countries`", pt = "`category`, `countries`" },
+    { en = "where it appears in the list of modules, and for which countries it is", pt = "onde aparece na lista de módulos, e para que países é" },
+  ],
+  [
+    { en = "`auto_install`", pt = "`auto_install`" },
+    { en = "install by itself when these modules are there", pt = "instala-se sozinho quando estes módulos lá estão" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "note"
+id = "commands"
+tone = "key"
+md.en = '''
+On your own machine, `odoo -d shop -i cantina` installs the module in the database `shop`, and `odoo -d shop -u cantina` loads it again after you change it. Odoo looks for modules in the folders of its **addons path**.
+'''
+md.pt = '''
+Na tua máquina, `odoo -d loja -i cantina` instala o módulo na base de dados `loja`, e `odoo -d loja -u cantina` volta a carregá-lo depois de o mudares. O Odoo procura os módulos nas pastas do seu **addons path**.
+'''
