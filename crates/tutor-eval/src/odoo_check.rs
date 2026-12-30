@@ -157,8 +157,27 @@ pub(crate) fn local_home() -> Option<PathBuf> {
 /// Um processo que morre com a avaliação.
 struct Server(std::process::Child);
 
+/// Quanto se espera que o PostgreSQL pare a bem antes de o matar.
+const STOP_WAIT: Duration = Duration::from_secs(6);
+
 impl Drop for Server {
+    /// Um `SIGQUIT` manda o PostgreSQL parar já, sem guardar nada, e ele recolhe os processos que abriu. Morto à força,
+    /// deixava-os por recolher: ninguém o faz no contentor, e a prova de um curso inteiro esgotava o `--pids-limit`.
     fn drop(&mut self) {
+        #[cfg(unix)]
+        {
+            // SAFETY: só envia um sinal ao processo filho, que ainda não foi recolhido.
+            unsafe {
+                libc::kill(self.0.id() as libc::pid_t, libc::SIGQUIT);
+            }
+            let t = Instant::now();
+            while t.elapsed() < STOP_WAIT {
+                if !matches!(self.0.try_wait(), Ok(None)) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
@@ -679,6 +698,36 @@ pub(crate) fn drill_kind(code: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn the_server_is_asked_to_stop_before_it_is_killed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (ready, asked) = (dir.path().join("ready"), dir.path().join("asked"));
+        let script = format!(
+            "trap 'echo x > \"{}\"; exit 0' QUIT; echo x > \"{}\"; while :; do sleep 0.05; done",
+            asked.display(),
+            ready.display()
+        );
+        let mut sh = std::process::Command::new("/bin/sh");
+        sh.args(["-c", &script]);
+        // Num comando em segundo plano o `SIGQUIT` chega ignorado, e o `sh` não o pode apanhar (o PostgreSQL pode).
+        // SAFETY: `signal` é async-signal-safe.
+        unsafe {
+            use std::os::unix::process::CommandExt;
+            sh.pre_exec(|| {
+                libc::signal(libc::SIGQUIT, libc::SIG_DFL);
+                Ok(())
+            });
+        }
+        let server = Server(sh.spawn().unwrap());
+        let t = Instant::now();
+        while !ready.exists() && t.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        drop(server);
+        assert!(asked.exists());
+    }
 
     const ADDONS_MOUNT: &str = "/mnt/extra-addons";
     const ENTERPRISE_MOUNT: &str = "/mnt/enterprise";

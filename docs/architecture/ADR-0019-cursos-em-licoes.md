@@ -960,13 +960,16 @@ pontos, com o enunciado em português e dicas. Saíram, destas unidades, os text
   `groups_id` e `group_ids`, `ir.model.access` com `ir.rule` (18, 19) e `ir.access` (20).
 - **O gerador** (`scripts/build-odoo-course.py`) ganhou `#@lesson uN` (`src/lessons/uN.toml`) e os desafios pequenos `xNNa`/`xNNb`, com os
   ficheiros no próprio TOML e o que muda por versão em `[series."18.0"]`.
+- **O PostgreSQL pára a bem** (`odoo_check::Server`): morto à força, deixava cinco processos por recolher em cada corrida, e a prova do
+  curso inteiro, que corre num só contentor, esgotava os 512 dele a meio da unidade 4 (o CI deste PR). Uma avaliação normal, com um
+  contentor só para ela, não dava por isso.
 - **Por corrigir no avaliador:** quando o Odoo recusa um registo («somewhere inside»), a lição mostra o registo mas não a causa
   (`External ID not found`, `Invalid field`), que o Odoo põe no erro anterior da cadeia. Fica para a próxima versão do avaliador.
 
 1. **Testes automáticos:** `dxtutor-grade --check` (0.15.0) num Mac, com as três imagens oficiais do Odoo num contentor sem rede: 50
    passaram, 0 falharam (cada lição corre, cada solução passa e cada código inicial falha, no 18, no 19 e no 20);
    `dxt plugin validate --strict`: 0 avisos; `ui:test` 2852/2852; `cargo test` do `tutor-core`, do `tutor-plugins` e do `tutor-grade` 164/164,
-   do `tutor-eval` 511, e uma falha só desta máquina (`real_tools_run_offline_in_the_sandbox_when_installed`, que pede o Delonix); arch,
+   do `tutor-eval` 512, e uma falha só desta máquina (`real_tools_run_offline_in_the_sandbox_when_installed`, que pede o Delonix); arch,
    formato, lint, clippy e fmt a 0. Lições desenhadas pelo leitor da app nas duas línguas, sem defeitos.
 2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
 3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
