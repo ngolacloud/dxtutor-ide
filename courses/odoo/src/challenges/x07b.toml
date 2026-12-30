@@ -1,0 +1,146 @@
+id = "first-template"
+task = "complete"
+title = "Your first chart template"
+title_pt = "O teu primeiro molde"
+points = 30
+difficulty = 3
+main = "cantina/models/template_ao.py"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 4
+timeout_secs = 900
+message = "A company of Angola loads the chart with codes of 6 digits, and its bank uses the account 43.1.1."
+intro = "The accounts are there, and the template is missing."
+intro_pt = "As contas já lá estão, e falta o molde."
+instructions = '''
+**Complete** `cantina/models/template_ao.py`. Write a class that inherits `account.chart.template`, with three methods:
+
+- `@template('ao')` returns the data of the template: the codes have **6** digits;
+- `@template('ao', 'res.company')` returns a dictionary with one key, `self.env.company.id`. For it, `account_fiscal_country_id` is `base.ao`, and `bank_account_code_prefix` is `4311`;
+- `@template('ao', 'account.journal')` returns the journal `bank`, with `default_account_id` equal to `pgc_4311`.
+
+The accounts are in `data/template/account.account-ao.csv`.
+'''
+instructions_pt = '''
+**Completa** o `cantina/models/template_ao.py`. Escreve uma classe que herda do `account.chart.template`, com três métodos:
+
+- `@template('ao')` devolve os dados do molde: os códigos têm **6** dígitos;
+- `@template('ao', 'res.company')` devolve um dicionário com uma chave, `self.env.company.id`. Para ela, o `account_fiscal_country_id` é `base.ao`, e o `bank_account_code_prefix` é `4311`;
+- `@template('ao', 'account.journal')` devolve o diário `bank`, com o `default_account_id` igual a `pgc_4311`.
+
+As contas estão em `data/template/account.account-ao.csv`.
+'''
+hints = [
+  { en = "The three methods need different names. The name is free, and the decorator is what counts.", pt = "Os três métodos precisam de nomes diferentes. O nome é livre, e o que conta é o decorador." },
+  { en = "A record is written as a dictionary: `{'bank': {'default_account_id': 'pgc_4311'}}`.", pt = "Um registo escreve-se como um dicionário: `{'bank': {'default_account_id': 'pgc_4311'}}`." },
+]
+explanation = '''
+Each method gives the records of one model: the key is the id of the record, and the value has its fields. An id such as `pgc_4311` is enough, because Odoo adds the number of the company to it.
+'''
+tests = '''
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company = cls.env['res.company'].create({
+            'name': 'Check', 'country_id': cls.env.ref('base.ao').id})
+        cls.env['account.chart.template'].try_loading('ao', cls.company, install_demo=False)
+        cls.env = cls.env(context=dict(cls.env.context, allowed_company_ids=cls.company.ids))
+
+    def _ref(self, name):
+        return self.env.ref('account.%s_%s' % (self.company.id, name))
+
+    def test_company(self):
+        self.assertEqual(self.company.chart_template, 'ao')
+        self.assertEqual(self.company.account_fiscal_country_id, self.env.ref('base.ao'))
+        self.assertEqual(self.company.bank_account_code_prefix, '4311')
+
+    def test_digits(self):
+        codes = [self._ref(n).code for n in ('pgc_31121', 'pgc_32121', 'pgc_4311', 'pgc_6131')]
+        self.assertEqual(codes, ['311210', '321210', '431100', '613100'])
+
+    def test_bank_journal(self):
+        bank = self.env['account.journal'].search([
+            ('company_id', '=', self.company.id), ('type', '=', 'bank')])
+        self.assertEqual(bank.default_account_id, self._ref('pgc_4311'))
+
+    def test_two_companies(self):
+        other = self.env['res.company'].create({
+            'name': 'Other', 'country_id': self.env.ref('base.ao').id})
+        self.env['account.chart.template'].try_loading('ao', other, install_demo=False)
+        self.assertNotEqual(self.env.ref('account.%s_pgc_31121' % other.id), self._ref('pgc_31121'))
+'''
+
+[starter]
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'countries': ['ao'],
+    'depends': ['account'],
+}
+'''
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/models/__init__.py" = '''
+from . import template_ao
+'''
+"cantina/models/template_ao.py" = '''
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    # the three methods of the template
+'''
+"cantina/data/template/account.account-ao.csv" = '''
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_4311,Banco,4311,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+'''
+
+[solution]
+"cantina/models/template_ao.py" = '''
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '6'}
+
+    @template('ao', 'res.company')
+    def _get_ao_res_company(self):
+        return {self.env.company.id: {
+            'account_fiscal_country_id': 'base.ao',
+            'bank_account_code_prefix': '4311',
+        }}
+
+    @template('ao', 'account.journal')
+    def _get_ao_account_journal(self):
+        return {'bank': {'default_account_id': 'pgc_4311'}}
+'''
+
+[vars."18.0"]
+series_name = "18.0"
+
+[vars."19.0"]
+series_name = "19.0"
+
+[vars."20.0"]
+series_name = "20.0"

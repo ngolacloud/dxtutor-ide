@@ -1,0 +1,499 @@
+[[unit.step]]
+kind = "concept"
+id = "od-u9-lesson"
+title = "A rate and a destination"
+points = 5
+difficulty = 4
+intro = '''
+The rates, the repartition lines, and two taxes that work together.
+'''
+[unit.step.pt]
+title = "Uma taxa e um destino"
+intro = '''
+As taxas, as linhas de repartição, e dois impostos que trabalham juntos.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "till"
+md.en = '''
+## The box beside the till
+
+A shop charges 1140 for a Funge that costs 1000. The 140 do not belong to the shop. The careful owner puts them at once in another box, because that money is of the State.
+
+A **tax** in Odoo does these two things: it calculates the 140, and it knows which box to use.
+'''
+md.pt = '''
+## A caixa ao lado da caixa
+
+Uma loja cobra 1140 por um Funge que custa 1000. Os 140 não são da loja. O dono cuidadoso põe-nos logo noutra caixa, porque aquele dinheiro é do Estado.
+
+Um **imposto** no Odoo faz estas duas coisas: calcula os 140, e sabe que caixa usar.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "compute"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### try.py
+group = env['account.tax.group'].create({'name': 'IVA'})
+Tax = env['account.tax']
+iva = Tax.create({'name': 'IVA 14%', 'amount': 14, 'tax_group_id': group.id})
+result = iva.compute_all(1000)
+print(result['total_excluded'], result['total_included'])
+'''
+output = '''
+1000.0 1140.0
+'''
+note.en = '''
+`compute_all` is the calculator of Odoo: 1000 without tax, 1140 with tax. The rate is in the **record**, in the field `amount`. When the law changes, the accountant changes the record, and nobody touches the Python.
+'''
+note.pt = '''
+O `compute_all` é a calculadora do Odoo: 1000 sem imposto, 1140 com imposto. A taxa está no **registo**, no campo `amount`. Quando a lei muda, o contabilista muda o registo, e ninguém mexe no Python.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "rates"
+head = [
+  { en = "IVA", pt = "IVA" },
+  { en = "For what", pt = "Para quê" },
+]
+rows = [
+  [
+    { en = "14%", pt = "14%" },
+    { en = "the general rate (CIVA, art. 19.º)", pt = "a taxa geral (CIVA, art. 19.º)" },
+  ],
+  [
+    { en = "7%", pt = "7%" },
+    { en = "hotels and restaurants, with conditions", pt = "hotelaria e restauração, com condições" },
+  ],
+  [
+    { en = "5%", pt = "5%" },
+    { en = "food of wide consumption and things for farming", pt = "alimentos de amplo consumo e produtos para a agricultura" },
+  ],
+  [
+    { en = "1%", pt = "1%" },
+    { en = "the special regime of Cabinda", pt = "o regime especial de Cabinda" },
+  ],
+  [
+    { en = "0%", pt = "0%" },
+    { en = "exempt operations, each with its AGT code", pt = "operações isentas, cada uma com o seu código da AGT" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "text"
+id = "lines"
+md.en = '''
+## Where the money goes
+
+The boxes are the **repartition lines**. Each tax has at least two for invoices: a `base` line, for the value without tax, and a `tax` line, for the tax. Then it has the same two for credit notes, called `refund`.
+
+In the CSV each line is a row. Only the first row has the name and the rate, and the others leave these cells empty.
+'''
+md.pt = '''
+## Para onde vai o dinheiro
+
+As caixas são as **linhas de repartição**. Cada imposto tem pelo menos duas para as facturas: uma linha `base`, para o valor sem imposto, e uma linha `tax`, para o imposto. Depois tem as mesmas duas para as notas de crédito, chamadas `refund`.
+
+No CSV cada linha de repartição é uma linha do ficheiro. Só a primeira tem o nome e a taxa, e as outras deixam essas células vazias.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "invoice"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### models/template_ao.py
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5',
+                'property_account_receivable_id': 'pgc_31121',
+                'property_account_payable_id': 'pgc_32121'}
+
+    @template('ao', 'res.company')
+    def _get_ao_res_company(self):
+        return {self.env.company.id: {
+            'income_account_id': 'pgc_6131',
+        }}
+
+### data/template/account.account-ao.csv
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_43,Banco,43,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+pgc_3453,IVA liquidado,3453,liability_current,False
+
+### data/template/account.tax.group-ao.csv
+id,name,country_id
+group_14,IVA 14%,base.ao
+group_0,IVA isento,base.ao
+
+### data/template/account.tax-ao.csv
+id,name,amount,amount_type,type_tax_use,tax_group_id,repartition_line_ids/factor_percent,repartition_line_ids/repartition_type,repartition_line_ids/document_type,repartition_line_ids/account_id
+iva_14,IVA 14%,14,percent,sale,group_14,100,base,invoice,
+,,,,,,100,tax,invoice,pgc_3453
+,,,,,,100,base,refund,
+,,,,,,100,tax,refund,pgc_3453
+iva_0,IVA 0%,0,percent,sale,group_0,100,base,invoice,
+,,,,,,100,tax,invoice,
+,,,,,,100,base,refund,
+,,,,,,100,tax,refund,
+
+### try.py
+from odoo import Command
+
+ao = env['res.company'].create({'name': 'Cantina', 'country_id': env.ref('base.ao').id})
+env['account.chart.template'].try_loading('ao', ao, install_demo=False)
+env = env(context=dict(env.context, allowed_company_ids=ao.ids))
+tax = env['account.tax'].search([('company_id', '=', ao.id), ('amount', '=', 14)])
+customer = env['res.partner'].create({'name': 'Kilamba', 'country_id': ao.country_id.id})
+invoice = env['account.move'].with_company(ao).create({
+    'move_type': 'out_invoice', 'partner_id': customer.id, 'invoice_date': '2026-03-02',
+    'invoice_line_ids': [Command.create({'name': 'Funge', 'price_unit': 1000,
+        'tax_ids': [Command.set(tax.ids)]})],
+})
+for line in invoice.line_ids:
+    print(line.account_id.code, line.debit, line.credit)
+
+### $ odoo 19.0
+'''
+output = '''
+61310 0.0 1000.0
+34530 0.0 140.0
+31121 1140.0 0.0
+'''
+note.en = '''
+Read the three lines of the invoice as code, debit, credit. The client owes 1140. The sale is 1000, and the 140 went to 34.5.3, IVA liquidado, because the `tax` line of the CSV says `pgc_3453`.
+'''
+note.pt = '''
+Lê as três linhas da factura como código, débito, crédito. O cliente deve 1140. A venda é 1000, e os 140 foram para a 34.5.3, IVA liquidado, porque a linha `tax` do CSV diz `pgc_3453`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "half"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### try.py
+from odoo import Command
+
+group = env['account.tax.group'].create({'name': 'IVA'})
+Tax = env['account.tax']
+lines = [
+    Command.create({'document_type': kind, 'repartition_type': part, 'factor_percent': factor})
+    for kind in ('invoice', 'refund') for part, factor in (('base', 100), ('tax', 50))
+]
+Tax.create({'name': 'IVA 14%', 'amount': 14, 'tax_group_id': group.id, 'repartition_line_ids': lines})
+'''
+error = "Invoice and credit note distribution should have a total factor (+) equals to 100."
+fixed = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### try.py
+from odoo import Command
+
+group = env['account.tax.group'].create({'name': 'IVA'})
+Tax = env['account.tax']
+lines = [
+    Command.create({'document_type': kind, 'repartition_type': part, 'factor_percent': factor})
+    for kind in ('invoice', 'refund') for part, factor in (('base', 100), ('tax', 100))
+]
+Tax.create({'name': 'IVA 14%', 'amount': 14, 'tax_group_id': group.id, 'repartition_line_ids': lines})
+print('created')
+'''
+note.en = '''
+The `tax` lines divide the whole tax, so together they are 100%. With only 50%, 70 kwanzas would have no account. You can have two `tax` lines of 50, each one to its account.
+'''
+note.pt = '''
+As linhas `tax` dividem o imposto inteiro, por isso juntas dão 100%. Só com 50%, 70 kwanzas ficavam sem conta. Podes ter duas linhas `tax` de 50, cada uma para a sua conta.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "minus"
+md.en = '''
+## A tax with a minus sign
+
+Sometimes the client keeps a part of what he pays you, and gives it to the State in your name. It is a **withholding** (*retenção na fonte*). In Odoo it is a tax with a negative rate.
+'''
+md.pt = '''
+## Um imposto com sinal menos
+
+Às vezes o cliente guarda uma parte do que te paga, e entrega-a ao Estado em teu nome. É uma **retenção na fonte**. No Odoo é um imposto com a taxa negativa.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "withholding"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### try.py
+group = env['account.tax.group'].create({'name': 'IVA'})
+Tax = env['account.tax']
+iva = Tax.create({'name': 'IVA 14%', 'amount': 14, 'tax_group_id': group.id})
+held = Tax.create({'name': 'Retido', 'amount': -6.5, 'tax_group_id': group.id})
+for tax in (iva + held).compute_all(1000)['taxes']:
+    print(tax['name'], tax['amount'])
+'''
+output = '''
+IVA 14% 140.0
+Retido -65.0
+'''
+note.en = '''
+The two taxes start from the same 1000. One adds 140, and the other takes away 65. The client pays 1075.
+'''
+note.pt = '''
+Os dois impostos partem dos mesmos 1000. Um junta 140, e o outro tira 65. O cliente paga 1075.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "withheld"
+head = [
+  { en = "Withheld", pt = "Retenção" },
+  { en = "Rate and source", pt = "Taxa e fonte" },
+]
+rows = [
+  [
+    { en = "services, Imposto Industrial", pt = "serviços, Imposto Industrial" },
+    { en = "6.5%, but not up to Kz 20 000 (Código do II, art. 67.º)", pt = "6,5%, mas não até Kz 20 000 (Código do II, art. 67.º)" },
+  ],
+  [
+    { en = "people who work alone, IRT group B", pt = "quem trabalha por conta própria, IRT grupo B" },
+    { en = "6.5% (CIRT, art. 16.º)", pt = "6,5% (CIRT, art. 16.º)" },
+  ],
+  [
+    { en = "dividends, interest and royalties, IAC", pt = "dividendos, juros e royalties, IAC" },
+    { en = "10%, or 15% for Secção A (Código do IAC, art. 27.º)", pt = "10%, ou 15% na Secção A (Código do IAC, art. 27.º)" },
+  ],
+  [
+    { en = "rents, Imposto Predial", pt = "rendas, Imposto Predial" },
+    { en = "15% of the rent (Código do IP)", pt = "15% da renda (Código do IP)" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "text"
+id = "cativo"
+md.en = '''
+## Two taxes in one
+
+A bank buys from you. By law it does not give you all the IVA: it keeps **half**, and pays that half to the State itself. The State and the oil companies keep all of it. This is the **cativação** (CIVA, art. 21.º).
+
+Your invoice still shows the 14%. So you need two taxes together: the normal one, and another that takes back 7%. In Odoo this is a tax of type `group`, and the two are its children.
+'''
+md.pt = '''
+## Dois impostos num só
+
+Um banco compra-te alguma coisa. Por lei não te entrega o IVA todo: guarda **metade**, e paga ele essa metade ao Estado. O Estado e as petrolíferas guardam-no todo. É a **cativação** (CIVA, art. 21.º).
+
+A tua factura continua a mostrar os 14%. Por isso precisas de dois impostos juntos: o normal, e outro que tira 7%. No Odoo isto é um imposto do tipo `group`, e os dois são filhos dele.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "group"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### try.py
+from odoo import Command
+
+group = env['account.tax.group'].create({'name': 'IVA'})
+Tax = env['account.tax']
+iva = Tax.create({'name': 'IVA 14%', 'amount': 14, 'type_tax_use': 'sale', 'tax_group_id': group.id})
+held = Tax.create({'name': 'Cativo 50%', 'amount': -7, 'type_tax_use': 'none', 'tax_group_id': group.id})
+both = Tax.create({
+    'name': 'IVA 14% (cativo 50%)', 'amount_type': 'group', 'type_tax_use': 'sale',
+    'tax_group_id': group.id, 'children_tax_ids': [Command.set((iva + held).ids)],
+})
+result = both.compute_all(1000)
+for tax in result['taxes']:
+    print(tax['name'], tax['amount'])
+print('to pay', result['total_included'])
+'''
+output = '''
+IVA 14% 140.0
+Cativo 50% -70.0
+to pay 1070.0
+'''
+note.en = '''
+The 14% is there complete, and the bank pays 1070. The child has `type_tax_use` equal to `none`, so nobody can choose it alone in an invoice.
+'''
+note.pt = '''
+Os 14% estão lá por inteiro, e o banco paga 1070. O filho tem o `type_tax_use` igual a `none`, por isso ninguém o pode escolher sozinho numa factura.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "state"
+question.en = "The Ministry buys a service of 1000 with 14% of IVA, and the State keeps 100% of the IVA. What rate has the second child?"
+question.pt = "O Ministério compra um serviço de 1000 com 14% de IVA, e o Estado guarda 100% do IVA. Que taxa tem o segundo filho?"
+options = [
+  { en = "`-100`", pt = "`-100`" },
+  { en = "`-14`", pt = "`-14`" },
+  { en = "`-7`", pt = "`-7`" },
+]
+answer = 1
+why.en = "The rate is over the 1000, not over the IVA. All the IVA is 14% of 1000, so the child takes back 14%, and the Ministry pays 1000."
+why.pt = "A taxa é sobre os 1000, e não sobre o IVA. O IVA todo é 14% de 1000, por isso o filho tira 14%, e o Ministério paga 1000."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "tax-groups"
+md.en = '''
+## The groups at the foot of the invoice
+
+At the end of an invoice you see *IVA 14%: 140*. That name comes from an `account.tax.group`, and every tax needs one. Do not mix it with the tax of type `group`: this one is only a label to add up.
+
+In Odoo 18 and 19 the label also has the accounts to close the IVA of the month. In Odoo 20 those two fields do not exist.
+'''
+md.pt = '''
+## Os grupos no fim da factura
+
+No fim de uma factura vês *IVA 14%: 140*. Esse nome vem de um `account.tax.group`, e todo o imposto precisa de um. Não o confundas com o imposto do tipo `group`: este é só uma etiqueta para somar.
+
+No Odoo 18 e no 19 a etiqueta também tem as contas para apurar o IVA do mês. No Odoo 20 esses dois campos não existem.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "closing"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### models/template_ao.py
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5'}
+
+### data/template/account.account-ao.csv
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_43,Banco,43,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+pgc_3453,IVA liquidado,3453,liability_current,False
+
+### data/template/account.tax.group-ao.csv
+id,name,country_id,tax_payable_account_id
+group_14,IVA 14%,base.ao,pgc_3453
+
+### try.py
+ao = env['res.company'].create({'name': 'Cantina', 'country_id': env.ref('base.ao').id})
+env['account.chart.template'].try_loading('ao', ao, install_demo=False)
+group = env['account.tax.group'].search([('company_id', '=', ao.id)])
+print(group.name, group.tax_payable_account_id.with_company(ao).code)
+
+### $ odoo 18.0
+### $ odoo 19.0
+'''
+output = '''
+$ odoo 18.0
+IVA 14% 34530
+$ odoo 19.0
+IVA 14% 34530
+'''
+note.en = '''
+In 18 and 19 the IVA to pay goes to this account when you close the month. If you write the column in Odoo 20, the chart loads without a warning and the column is ignored.
+'''
+note.pt = '''
+No 18 e no 19, o IVA a pagar vai para esta conta quando apuras o mês. Se escreveres a coluna no Odoo 20, o plano carrega sem aviso e a coluna é ignorada.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "versions"
+head = [
+  { en = "Taxes", pt = "Impostos" },
+  { en = "18, 19 and 20", pt = "18, 19 e 20" },
+]
+rows = [
+  [
+    { en = "rate, children, repartition lines", pt = "taxa, filhos, linhas de repartição" },
+    { en = "the same in the three", pt = "iguais nos três" },
+  ],
+  [
+    { en = "accounts in the tax group", pt = "contas no grupo de impostos" },
+    { en = "`tax_payable_account_id` and `tax_receivable_account_id` in 18 and 19, nothing in 20", pt = "`tax_payable_account_id` e `tax_receivable_account_id` no 18 e no 19, nada no 20" },
+  ],
+  [
+    { en = "the positions of a tax", pt = "as posições de um imposto" },
+    { en = "the columns `fiscal_position_ids` and `original_tax_ids`, new in 19; unit 10", pt = "as colunas `fiscal_position_ids` e `original_tax_ids`, novas no 19; unidade 10" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "note"
+id = "left-out"
+tone = "warning"
+md.en = '''
+The module does not calculate the 7% of the regime simplificado, because it is on the money received and not on each invoice. The rates are of the laws up to Lei n.º 14/25. Before you use them in a real company, confirm them with an accountant.
+'''
+md.pt = '''
+O módulo não calcula os 7% do regime simplificado, porque são sobre o dinheiro recebido e não sobre cada factura. As taxas são das leis até à Lei n.º 14/25. Antes de as usares numa empresa a sério, confirma-as com um contabilista.
+'''

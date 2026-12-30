@@ -32,16 +32,89 @@ Two data files, both started for you:
 
 2. `l10n_ao/data/l10n_ao_tax_exemption_reason_data.xml` — every code of Decreto Executivo
    n.º 683/25, Anexo I: **Tabela 4** (IVA: M10–M24, M30–M38, M80–M86, M90–M93, M00, M02, M04)
-   and **Tabela 5** (Imposto do Selo: S01–S03), with ids `exemption_reason_<code in lower case>`.
+   and **Tabela 5** (Imposto do Selo: S01–S03), with ids `exemption_reason_<code in lower case>`:
+
+   | Codes | Mention |
+   |---|---|
+   | M10–M17, M19–M21 | Isento nos termos da alínea a) … h), j) … l) do n.º 1 do artigo 12.º do CIVA |
+   | M18 | Isento nos termos da alínea i) do n.º 1 artigo 12.º do CIVA |
+   | M22–M24 | Isento nos termos da alínea m) / n) / o) do artigo 12.º do CIVA |
+   | M30–M38 | Isento nos termos da alínea a) … i) do artigo 15.º do CIVA |
+   | M80–M84 | Isento nos termos da alínea a) … e) do n.º 1 do artigo 14.º |
+   | M85, M86 | Isento nos termos da alínea a) / b) do n.º 2 do artigo 14.º |
+   | M90–M93 | Isento nos termos da alínea a) … d) do n.º 1 do artigo 16.º |
+   | M00 | IVA– Regime Simplificado |
+   | M02 | Transmissão de bens e serviço não sujeita |
+   | M04 | IVA – Regime de Exclusão |
+   | S01 | Isento nos termos do CIS |
+   | S02 | Isento nos termos do Artigo 28.º do CBF |
+   | S03 | Isento nos termos do Artigo 40.º do CBF |
+
    The mention is copied **exactly as published**, even where its wording is irregular — M18
    reads "…alínea i) do n.º 1 artigo 12.º do CIVA", M22–M24 omit "n.º 1", M80–M93 omit "do
-   CIVA". The unit text has the whole table. Load them with `<odoo noupdate="1">`: the person
+   CIVA". Load them with `<odoo noupdate="1">`: the person
    responsible for the module may correct or extend a mention in the UI when AGT changes the
    table, and a module update must not undo that.
 
 Then list both files in the manifest's `data`, **after** the access file and **before** the
 views (a file can only use what earlier files created).
 '''
+title_pt = "Ficheiros de dados: as províncias e as tabelas da AGT"
+intro_pt = "Carregar dados de referência — as províncias de Angola e os códigos de isenção da AGT — de CSV e de XML."
+instructions_pt = '''
+Dois ficheiros de dados, ambos já começados:
+
+1. `l10n_ao/data/res.country.state.csv` — as **21 províncias** da Lei n.º 14/24, de 5 de Setembro
+   (Divisão Político-Administrativa), como `res.country.state` de `base.ao`, com ids externos
+   `state_ao_<código em minúsculas>`. O Odoo não traz as províncias de Angola, por isso traz o módulo.
+   O código é o da **ISO 3166-2:AO**, sem o `AO-`, quando existe (17 províncias). As quatro províncias
+   criadas em 2024 **ainda não têm código ISO**, por isso usam o da **Lei n.º 8/25** (os códigos
+   territoriais nacionais): Icolo e Bengo `IBE`, Moxico Leste `MLE`, Cubango `CGO` e Cuando `CDO`.
+   Nunca `CCU` para o Cubango: o `AO-CCU` da ISO é o Cuando Cubango, que foi extinto.
+
+   | Código | Província | Código | Província | Código | Província |
+   |---|---|---|---|---|---|
+   | CAB | Cabinda | CNO | Cuanza-Norte | BIE | Bié |
+   | ZAI | Zaire | CUS | Cuanza-Sul | HUA | Huambo |
+   | UIG | Uíge | MAL | Malanje | BGU | Benguela |
+   | BGO | Bengo | LNO | Lunda-Norte | NAM | Namibe |
+   | LUA | Luanda | LSU | Lunda-Sul | HUI | Huíla |
+   | IBE | Icolo e Bengo | MOX | Moxico | CNN | Cunene |
+   | MLE | Moxico Leste | CGO | Cubango | CDO | Cuando |
+
+2. `l10n_ao/data/l10n_ao_tax_exemption_reason_data.xml` — todos os códigos do Decreto Executivo
+   n.º 683/25, Anexo I: a **Tabela 4** (IVA: M10–M24, M30–M38, M80–M86, M90–M93, M00, M02, M04)
+   e a **Tabela 5** (Imposto do Selo: S01–S03), com ids `exemption_reason_<código em minúsculas>`:
+
+   | Códigos | Menção |
+   |---|---|
+   | M10–M17, M19–M21 | Isento nos termos da alínea a) … h), j) … l) do n.º 1 do artigo 12.º do CIVA |
+   | M18 | Isento nos termos da alínea i) do n.º 1 artigo 12.º do CIVA |
+   | M22–M24 | Isento nos termos da alínea m) / n) / o) do artigo 12.º do CIVA |
+   | M30–M38 | Isento nos termos da alínea a) … i) do artigo 15.º do CIVA |
+   | M80–M84 | Isento nos termos da alínea a) … e) do n.º 1 do artigo 14.º |
+   | M85, M86 | Isento nos termos da alínea a) / b) do n.º 2 do artigo 14.º |
+   | M90–M93 | Isento nos termos da alínea a) … d) do n.º 1 do artigo 16.º |
+   | M00 | IVA– Regime Simplificado |
+   | M02 | Transmissão de bens e serviço não sujeita |
+   | M04 | IVA – Regime de Exclusão |
+   | S01 | Isento nos termos do CIS |
+   | S02 | Isento nos termos do Artigo 28.º do CBF |
+   | S03 | Isento nos termos do Artigo 40.º do CBF |
+
+   A menção copia-se **exactamente como foi publicada**, mesmo onde o texto é irregular: a M18 diz
+   «…alínea i) do n.º 1 artigo 12.º do CIVA», as M22–M24 não têm «n.º 1», e as M80–M93 não têm «do
+   CIVA». Carrega-os com `<odoo noupdate="1">`: a pessoa responsável pelo módulo pode corrigir ou
+   acrescentar uma menção no ecrã quando a AGT muda a tabela, e uma actualização não pode desfazer isso.
+
+Depois põe os dois ficheiros no `data` do manifesto, **depois** do ficheiro de acessos e **antes** das
+vistas (um ficheiro só pode usar o que os anteriores criaram).
+'''
+hints = [
+  { en = "Start with the CSV: it is one line for each province, and all of them have `base.ao` in the column `country_id:id`.", pt = "Começa pelo CSV: é uma linha por província, e todas têm `base.ao` na coluna `country_id:id`." },
+  { en = "The letters jump: M17 is the letter h), M18 is i), and M19 is j). Copy the text of the table, do not write it from memory.", pt = "As letras saltam: a M17 é a alínea h), a M18 é a i), e a M19 é a j). Copia o texto da tabela, não o escrevas de memória." },
+  { en = "`noupdate=\"1\"` goes in the first line of the XML, in `<odoo>`.", pt = "O `noupdate=\"1\"` vai na primeira linha do XML, no `<odoo>`." },
+]
 explanation = '''
 Data files are loaded in the order of `data`. A CSV file is named after its model
 (`res.country.state.csv`) and its header names fields, `country_id:id` meaning "the external id

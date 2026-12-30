@@ -43,6 +43,45 @@ Most taxes are given. Complete:
 The new field `l10n_ao_withholding_threshold`, its place in the tax form and the company's
 default taxes are given.
 '''
+title_pt = "Impostos: IVA, cativação, Imposto do Selo e retenções"
+intro_pt = "Os impostos são dados: grupos, linhas de repartição para as contas do PGC, e uma regra que lê o valor no imposto."
+instructions_pt = '''
+Os impostos são registos que o plano cria para cada empresa, a partir do
+`data/template/account.tax-ao.csv`. As taxas, as contas e os limites são **dados que a pessoa
+responsável muda no Odoo** (Contabilidade › Configuração › Impostos), e nunca constantes em Python.
+A maioria dos impostos já lá está. Completa:
+
+1. `data/template/account.tax.group-ao.csv` (o cabeçalho está lá): os grupos `tax_group_iva_14`
+   «IVA 14%», `tax_group_iva_7` «IVA 7%», `tax_group_iva_5` «IVA 5%», `tax_group_iva_1` «IVA 1%»,
+   `tax_group_iva_0` «IVA Isento», `tax_group_selo` «Imposto do Selo» e `tax_group_retencao`
+   «Retenções na fonte», todos com `country_id` `base.ao`{group_rule}.
+2. No CSV dos impostos, a **cativação** (CIVA art. 21.º: um banco, uma seguradora ou um operador de
+   telecomunicações retém 50% do IVA que lhe cobram; o Estado e as petrolíferas 100%) e a retenção do
+   Imposto Industrial. Copia a forma do `iva_sale_14` (uma linha com o imposto e a primeira linha de
+   repartição, e depois uma linha por cada repartição a mais, para `invoice` e para `refund`):
+   - `iva_cativo_50` «IVA cativo 50% (retido pelo cliente)»: `type_tax_use` `none`, valor **−7**
+     (metade de 14%), grupo `tax_group_iva_14`, e a linha do imposto para `pgc_34572` (IVA a recuperar
+     – de cativo); e o `iva_cativo_100` igual, com **−14**;
+   - `iva_sale_14_cativo50` «IVA 14% (cativo 50%)»: um **grupo de impostos** (`amount_type` `group`,
+     valor 0, `type_tax_use` `sale`) com `children_tax_ids` `iva_sale_14,iva_cativo_50`, sem linhas de
+     repartição, porque os filhos já as têm; e o `iva_sale_14_cativo100` com `iva_sale_14,iva_cativo_100`;
+   - `ret_ii_6_5` «Retenção na fonte Imposto Industrial 6,5%»: um imposto de compra de **−6.5** no grupo
+     `tax_group_retencao`, com a linha do imposto para `pgc_3491` e `l10n_ao_withholding_threshold`
+     **20000** (Código do II, art. 67.º: os serviços até Kz 20 000 não têm retenção).
+3. `models/account_move.py`: redefine o `_post(self, soft=True)` para que, numa factura de fornecedor
+   (`is_purchase_document(include_receipts=True)`), um imposto com limite recuse com `UserError` quando o
+   valor sem impostos da factura, na moeda da empresa (`abs(amount_untaxed_signed)`), não passa do
+   `l10n_ao_withholding_threshold` do imposto (`company_currency_id.compare_amounts(...) <= 0`). O valor
+   lê-se no imposto: o avaliador muda-o e volta a confirmar uma factura.
+
+O campo novo `l10n_ao_withholding_threshold`, o lugar dele no formulário do imposto e os impostos por
+omissão da empresa já estão feitos.
+'''
+hints = [
+  { en = "Copy the four rows of `iva_sale_14`, and then change the id, the names, the amount and the account.", pt = "Copia as quatro linhas do `iva_sale_14`, e depois muda o id, os nomes, o valor e a conta." },
+  { en = "A cell with a comma inside needs double quotes: `\"iva_sale_14,iva_cativo_50\"`.", pt = "Uma célula com uma vírgula lá dentro precisa de aspas duplas: `\"iva_sale_14,iva_cativo_50\"`." },
+  { en = "In `_post`, check every bill first, and call `super()._post(soft=soft)` at the end.", pt = "No `_post`, verifica primeiro todas as facturas, e chama `super()._post(soft=soft)` no fim." },
+]
 explanation = '''
 A tax's amount is split by its **repartition lines**: one `base` line and any number of `tax`
 lines, each a percentage of the tax amount going to an account, separately for invoices and
@@ -69,3 +108,12 @@ group_explanation = "Odoo 19 still keeps the closing accounts on the tax group."
 [vars."20.0"]
 group_rule = " (Odoo 20's tax groups have no payable/receivable accounts any more: just `id`, `name`, `country_id`)"
 group_explanation = "Odoo 20 removed the payable and receivable accounts from `account.tax.group`; the tax group CSV is reduced to `id`, `name` and `country_id`."
+
+[vars_pt."18.0"]
+group_rule = "; os cinco grupos do IVA têm ainda `tax_payable_account_id` `pgc_34561` e `tax_receivable_account_id` `pgc_34571` (o apuramento do IVA vai para IVA a pagar / a recuperar)"
+
+[vars_pt."19.0"]
+group_rule = "; os cinco grupos do IVA têm ainda `tax_payable_account_id` `pgc_34561` e `tax_receivable_account_id` `pgc_34571` (o apuramento do IVA vai para IVA a pagar / a recuperar)"
+
+[vars_pt."20.0"]
+group_rule = " (os grupos de impostos do Odoo 20 já não têm contas: só `id`, `name` e `country_id`)"

@@ -1,0 +1,369 @@
+[[unit.step]]
+kind = "concept"
+id = "od-u7-lesson"
+title = "The module of a country"
+points = 5
+difficulty = 3
+intro = '''
+The manifest, the chart template, and what stays out.
+'''
+[unit.step.pt]
+title = "O módulo de um país"
+intro = '''
+O manifesto, o modelo do plano de contas, e o que fica de fora.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "adapter"
+md.en = '''
+## The adapter for the wall
+
+You buy a machine that works in the whole world, but the plug changes from country to country. In the box there is an adapter for each one. Odoo is the machine, and a **localization** is the adapter: accounts, taxes, codes and words of one country.
+
+They all have the same kind of name: `l10n_` and the code of the country. (`l10n` is short for *localization*: an `l`, ten letters and an `n`.)
+'''
+md.pt = '''
+## O adaptador da tomada
+
+Compras uma máquina que serve no mundo inteiro, mas a ficha muda de país para país. Na caixa há um adaptador para cada um. O Odoo é a máquina, e uma **localização** é o adaptador: contas, impostos, códigos e palavras de um país.
+
+Têm todas o mesmo tipo de nome: `l10n_` e o código do país. (`l10n` é a abreviatura de *localization*: um `l`, dez letras e um `n`.)
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "real"
+code = '''
+### try.py
+modules = env['ir.module.module'].search([('name', 'in', ['l10n_pt', 'l10n_mz'])])
+for name in ['l10n_pt', 'l10n_mz']:
+    m = modules.filtered(lambda r: r.name == name)
+    print(name, m.auto_install, m.country_ids.mapped('code'), m.dependencies_id.mapped('name'))
+'''
+output = '''
+l10n_pt True ['PT'] ['base', 'account', 'base_vat', 'account_edi_ubl_cii']
+l10n_mz True ['MZ'] ['base', 'account']
+'''
+note.en = '''
+These are two real modules that come with Odoo. Each one says its country and the modules that it needs. The `True` is `auto_install`: when `account` is there and the company is of that country, the module installs itself.
+'''
+note.pt = '''
+São dois módulos a sério, que vêm com o Odoo. Cada um diz o seu país e os módulos de que precisa. O `True` é o `auto_install`: quando o `account` está lá e a empresa é desse país, o módulo instala-se sozinho.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "label"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'countries': ['ao'],
+    'depends': ['base', 'web'],
+    'auto_install': ['web'],
+}
+
+### try.py
+m = env['ir.module.module'].search([('name', '=', 'cantina')])
+print(m.country_ids.name, m.auto_install)
+'''
+output = '''
+Angola True
+'''
+note.en = '''
+Two keys of the manifest do this. `countries` has the codes of the countries, in small letters. `auto_install` is a list of the modules to wait for. A real localization waits for `account`.
+'''
+note.pt = '''
+Duas chaves do manifesto fazem isto. O `countries` tem os códigos dos países, em minúsculas. O `auto_install` é uma lista dos módulos por que espera. Uma localização a sério espera pelo `account`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "template"
+md.en = '''
+## A chart is a template
+
+One Odoo can have many companies, and each one needs its own accounts. So the accounts do not enter when the module is installed. The module brings a **template**, like a cake mould, and each company makes its own cake from it.
+
+A template has two parts:
+
+- a Python file `models/template_ao.py`, with the decisions;
+- CSV files in `data/template/`, with the accounts. They do **not** go in `data` in the manifest: Odoo finds them by the name.
+'''
+md.pt = '''
+## Um plano é um molde
+
+Um Odoo pode ter muitas empresas, e cada uma precisa das suas contas. Por isso as contas não entram quando o módulo se instala. O módulo traz um **molde** (*template*), como o de um bolo, e cada empresa faz o seu bolo com ele.
+
+Um molde tem duas partes:
+
+- um ficheiro Python `models/template_ao.py`, com as decisões;
+- ficheiros CSV em `data/template/`, com as contas. **Não** vão no `data` do manifesto: o Odoo encontra-os pelo nome.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "guess"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### models/template_ao.py
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5'}
+
+### data/template/account.account-ao.csv
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_43,Banco,43,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+
+### try.py
+chart = env['account.chart.template']
+for code in ['ao', 'pt']:
+    print(code, chart._guess_chart_template(env.ref('base.' + code)))
+'''
+output = '''
+ao ao
+pt pt
+'''
+note.en = '''
+The line `@template('ao')` gives the template a code, and the code is the country. When a company is of Angola, Odoo now proposes `ao`. The CSV has the same code in the name: `account.account-ao.csv`.
+'''
+note.pt = '''
+A linha `@template('ao')` dá um código ao molde, e o código é o país. Quando uma empresa é de Angola, o Odoo passa a propor o `ao`. O CSV tem o mesmo código no nome: `account.account-ao.csv`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "category"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'depends': ['account'],
+}
+
+### models/template_ao.py
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5'}
+
+### data/template/account.account-ao.csv
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_43,Banco,43,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+
+### try.py
+ao = env['res.company'].create({'name': 'Cantina', 'country_id': env.ref('base.ao').id})
+env['account.chart.template'].try_loading('ao', ao, install_demo=False)
+'''
+error = "KeyError: 'ao'"
+fixed = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### models/template_ao.py
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5'}
+
+### data/template/account.account-ao.csv
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_43,Banco,43,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+
+### try.py
+ao = env['res.company'].create({'name': 'Cantina', 'country_id': env.ref('base.ao').id})
+env['account.chart.template'].try_loading('ao', ao, install_demo=False)
+print(ao.chart_template)
+'''
+note.en = '''
+The template was perfect, and Odoo did not see it. It only looks for templates in modules with the category `Accounting/Localizations/Account Charts`. The installation gives no warning, so check this line first when a chart does not appear.
+'''
+note.pt = '''
+O molde estava perfeito, e o Odoo não o viu. Ele só procura moldes nos módulos com a categoria `Accounting/Localizations/Account Charts`. A instalação não avisa, por isso confirma primeiro esta linha quando um plano não aparece.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "names"
+tone = "tip"
+md.en = '''
+The names count too: the Python file must start with `template_`, and it must be in the folder `models`.
+'''
+md.pt = '''
+Os nomes também contam: o ficheiro Python tem de começar por `template_`, e tem de estar na pasta `models`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "load"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### models/template_ao.py
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5'}
+
+### data/template/account.account-ao.csv
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_43,Banco,43,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+
+### try.py
+def clients():
+    return env['account.account'].search([('name', '=', 'Clientes')])
+
+print('installed:', len(clients()))
+ao = env['res.company'].create({'name': 'Cantina', 'country_id': env.ref('base.ao').id})
+env['account.chart.template'].try_loading('ao', ao, install_demo=False)
+print('loaded:', len(clients()))
+padaria = env['res.company'].create({'name': 'Padaria', 'country_id': env.ref('base.ao').id})
+env['account.chart.template'].try_loading('ao', padaria, install_demo=False)
+print('two companies:', len(clients()))
+'''
+output = '''
+installed: 0
+loaded: 1
+two companies: 2
+'''
+note.en = '''
+After the installation there was no account of the chart. `try_loading` is what Odoo calls when somebody chooses the chart in the settings. Each company got its own account, so one can change it and the other does not notice.
+'''
+note.pt = '''
+Depois da instalação não havia nenhuma conta do plano. O `try_loading` é o que o Odoo chama quando alguém escolhe o plano nas definições. Cada empresa recebeu a sua conta, por isso uma pode mudá-la e a outra não dá por nada.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "new-account"
+question.en = "You add an account to the CSV and update the module. A company loaded the chart last year. Why is it not enough to look at the CSV to know its accounts?"
+question.pt = "Acrescentas uma conta ao CSV e actualizas o módulo. Uma empresa carregou o plano no ano passado. Porque não basta olhar para o CSV para saber que contas ela tem?"
+options = [
+  { en = "Because the CSV is only for the demo company", pt = "Porque o CSV é só para a empresa de demonstração" },
+  { en = "Because Odoo reads the CSV every time it shows an account", pt = "Porque o Odoo lê o CSV cada vez que mostra uma conta" },
+  { en = "Because the company has its own copy, made when it loaded the chart", pt = "Porque a empresa tem a sua cópia, feita quando carregou o plano" },
+]
+answer = 2
+why.en = "The template is the mould. What the company has is in the database, and its accountant may have changed it."
+why.pt = "O molde é só o molde. O que a empresa tem está na base de dados, e o contabilista dela pode tê-lo mudado."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "parts"
+head = [
+  { en = "Part", pt = "Parte" },
+  { en = "Where, and in which unit", pt = "Onde, e em que unidade" },
+]
+rows = [
+  [
+    { en = "the chart of accounts", pt = "o plano de contas" },
+    { en = "`models/template_ao.py` and `account.account-ao.csv`; unit 8", pt = "`models/template_ao.py` e `account.account-ao.csv`; unidade 8" },
+  ],
+  [
+    { en = "the taxes", pt = "os impostos" },
+    { en = "`account.tax-ao.csv`; unit 9", pt = "`account.tax-ao.csv`; unidade 9" },
+  ],
+  [
+    { en = "the fiscal positions", pt = "as posições fiscais" },
+    { en = "`account.fiscal.position-ao.csv`; unit 10", pt = "`account.fiscal.position-ao.csv`; unidade 10" },
+  ],
+  [
+    { en = "the tax number", pt = "o número de contribuinte" },
+    { en = "`check_vat_ao` in `res.partner`; unit 11", pt = "`check_vat_ao` no `res.partner`; unidade 11" },
+  ],
+  [
+    { en = "provinces and codes", pt = "províncias e códigos" },
+    { en = "`data/`; unit 6", pt = "`data/`; unidade 6" },
+  ],
+  [
+    { en = "people and salaries", pt = "pessoas e salários" },
+    { en = "separate modules, such as `l10n_ao_hr`", pt = "módulos à parte, como `l10n_ao_hr`" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "text"
+id = "out"
+md.en = '''
+## What the course leaves out
+
+In Angola the program that makes invoices must be **certified by AGT**. It signs each invoice, links it to the one before, exports the SAF-T file and sends electronic invoices. These are duties of a certified producer (Decreto Executivo n.º 74/19, Decreto Presidencial n.º 71/25, Decreto Executivo n.º 683/25), and they belong in a separate module.
+
+The course also has only the PGC, the general plan of Decreto n.º 82/01. Banks and insurance companies have plans of their own. A second plan would be a second template in the same module.
+'''
+md.pt = '''
+## O que o curso deixa de fora
+
+Em Angola, o programa que faz facturas tem de ser **certificado pela AGT**. Assina cada factura, liga-a à anterior, exporta o ficheiro SAF-T e envia as facturas electrónicas. São deveres de um produtor certificado (Decreto Executivo n.º 74/19, Decreto Presidencial n.º 71/25, Decreto Executivo n.º 683/25), e o lugar deles é um módulo à parte.
+
+O curso também só traz o PGC, o plano geral do Decreto n.º 82/01. Os bancos e as seguradoras têm planos próprios. Um segundo plano seria um segundo molde no mesmo módulo.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "versions"
+tone = "key"
+md.en = '''
+The structure of this unit is the same in Odoo 18, 19 and 20. What the template says inside is different in each one, and that is the next unit.
+'''
+md.pt = '''
+A estrutura desta unidade é igual no Odoo 18, no 19 e no 20. O que o molde diz lá dentro é diferente em cada um, e isso é a próxima unidade.
+'''

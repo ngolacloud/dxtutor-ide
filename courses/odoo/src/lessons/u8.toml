@@ -1,0 +1,672 @@
+[[unit.step]]
+kind = "concept"
+id = "od-u8-lesson"
+title = "The PGC inside Odoo"
+points = 5
+difficulty = 4
+intro = '''
+Codes, levels, default accounts, and a mistake that gives no error.
+'''
+[unit.step.pt]
+title = "O PGC dentro do Odoo"
+intro = '''
+Códigos, níveis, contas por omissão, e um engano que não dá erro.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "drawers"
+md.en = '''
+## A cupboard with eight drawers
+
+A chart of accounts is a cupboard. Each drawer has a number, and inside it there are smaller boxes with longer numbers. The **PGC** (Plano Geral de Contabilidade, Decreto n.º 82/01) has eight drawers: 1 fixed assets, 2 stocks, 3 third parties, 4 money, 5 capital, 6 income, 7 costs and 8 results.
+
+Clients are in 31, and the national clients are in 31.1.2.1. The IVA accounts are in 34.5, and they came later, with Decreto Presidencial n.º 180/19.
+'''
+md.pt = '''
+## Um armário com oito gavetas
+
+Um plano de contas é um armário. Cada gaveta tem um número, e lá dentro há caixas mais pequenas com números mais compridos. O **PGC** (Plano Geral de Contabilidade, Decreto n.º 82/01) tem oito gavetas: 1 meios fixos, 2 existências, 3 terceiros, 4 meios monetários, 5 capital, 6 proveitos, 7 custos e 8 resultados.
+
+Os clientes estão na 31, e os clientes nacionais na 31.1.2.1. As contas do IVA estão na 34.5, e vieram depois, com o Decreto Presidencial n.º 180/19.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "digits"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### models/template_ao.py
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5'}
+
+### data/template/account.account-ao.csv
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_43,Banco,43,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+
+### try.py
+ao = env['res.company'].create({'name': 'Cantina', 'country_id': env.ref('base.ao').id})
+env['account.chart.template'].try_loading('ao', ao, install_demo=False)
+for account in env['account.account'].with_company(ao).search([('name', 'in', ['Clientes', 'Banco', 'Vendas'])]):
+    print(account.code, account.name)
+'''
+output = '''
+31121 Clientes
+43000 Banco
+61310 Vendas
+'''
+note.en = '''
+The law writes 31.1.2.1, and here the code is `31121`, without dots. The Banco was `43` in the file and became `43000`: with `code_digits` equal to 5, Odoo adds zeros at the end until the code has 5 digits.
+'''
+note.pt = '''
+A lei escreve 31.1.2.1, e aqui o código é `31121`, sem pontos. O Banco era `43` no ficheiro e ficou `43000`: com o `code_digits` igual a 5, o Odoo junta zeros no fim até o código ter 5 dígitos.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "type"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### models/template_ao.py
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5'}
+
+### data/template/account.account-ao.csv
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_43,Banco,43,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+
+### try.py
+ao = env['res.company'].create({'name': 'Cantina', 'country_id': env.ref('base.ao').id})
+env['account.chart.template'].try_loading('ao', ao, install_demo=False)
+'''
+error = "ValueError: Wrong value for account.account.account_type: 'receivable'"
+fixed = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### models/template_ao.py
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5'}
+
+### data/template/account.account-ao.csv
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_43,Banco,43,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+
+### try.py
+ao = env['res.company'].create({'name': 'Cantina', 'country_id': env.ref('base.ao').id})
+env['account.chart.template'].try_loading('ao', ao, install_demo=False)
+print('loaded')
+'''
+note.en = '''
+The PGC does not know the types of Odoo, so you choose one for each account. Odoo needs it: clients must be `asset_receivable`, or no invoice can use them.
+'''
+note.pt = '''
+O PGC não conhece os tipos do Odoo, por isso escolhes um para cada conta. O Odoo precisa dele: os clientes têm de ser `asset_receivable`, senão nenhuma factura os pode usar.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "types"
+head = [
+  { en = "Accounts of the PGC", pt = "Contas do PGC" },
+  { en = "Type in Odoo", pt = "Tipo no Odoo" },
+]
+rows = [
+  [
+    { en = "31 clients", pt = "31 clientes" },
+    { en = "`asset_receivable`, with `reconcile` True", pt = "`asset_receivable`, com `reconcile` True" },
+  ],
+  [
+    { en = "32 suppliers", pt = "32 fornecedores" },
+    { en = "`liability_payable`, with `reconcile` True", pt = "`liability_payable`, com `reconcile` True" },
+  ],
+  [
+    { en = "43 bank, 45 cash", pt = "43 bancos, 45 caixa" },
+    { en = "`asset_cash`", pt = "`asset_cash`" },
+  ],
+  [
+    { en = "61, 62 sales and services", pt = "61, 62 vendas e serviços" },
+    { en = "`income`", pt = "`income`" },
+  ],
+  [
+    { en = "71, 72, 75 costs", pt = "71, 72, 75 custos" },
+    { en = "`expense`", pt = "`expense`" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "text"
+id = "levels"
+md.en = '''
+## The levels changed in Odoo 20
+
+Nobody writes in the account 31. It exists only to group the ones below it.
+
+- In Odoo 18 and 19 this level is an `account.group`, in a CSV of its own. You give the first digits, and Odoo finds the accounts.
+- In Odoo 20 there are no groups. The level is another **account**, not active, and each account points to it with `parent_id`.
+'''
+md.pt = '''
+## Os níveis mudaram no Odoo 20
+
+Ninguém escreve na conta 31. Ela só existe para juntar as que estão por baixo.
+
+- No Odoo 18 e no 19 este nível é um `account.group`, num CSV só dele. Dás os primeiros dígitos, e o Odoo encontra as contas.
+- No Odoo 20 não há grupos. O nível é outra **conta**, não activa, e cada conta aponta para ele com o `parent_id`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "groups"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### models/template_ao.py
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5'}
+
+### data/template/account.account-ao.csv
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_43,Banco,43,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+
+### data/template/account.group-ao.csv
+id,name,code_prefix_start
+group_31,Clientes,31
+group_32,Fornecedores,32
+
+### try.py
+ao = env['res.company'].create({'name': 'Cantina', 'country_id': env.ref('base.ao').id})
+env['account.chart.template'].try_loading('ao', ao, install_demo=False)
+account = env['account.account'].with_company(ao).search([('name', '=', 'Clientes')])
+print(account.code, account.group_id.name)
+
+### $ odoo 18.0
+### $ odoo 19.0
+'''
+output = '''
+$ odoo 18.0
+31121 Clientes
+$ odoo 19.0
+31121 Clientes
+'''
+note.en = '''
+The file `account.group-ao.csv` says that the group starts with `31`. The account `31121` starts with these digits, so it is inside.
+'''
+note.pt = '''
+O ficheiro `account.group-ao.csv` diz que o grupo começa por `31`. A conta `31121` começa por estes dígitos, por isso está lá dentro.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-groups"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### models/template_ao.py
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5'}
+
+### data/template/account.account-ao.csv
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_43,Banco,43,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+
+### data/template/account.group-ao.csv
+id,name,code_prefix_start
+group_31,Clientes,31
+group_32,Fornecedores,32
+
+### try.py
+ao = env['res.company'].create({'name': 'Cantina', 'country_id': env.ref('base.ao').id})
+env['account.chart.template'].try_loading('ao', ao, install_demo=False)
+account = env['account.account'].with_company(ao).search([('name', '=', 'Clientes')])
+print(account.code, account.group_id.name)
+
+### $ odoo 20.0
+'''
+error = "AttributeError: 'account.account' object has no attribute 'group_id'"
+fixed = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### models/template_ao.py
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5'}
+
+### data/template/account.account-ao.csv
+id,parent_id,active,name,code,account_type,reconcile
+pgc_31,,False,Clientes,31,asset_receivable,True
+pgc_31121,pgc_31,True,Clientes nacionais,31121,asset_receivable,True
+pgc_32121,,True,Fornecedores,32121,liability_payable,True
+pgc_6131,,True,Vendas,6131,income,False
+
+### try.py
+ao = env['res.company'].create({'name': 'Cantina', 'country_id': env.ref('base.ao').id})
+env['account.chart.template'].try_loading('ao', ao, install_demo=False)
+account = env['account.account'].with_company(ao).search([('name', '=', 'Clientes nacionais')])
+print(account.code, account.parent_id.code, account.parent_id.active)
+
+### $ odoo 20.0
+'''
+note.en = '''
+Look where the first program stopped: only when it asked for the group. The CSV of the groups did not give an error when the chart was loaded. In the second one, `pgc_31` is an account with `active` False, and `pgc_31121` points to it.
+'''
+note.pt = '''
+Repara onde parou o primeiro programa: só quando pediu o grupo. O CSV dos grupos não deu erro quando o plano foi carregado. No segundo, a `pgc_31` é uma conta com `active` False, e a `pgc_31121` aponta para ela.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "defaults"
+md.en = '''
+## Which account, when nobody says?
+
+You sell a Funge to a new client. Nobody wrote an account, and Odoo must write the invoice. It uses the **default accounts** of the company: one for clients, one for suppliers, one for sales and one for purchases. The template says which ones they are.
+
+This place changed twice, once in 19 and once in 20.
+'''
+md.pt = '''
+## Que conta, quando ninguém diz?
+
+Vendes um Funge a um cliente novo. Ninguém escreveu uma conta, e o Odoo tem de fazer a factura. Usa as **contas por omissão** da empresa: uma para clientes, uma para fornecedores, uma para vendas e uma para compras. É o molde que diz quais são.
+
+Este sítio mudou duas vezes, uma no 19 e outra no 20.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "silent"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### models/template_ao.py
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5',
+                'property_account_receivable_id': 'pgc_31121',
+                'property_account_payable_id': 'pgc_32121',
+                'property_account_income_categ_id': 'pgc_6131'}
+
+### data/template/account.account-ao.csv
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_43,Banco,43,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+
+### try.py
+ao = env['res.company'].create({'name': 'Cantina', 'country_id': env.ref('base.ao').id})
+env['account.chart.template'].try_loading('ao', ao, install_demo=False)
+env = env(context=dict(env.context, allowed_company_ids=ao.ids))
+partner = env['res.partner'].create({'name': 'Kilamba'})
+print(partner.property_account_receivable_id.code)
+print(partner.property_account_payable_id.code)
+product = env['product.product'].create({'name': 'Funge'})
+print(product.product_tmpl_id._get_product_accounts()['income'].code)
+
+### $ odoo 18.0
+### $ odoo 19.0
+'''
+output = '''
+$ odoo 18.0
+31121
+32121
+61310
+$ odoo 19.0
+31121
+32121
+False
+'''
+note.en = '''
+This template is for Odoo 18, and there it is right. In 19 the clients and the suppliers still work, but the account of the sales is `False`. **There was no error and no warning.** Somebody will find it later, in the first invoice.
+'''
+note.pt = '''
+Este molde é para o Odoo 18, e lá está certo. No 19 os clientes e os fornecedores ainda funcionam, mas a conta das vendas é `False`. **Não houve erro nem aviso.** Alguém vai dar por isso mais tarde, na primeira factura.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "nineteen"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### models/template_ao.py
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5',
+                'property_account_receivable_id': 'pgc_31121',
+                'property_account_payable_id': 'pgc_32121'}
+
+    @template('ao', 'res.company')
+    def _get_ao_res_company(self):
+        return {self.env.company.id: {
+            'income_account_id': 'pgc_6131',
+        }}
+
+### data/template/account.account-ao.csv
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_43,Banco,43,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+
+### try.py
+ao = env['res.company'].create({'name': 'Cantina', 'country_id': env.ref('base.ao').id})
+env['account.chart.template'].try_loading('ao', ao, install_demo=False)
+env = env(context=dict(env.context, allowed_company_ids=ao.ids))
+partner = env['res.partner'].create({'name': 'Kilamba'})
+print(partner.property_account_receivable_id.code)
+print(partner.property_account_payable_id.code)
+product = env['product.product'].create({'name': 'Funge'})
+print(product.product_tmpl_id._get_product_accounts()['income'].code)
+
+### $ odoo 19.0
+'''
+output = '''
+31121
+32121
+61310
+'''
+note.en = '''
+In Odoo 19 the accounts of sales and purchases are fields of the company: `income_account_id` and `expense_account_id`. The clients and the suppliers stay in the data of the template.
+'''
+note.pt = '''
+No Odoo 19 as contas de vendas e de compras são campos da empresa: `income_account_id` e `expense_account_id`. Os clientes e os fornecedores ficam nos dados do molde.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "twenty"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### models/template_ao.py
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5'}
+
+    @template('ao', 'res.company')
+    def _get_ao_res_company(self):
+        return {self.env.company.id: {
+            'receivable_account_id': 'pgc_31121',
+            'payable_account_id': 'pgc_32121',
+            'income_account_id': 'pgc_6131',
+        }}
+
+### data/template/account.account-ao.csv
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_43,Banco,43,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+
+### try.py
+ao = env['res.company'].create({'name': 'Cantina', 'country_id': env.ref('base.ao').id})
+env['account.chart.template'].try_loading('ao', ao, install_demo=False)
+env = env(context=dict(env.context, allowed_company_ids=ao.ids))
+partner = env['res.partner'].create({'name': 'Kilamba'})
+print(partner.property_account_receivable_id.code)
+print(partner.property_account_payable_id.code)
+product = env['product.product'].create({'name': 'Funge'})
+print(product.product_tmpl_id._get_product_accounts()['income'].code)
+
+### $ odoo 20.0
+'''
+output = '''
+31121
+32121
+61310
+'''
+note.en = '''
+In Odoo 20 the four are fields of the company, and the data of the template has only the digits.
+'''
+note.pt = '''
+No Odoo 20 as quatro são campos da empresa, e os dados do molde só têm os dígitos.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "places"
+head = [
+  { en = "Default account", pt = "Conta por omissão" },
+  { en = "Where: 18, then 19, then 20", pt = "Onde: 18, depois 19, depois 20" },
+]
+rows = [
+  [
+    { en = "clients", pt = "clientes" },
+    { en = "`property_account_receivable_id` in the template (18 and 19), `receivable_account_id` in the company (20)", pt = "`property_account_receivable_id` no molde (18 e 19), `receivable_account_id` na empresa (20)" },
+  ],
+  [
+    { en = "suppliers", pt = "fornecedores" },
+    { en = "`property_account_payable_id` in the template (18 and 19), `payable_account_id` in the company (20)", pt = "`property_account_payable_id` no molde (18 e 19), `payable_account_id` na empresa (20)" },
+  ],
+  [
+    { en = "sales", pt = "vendas" },
+    { en = "`property_account_income_categ_id` in the template (18), `income_account_id` in the company (19 and 20)", pt = "`property_account_income_categ_id` no molde (18), `income_account_id` na empresa (19 e 20)" },
+  ],
+  [
+    { en = "purchases", pt = "compras" },
+    { en = "`property_account_expense_categ_id` in the template (18), `expense_account_id` in the company (19 and 20)", pt = "`property_account_expense_categ_id` no molde (18), `expense_account_id` na empresa (19 e 20)" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "run"
+id = "journals"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### models/template_ao.py
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5'}
+
+    @template('ao', 'account.journal')
+    def _get_ao_account_journal(self):
+        return {'bank': {'default_account_id': 'pgc_43'}}
+
+### data/template/account.account-ao.csv
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_43,Banco,43,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+
+### try.py
+ao = env['res.company'].create({'name': 'Cantina', 'country_id': env.ref('base.ao').id})
+env['account.chart.template'].try_loading('ao', ao, install_demo=False)
+for journal in env['account.journal'].search([
+        ('company_id', '=', ao.id), ('type', 'in', ['bank', 'cash'])]):
+    print(journal.type, journal.default_account_id.with_company(ao).code)
+
+### $ odoo 18.0
+### $ odoo 19.0
+'''
+output = '''
+$ odoo 18.0
+bank 43000
+cash 00001
+$ odoo 19.0
+bank 43000
+'''
+note.en = '''
+A journal is a notebook: one for sales, one for the bank. The template chooses the account of each one. Odoo 18 creates a cash journal too, and 19 and 20 do not, so only in 18 does the template say something about `cash`.
+'''
+note.pt = '''
+Um diário é um caderno: um para as vendas, um para o banco. O molde escolhe a conta de cada um. O Odoo 18 também cria um diário de caixa, e o 19 e o 20 não, por isso só no 18 o molde diz alguma coisa sobre o `cash`.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "where"
+question.en = "You bring a chart from Odoo 18 to Odoo 20. It loads without errors. What do you do next?"
+question.pt = "Levas um plano do Odoo 18 para o Odoo 20. Carrega sem erros. O que fazes a seguir?"
+options = [
+  { en = "Nothing, because Odoo would refuse a wrong template", pt = "Nada, porque o Odoo recusaria um molde errado" },
+  { en = "Install it twice", pt = "Instalá-lo duas vezes" },
+  { en = "Create a company, and look at the default accounts and the levels", pt = "Criar uma empresa, e ver as contas por omissão e os níveis" },
+  { en = "Change the number of digits", pt = "Mudar o número de dígitos" },
+]
+answer = 2
+why.en = "Odoo leaves out in silence what it does not know. Only a test that reads the accounts can tell you."
+why.pt = "O Odoo deixa de fora, em silêncio, o que não conhece. Só um teste que lê as contas to pode dizer."
+
+[[unit.step.lesson]]
+kind = "note"
+id = "sources"
+tone = "warning"
+md.en = '''
+A chart is law, so the course says what it could not confirm. The account 27 is not in the module, and 14 has no accounts below it, until they are checked in the Diário da República. The PGC has no accounts for the taxes that you withhold: 34.9.1 to 34.9.4 are a choice of this module.
+'''
+md.pt = '''
+Um plano de contas é lei, por isso o curso diz o que não conseguiu confirmar. A conta 27 não está no módulo, e a 14 não tem contas por baixo, até serem verificadas no Diário da República. O PGC não tem contas para os impostos retidos: as 34.9.1 a 34.9.4 são uma escolha deste módulo.
+'''

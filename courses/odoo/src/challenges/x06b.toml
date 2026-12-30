@@ -1,0 +1,176 @@
+id = "prices-of-the-user"
+task = "complete"
+title = "The prices belong to the user"
+title_pt = "Os preços são do utilizador"
+points = 30
+difficulty = 3
+main = "cantina/data/dishes.xml"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 4
+message = "The kind comes from the file at each update, and the dishes keep what the user wrote."
+intro = "An update must not delete the work of the user."
+intro_pt = "Uma actualização não pode apagar o trabalho do utilizador."
+instructions = '''
+**Complete** `cantina/data/dishes.xml`. It must bring:
+
+- a kind with the id `kind_main` and the name `Main dish`. An update writes it again from the file;
+- a dish `funge`: name `Funge`, price `2500`, kind `kind_main`;
+- a dish `muamba`: name `Muamba`, price `3500`, kind `kind_main`, and `ready` is false;
+- the two dishes belong to the user: an update never changes them again;
+- Angola (`base.ao`) gets the text `NIF` in the field `vat_label`.
+'''
+instructions_pt = '''
+**Completa** o `cantina/data/dishes.xml`. Tem de trazer:
+
+- um tipo com o id `kind_main` e o nome `Main dish`. Uma actualização volta a escrevê-lo a partir do ficheiro;
+- um prato `funge`: nome `Funge`, preço `2500`, tipo `kind_main`;
+- um prato `muamba`: nome `Muamba`, preço `3500`, tipo `kind_main`, e o `ready` é falso;
+- os dois pratos são do utilizador: uma actualização nunca mais os muda;
+- Angola (`base.ao`) fica com o texto `NIF` no campo `vat_label`.
+'''
+hints = [
+  { en = "Put the two dishes inside `<data noupdate=\"1\">`, and the other records outside it.", pt = "Põe os dois pratos dentro de `<data noupdate=\"1\">`, e os outros registos fora." },
+  { en = "`False` is a Python value: `<field name=\"ready\" eval=\"False\"/>`.", pt = "`False` é um valor de Python: `<field name=\"ready\" eval=\"False\"/>`." },
+]
+explanation = '''
+A record outside `noupdate` is part of the program: the file always wins. A record inside it is only a first value: after the installation it belongs to the user.
+'''
+tests = '''
+from odoo.tests import TransactionCase, tagged
+from odoo.tools import convert_file
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    def setUp(self):
+        super().setUp()
+        self.kind = self.env.ref('cantina.kind_main')
+        self.funge = self.env.ref('cantina.funge')
+        self.muamba = self.env.ref('cantina.muamba')
+
+    def _update(self):
+        convert_file(self.env, 'cantina', 'data/dishes.xml', {}, mode='update')
+        self.env.invalidate_all()
+
+    def test_records(self):
+        self.assertEqual(self.kind.name, 'Main dish')
+        self.assertEqual((self.funge.name, self.funge.price, self.funge.ready), ('Funge', 2500, True))
+        self.assertEqual((self.muamba.name, self.muamba.price, self.muamba.ready), ('Muamba', 3500, False))
+        self.assertEqual(self.funge.kind_id | self.muamba.kind_id, self.kind)
+
+    def test_angola(self):
+        self.assertEqual(self.env.ref('base.ao').vat_label, 'NIF')
+
+    def test_the_dishes_belong_to_the_user(self):
+        self.funge.price = 9000
+        self.muamba.write({'ready': True, 'price': 9500})
+        self._update()
+        self.assertEqual((self.funge.price, self.muamba.price, self.muamba.ready), (9000, 9500, True))
+
+    def test_the_kind_belongs_to_the_module(self):
+        self.kind.name = 'Other'
+        self._update()
+        self.assertEqual(self.kind.name, 'Main dish')
+'''
+
+[starter]
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'security/@@access@@',
+        'data/dishes.xml',
+    ],
+}
+'''
+"cantina/models.py" = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+    ready = fields.Boolean(default=True)
+    kind_id = fields.Many2one('cantina.kind')
+
+
+class Kind(models.Model):
+    _name = 'cantina.kind'
+    _description = 'Kind'
+
+    name = fields.Char(required=True)
+'''
+"cantina/data/dishes.xml" = '''
+<odoo>
+    <record id="kind_main" model="cantina.kind">
+        <field name="name">Main dish</field>
+    </record>
+    <!-- the two dishes, and Angola -->
+</odoo>
+'''
+
+[solution]
+"cantina/data/dishes.xml" = '''
+<odoo>
+    <record id="kind_main" model="cantina.kind">
+        <field name="name">Main dish</field>
+    </record>
+    <data noupdate="1">
+        <record id="funge" model="cantina.dish">
+            <field name="name">Funge</field>
+            <field name="price">2500</field>
+            <field name="kind_id" ref="kind_main"/>
+        </record>
+        <record id="muamba" model="cantina.dish">
+            <field name="name">Muamba</field>
+            <field name="price">3500</field>
+            <field name="ready" eval="False"/>
+            <field name="kind_id" ref="kind_main"/>
+        </record>
+    </data>
+    <record id="base.ao" model="res.country">
+        <field name="vat_label">NIF</field>
+    </record>
+</odoo>
+'''
+
+[vars."18.0"]
+access = "ir.model.access.csv"
+
+[series."18.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish_user,model_cantina_dish,base.group_user,1,1,1,1
+kind_user,kind_user,model_cantina_kind,base.group_user,1,1,1,1
+'''
+
+[vars."19.0"]
+access = "ir.model.access.csv"
+
+[series."19.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish_user,model_cantina_dish,base.group_user,1,1,1,1
+kind_user,kind_user,model_cantina_kind,base.group_user,1,1,1,1
+'''
+
+[vars."20.0"]
+access = "ir.access.csv"
+
+[series."20.0".starter]
+"cantina/security/ir.access.csv" = '''
+id,name,model_id,group_id/id,operation,domain
+dish_user,dish_user,cantina.dish,base.group_user,crud,
+kind_user,kind_user,cantina.kind,base.group_user,crud,
+'''

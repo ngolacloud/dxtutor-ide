@@ -1,0 +1,211 @@
+id = "levels-of-the-iva"
+task = "complete"
+title = "The levels of the IVA"
+title_pt = "Os níveis do IVA"
+points = 30
+difficulty = 4
+main = "cantina/data/template/account.account-ao.csv"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 3
+timeout_secs = 900
+message = "The two accounts of the IVA are inside their level, and that level is inside 34.5."
+intro = "Two accounts, and the levels above them."
+intro_pt = "Duas contas, e os níveis por cima delas."
+instructions = '''
+**Complete** the chart with the IVA. Add to `account.account-ao.csv` two accounts that the canteen uses:
+
+| Id | Name | Type |
+|---|---|---|
+| `pgc_34521` | `IVA dedutível – Existências` | `asset_current` |
+| `pgc_34531` | `IVA liquidado – Operações gerais` | `liability_current` |
+
+Then add their levels. In Odoo {major} they are {levels}.
+'''
+instructions_pt = '''
+**Completa** o plano com o IVA. Acrescenta ao `account.account-ao.csv` duas contas que a cantina usa:
+
+| Id | Nome | Tipo |
+|---|---|---|
+| `pgc_34521` | `IVA dedutível – Existências` | `asset_current` |
+| `pgc_34531` | `IVA liquidado – Operações gerais` | `liability_current` |
+
+Depois acrescenta os níveis delas. No Odoo {major} são {levels}.
+'''
+hints = [
+  { en = "The code of 34.5.2.1 is `34521`: the same digits, without dots.", pt = "O código da 34.5.2.1 é `34521`: os mesmos dígitos, sem pontos." },
+  { en = "A level has a short code: `345`, `3452`, `3453`.", pt = "Um nível tem um código curto: `345`, `3452`, `3453`." },
+]
+explanation = '''
+Until Odoo 19 a level is an `account.group`, found by the first digits of the code. In Odoo 20 it is an account that is not active, and the ones below point to it.
+'''
+tests = '''
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company = cls.env['res.company'].create({
+            'name': 'Check', 'country_id': cls.env.ref('base.ao').id})
+        cls.env['account.chart.template'].try_loading('ao', cls.company, install_demo=False)
+        cls.env = cls.env(context=dict(cls.env.context, allowed_company_ids=cls.company.ids))
+
+    def _ref(self, name):
+        return self.env.ref('account.%s_%s' % (self.company.id, name))
+
+    def _levels(self, name):
+        account = self._ref(name)
+        return @@levels_test@@
+
+    def test_accounts(self):
+        found = [(self._ref(n).code, self._ref(n).account_type) for n in ('pgc_34521', 'pgc_34531')]
+        self.assertEqual(found, [('34521', 'asset_current'), ('34531', 'liability_current')])
+
+    def test_levels(self):
+        self.assertEqual(self._levels('pgc_34521'), ('IVA dedutível', 'IVA'))
+        self.assertEqual(self._levels('pgc_34531'), ('IVA liquidado', 'IVA'))
+
+    def test_clients_stay(self):
+        self.assertEqual(self._levels('pgc_31121')[0], 'Clientes')
+'''
+
+[starter]
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'countries': ['ao'],
+    'depends': ['account'],
+}
+'''
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/models/__init__.py" = '''
+from . import template_ao
+'''
+"cantina/models/template_ao.py" = '''
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5'}
+
+    @template('ao', 'res.company')
+    def _get_ao_res_company(self):
+        return {self.env.company.id: {'account_fiscal_country_id': 'base.ao'}}
+'''
+"cantina/data/template/account.account-ao.csv" = '''
+id,name,code,account_type,reconcile
+pgc_31121,Clientes nacionais,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_4311,Banco,4311,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+'''
+
+[solution]
+
+[vars."18.0"]
+levels = "three **groups** in `account.group-ao.csv`: 34.5 `IVA`, 34.5.2 `IVA dedutível` and 34.5.3 `IVA liquidado`, with the ids `group_345`, `group_3452` and `group_3453`. Look at the group of the clients, which is already there"
+levels_test = "account.group_id.name, account.group_id.parent_id.name"
+
+[vars_pt."18.0"]
+levels = "três **grupos** no `account.group-ao.csv`: 34.5 `IVA`, 34.5.2 `IVA dedutível` e 34.5.3 `IVA liquidado`, com os ids `group_345`, `group_3452` e `group_3453`. Vê o grupo dos clientes, que já lá está"
+
+[series."18.0".starter]
+"cantina/data/template/account.group-ao.csv" = '''
+id,name,code_prefix_start
+group_31,Clientes,31
+'''
+
+[series."18.0".solution]
+"cantina/data/template/account.account-ao.csv" = '''
+id,name,code,account_type,reconcile
+pgc_31121,Clientes nacionais,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_4311,Banco,4311,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+pgc_34521,IVA dedutível – Existências,34521,asset_current,False
+pgc_34531,IVA liquidado – Operações gerais,34531,liability_current,False
+'''
+"cantina/data/template/account.group-ao.csv" = '''
+id,name,code_prefix_start
+group_31,Clientes,31
+group_345,IVA,345
+group_3452,IVA dedutível,3452
+group_3453,IVA liquidado,3453
+'''
+
+[vars."19.0"]
+levels = "three **groups** in `account.group-ao.csv`: 34.5 `IVA`, 34.5.2 `IVA dedutível` and 34.5.3 `IVA liquidado`, with the ids `group_345`, `group_3452` and `group_3453`. Look at the group of the clients, which is already there"
+levels_test = "account.group_id.name, account.group_id.parent_id.name"
+
+[vars_pt."19.0"]
+levels = "três **grupos** no `account.group-ao.csv`: 34.5 `IVA`, 34.5.2 `IVA dedutível` e 34.5.3 `IVA liquidado`, com os ids `group_345`, `group_3452` e `group_3453`. Vê o grupo dos clientes, que já lá está"
+
+[series."19.0".starter]
+"cantina/data/template/account.group-ao.csv" = '''
+id,name,code_prefix_start
+group_31,Clientes,31
+'''
+
+[series."19.0".solution]
+"cantina/data/template/account.account-ao.csv" = '''
+id,name,code,account_type,reconcile
+pgc_31121,Clientes nacionais,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_4311,Banco,4311,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+pgc_34521,IVA dedutível – Existências,34521,asset_current,False
+pgc_34531,IVA liquidado – Operações gerais,34531,liability_current,False
+'''
+"cantina/data/template/account.group-ao.csv" = '''
+id,name,code_prefix_start
+group_31,Clientes,31
+group_345,IVA,345
+group_3452,IVA dedutível,3452
+group_3453,IVA liquidado,3453
+'''
+
+[vars."20.0"]
+levels = "three **accounts that are not active** in the same file: 34.5 `IVA`, 34.5.2 `IVA dedutível` and 34.5.3 `IVA liquidado`, with the ids `pgc_345`, `pgc_3452` and `pgc_3453`. The type of 34.5 and 34.5.2 is `asset_current`, and the type of 34.5.3 is `liability_current`. Each level points to the one above with `parent_id`. Look at the level of the clients, which is already there"
+levels_test = "account.parent_id.name, account.parent_id.parent_id.name"
+
+[vars_pt."20.0"]
+levels = "três **contas não activas** no mesmo ficheiro: 34.5 `IVA`, 34.5.2 `IVA dedutível` e 34.5.3 `IVA liquidado`, com os ids `pgc_345`, `pgc_3452` e `pgc_3453`. O tipo da 34.5 e da 34.5.2 é `asset_current`, e o da 34.5.3 é `liability_current`. Cada nível aponta para o de cima com o `parent_id`. Vê o nível dos clientes, que já lá está"
+
+[series."20.0".starter]
+"cantina/data/template/account.account-ao.csv" = '''
+id,parent_id,active,name,code,account_type,reconcile
+pgc_31,,False,Clientes,31,asset_receivable,
+pgc_31121,pgc_31,True,Clientes nacionais,31121,asset_receivable,True
+pgc_32121,,True,Fornecedores,32121,liability_payable,True
+pgc_4311,,True,Banco,4311,asset_cash,False
+pgc_6131,,True,Vendas,6131,income,False
+'''
+
+[series."20.0".solution]
+"cantina/data/template/account.account-ao.csv" = '''
+id,parent_id,active,name,code,account_type,reconcile
+pgc_31,,False,Clientes,31,asset_receivable,
+pgc_31121,pgc_31,True,Clientes nacionais,31121,asset_receivable,True
+pgc_32121,,True,Fornecedores,32121,liability_payable,True
+pgc_4311,,True,Banco,4311,asset_cash,False
+pgc_6131,,True,Vendas,6131,income,False
+pgc_345,,False,IVA,345,asset_current,
+pgc_3452,pgc_345,False,IVA dedutível,3452,asset_current,
+pgc_3453,pgc_345,False,IVA liquidado,3453,liability_current,
+pgc_34521,pgc_3452,True,IVA dedutível – Existências,34521,asset_current,False
+pgc_34531,pgc_3453,True,IVA liquidado – Operações gerais,34531,liability_current,False
+'''
