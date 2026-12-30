@@ -904,7 +904,8 @@ As lições pedem o avaliador 0.14.0, desta fatia: a imagem dele tem de ser publ
 Nove lições em inglês e pt-AO (36 programas): os quatro campos, um Pod, volumes, redes e etiquetas, Config e Secret, réplicas e Jobs,
 compose, a ordem de arranque e uma Stack. Dezoito desafios novos, dois por unidade (corrigir e completar); os nove projectos que já lá
 estavam mantêm o id, as verificações, a solução e os pontos, com o enunciado em português e dicas. Saíram os passos de conceito,
-os textos de conceitos e os exercícios de copiar: o curso continua com 9 unidades e 36 passos. O plugin passa à 2.1.0 (por publicar).
+os textos de conceitos e os exercícios de copiar: o curso continua com 9 unidades e 36 passos. O plugin passa à 2.1.0 (por publicar) e a imagem
+ao avaliador 0.14.0, publicado a 2026-12-30.
 
 As saídas e os erros das lições são os do Delonix 0.2.1 verdadeiro. Duas coisas que o próprio Delonix deixa passar em
 silêncio ficam anotadas para o projecto dele: um campo desconhecido em `metadata` (`lables:`) desaparece, do que a lição das redes
