@@ -758,6 +758,39 @@ on the learner's) so the learner's own `tests/` stays theirs. An Enterprise step
 read-only); otherwise it is skipped with the reason. The official course (`courses/odoo/`) is
 generated from real module files by `scripts/build-odoo-course.py`.
 
+#### Programs in an Odoo lesson
+
+In an Odoo course (`dxtutor-grade` 0.15.0 or later) a program of a lesson is one text: the files of a module, and what to try in it.
+
+```python
+from odoo import fields, models
+
+class Dish(models.Model):
+    _name = "cantina.dish"
+    _description = "Dish"
+
+    name = fields.Char(required=True)
+
+### try.py
+dish = env["cantina.dish"].create({"name": "Funge"})
+print(dish.name)
+
+### $ odoo 19.0
+```
+
+- The module is always called `cantina`. What comes before the first `### ` is its `__manifest__.py` if it starts with `{`, its
+  `views.xml` if it starts with `<`, and its `models.py` otherwise; `### <path>` starts another file.
+- dxtutor writes the `__manifest__.py` (it depends on `base`, and loads the XML and CSV files in the order of the text) and
+  the `__init__.py` files that the program does not have. Write them yourself when they are what the lesson shows, or when the
+  module depends on something else.
+- `try.py` is not part of the module: it runs in Odoo's console (`odoo shell`) after the installation, and what it prints is the
+  output of the program. Without it, the output says that the module was installed; with files in `tests/`, that the tests passed.
+- `### $ odoo <version>` chooses one of the versions of the course; with several, the program runs in each one, with the command above
+  each output. Without it, 19.0. **Odoo changes between versions**: run each program in all of them, and name the versions when
+  it does not work the same in all.
+- A run takes about ten seconds per version. Warnings are shown and do not fail the program. An error shows only the lines of
+  the module and Odoo's last message.
+
 ### Ids
 
 Step ids must be unique across **all** installed courses of the same language, because grading

@@ -66,8 +66,11 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K9b | Dxjs: 7 a 12 (um store em módulos, queries, formulários, templates, componentes, a app) | 6 | feita (#687, 2026-12-29); provas abaixo |
 | K9c | Seiva: as 7 unidades (domínio, portas, casos de uso, contrato, web, cinco crates) | 7 | feita (#688, 2026-12-29); provas abaixo |
 | K9d1 | Delonix: o «Correr» das lições mostra o que o Delonix lê (avaliador 0.14.0) | código | feita (#689, 2026-12-29); provas abaixo |
-| K9d2 | Delonix: as 9 unidades (manifestos, Pods, volumes, redes, segredos, réplicas, compose, Stack) | 9 | em PR (2026-12-29); provas abaixo |
-| K10 | Odoo | 15 | por fazer |
+| K9d2 | Delonix: as 9 unidades (manifestos, Pods, volumes, redes, segredos, réplicas, compose, Stack) | 9 | feita (#692, 2026-12-30); provas abaixo |
+| K10a | Odoo: o «Correr» das lições instala o módulo num Odoo a sério (avaliador 0.15.0) | código | em PR (2026-12-30); provas abaixo |
+| K10b | Odoo: 1 a 5 (anatomia de um módulo, modelos, vistas, segurança, wizards) | 5 | por fazer |
+| K10c | Odoo: 6 a 10 (dados, localização, plano de contas, impostos, posições fiscais) | 5 | por fazer |
+| K10d | Odoo: 11 a 15 (NIF, recursos humanos, feriados, processamento de salários, testes e versões) | 5 | por fazer |
 
 ## Validação
 
@@ -919,6 +922,32 @@ avisa, e o `valueFrom` do `env` de um Pod passa a um texto vazio.
 3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
 4. **Ao vivo:** não se aplica à fatia; publicar o plugin é uma ordem do dono. Por correr: a imagem do curso com o avaliador 0.14.0
    publicado; o CI constrói-a.
+
+### K10a — As lições de Odoo correm (2026-12-30)
+
+O «Correr» de uma lição de Odoo só confirmava que o ficheiro estava bem escrito. Por decisão do dono (2026-12-30), instala o módulo num
+Odoo a sério, no contentor do curso, com o PostgreSQL da imagem, como os desafios.
+
+- **O programa** (`tutor_core::odoolesson`) é um só texto com os ficheiros do módulo `cantina`; o `try.py` corre na consola do Odoo depois
+  da instalação. O manifesto e os `__init__.py` que faltam escreve-os o dxtutor, para a lição mostrar só o que ensina.
+- **A corrida** (`tutor_eval::odoo_lesson`) demora uns 10 segundos por versão. Um erro mostra só as linhas do módulo e a mensagem final
+  do Odoo. Os avisos mostram-se e não reprovam.
+- **As versões** (pedido do dono, 2026-12-30): o 18, o 19 e o 20 diferem no Python, nas vistas, nos wizards, nas ACL e noutros sítios.
+  `### $ odoo <série>` escolhe a versão, e um programa pode correr em várias, uma a seguir à outra. Regra das lições: cada
+  programa corre nas três antes de se gravar; o que não serve para todas diz quais, e a lição mostra a forma das outras.
+
+A K10 divide-se em K10a (o código), K10b (1 a 5), K10c (6 a 10) e K10d (11 a 15). As lições pedem o avaliador 0.15.0, desta fatia,
+cuja publicação é uma ordem do dono.
+
+1. **Testes automáticos:** `cargo test` do `tutor-core`, do `tutor-plugins`, do `tutor-grade`, do `tutor-course-env` e do
+   `tutor-eval`: 720 passaram, e uma falha só desta máquina (`real_tools_run_offline_in_the_sandbox_when_installed`, que pede o
+   Delonix); arch, clippy e fmt a 0.
+2. **Auto-teste na app real:** não se aplica: a app não muda; a corrida é do avaliador, no contentor do curso.
+3. **e2e:** não se aplica: a UI não muda.
+4. **Ao vivo:** feita a 2026-12-30, com o OK do dono para a descarga: as três imagens oficiais que o curso fixa, com o PostgreSQL 17, sem
+   rede e com o utilizador do curso. Pelo caminho do avaliador, programas certos e errados (modelo, vista, erro de escrita, regra
+   antiga, testes, ACL) no 18, no 19 e no 20, um programa nas três versões seguidas e um que depende da contabilidade. Os
+   desafios das unidades 1 e 4 do curso, que usam o mesmo arranque, continuam a passar nas três versões. Por provar: o avaliador publicado.
 
 ## Riscos
 

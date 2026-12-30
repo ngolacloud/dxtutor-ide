@@ -170,7 +170,11 @@ cpp, sql.
   Kubernetes** (K8a; `tutor_core::kubelesson` lê o programa, `tutor_eval::kube_lesson` corre-o) só usa o cluster de prática se
   tiver um comando dele; sem nenhum, o leitor do dxtutor (`tutor_core::manifest`: esquema da v1.36 e referências entre os
   objectos do programa) procura os erros e o `kubectl kustomize` mostra o que se enviaria. O `get` sem `-o` e com `-o jsonpath`
-  é só das lições: o `check_live` recusa-o num `[[live]]`. **O de uma lição do Delonix** (K9d1; `tutor_core::delonixlesson` lê o
+  é só das lições: o `check_live` recusa-o num `[[live]]`. **O de uma lição de Odoo** (K10a; `tutor_core::odoolesson`
+  lê o programa, `tutor_eval::odoo_lesson` corre-o) instala o módulo `cantina` num Odoo a sério, no contentor do curso, e corre o `try.py`
+  na consola dele; o manifesto e os `__init__.py` que faltam escreve-os o dxtutor, e `### $ odoo <série>` escolhe a versão (omissa: 19.0;
+  várias: uma a seguir à outra). GOTCHA: o 18, o 19 e o 20 diferem no Python, nas vistas, nos wizards e nas ACL
+  (`courses/odoo/VERSIONS.md`): um programa corre-se nos três antes de se gravar, e o que não serve para todos diz quais. **O de uma lição do Delonix** (K9d1; `tutor_core::delonixlesson` lê o
   programa, `tutor_eval::delonix_lesson` corre-o) corre os dois comandos das verificações, `manifest render` e `compose config`, com a
   mesma caixa e as mesmas guardas; nada fala com o motor. As unidades
   12–18 do Kubernetes são **ao vivo** (`tutor_core::livecheck`: `apply`, `get -o json|yaml`, `rollout status|undo|history`,
@@ -180,7 +184,7 @@ cpp, sql.
   o cluster nem é tocado. As imagens de prática são o `[build] dependencies` (`registo/repo:tag@sha256`,
   `CacheKind::Images`/`Cluster`), puxadas pelo digest no «Prepare course»; a avaliação nunca puxa. Ferramenta em falta
   = erro com o que instalar. Testes: `cargo test -p tutor-core toolcheck tool_course podcmd containerfile livecheck kubelesson delonixlesson manifest`,
-  `-p tutor-eval tool_runner engine_proxy container_lesson kube_lesson delonix_lesson`, `-p tutor-course-env`, `-p tutor-plugins --test tool_courses`,
+  `-p tutor-eval tool_runner engine_proxy container_lesson kube_lesson delonix_lesson odoo_lesson`, `-p tutor-course-env`, `-p tutor-plugins --test tool_courses`,
   `tests/learn.tools.test.ts`, `tests/learn.cluster.test.ts`; guia em `docs/plugins/README.md`.
 - **Curso de Odoo (Learn P3c):** `courses/odoo/` (framework `odoo`, linguagem de avaliação `odoo-module`)
   constrói o `l10n_ao` (PGC, impostos, posições fiscais, NIF, províncias) e o `l10n_ao_hr`
