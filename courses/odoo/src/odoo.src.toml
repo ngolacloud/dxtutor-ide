@@ -197,313 +197,104 @@ Um wizard é uma pequena janela que pergunta alguma coisa e depois faz o trabalh
 [[unit]]
 id = "od-u6-data"
 title = "Data files"
-level = "intermediate"
-difficulty = 3
-intro = "Records loaded from XML and CSV, with external ids — and noupdate seeds."
-concepts = '''
-A module ships **records** in data files listed in `data` (loaded at install and update, in order)
-or `demo` (only with demo data). Two formats:
-
-- **XML** — `<record id="state_ao_cab" model="res.country.state">` with `<field>`s; `ref="…"`
-  points to another record by external id, `eval="…"` evaluates Python (a list, a date);
-- **CSV** — named after the model (`res.country.state.csv`); the header names the fields,
-  `country_id:id` means "the external id of the country".
-
-An `id` becomes an **external id** (`l10n_ao.state_ao_cab`, in `ir.model.data`): later updates and
-other modules find the record by it. A record of another module is changed by its full id
-(`<record id="base.ao" model="res.country">`).
-
-**`noupdate`.** In `<odoo noupdate="1">` the records are created once and never rewritten by an
-update: a *seed* the user owns. Without it, every update rewrites them from the file and undoes
-what the user changed. **This module's rule:** legal values the person responsible may need to
-correct (exemption mentions, rates, tables, holidays) are seeds with `noupdate="1"` and their
-source; structure that must follow the code (views, menus, access) is not.
-
-**Angola's provinces.** Odoo ships no `res.country.state` for Angola. Lei n.º 14/24, de 5 de
-Setembro, creates **21 provinces**: Cabinda, Zaire, Uíge, Bengo, Luanda, Icolo e Bengo,
-Cuanza-Norte, Cuanza-Sul, Malanje, Lunda-Norte, Lunda-Sul, Moxico, Moxico Leste, Bié, Huambo,
-Benguela, Namibe, Huíla, Cunene, Cubango and Cuando. ISO 3166-2:AO still has 18 codes: the 17
-unchanged provinces keep theirs (CAB, ZAI, UIG, BGO, LUA, CNO, CUS, MAL, LNO, LSU, MOX, BIE, HUA,
-BGU, NAM, HUI, CNN), and the four of 2024 have none — the module uses the national codes of Lei
-n.º 8/25 (IBE, MLE, CGO, CDO) rather than invent ISO codes, and never `CCU` (ISO's abolished Cuando
-Cubango) for Cubango.
-
-**The AGT exemption table** (Decreto Executivo n.º 683/25, Anexo I, Tabelas 4 and 5), mentions as
-published:
-
-| Codes | Mention |
-|---|---|
-| M10–M17, M19–M21 | Isento nos termos da alínea a) … h), j) … l) do n.º 1 do artigo 12.º do CIVA |
-| M18 | Isento nos termos da alínea i) do n.º 1 artigo 12.º do CIVA |
-| M22–M24 | Isento nos termos da alínea m) / n) / o) do artigo 12.º do CIVA |
-| M30–M38 | Isento nos termos da alínea a) … i) do artigo 15.º do CIVA |
-| M80–M84 | Isento nos termos da alínea a) … e) do n.º 1 do artigo 14.º |
-| M85, M86 | Isento nos termos da alínea a) / b) do n.º 2 do artigo 14.º |
-| M90–M93 | Isento nos termos da alínea a) … d) do n.º 1 do artigo 16.º |
-| M00 | IVA– Regime Simplificado |
-| M02 | Transmissão de bens e serviço não sujeita |
-| M04 | IVA – Regime de Exclusão |
-| S01 | Isento nos termos do CIS |
-| S02 | Isento nos termos do Artigo 28.º do CBF |
-| S03 | Isento nos termos do Artigo 40.º do CBF |
-
-M10 and M16 cite provisions that Lei n.º 14/23 revoked (food is now taxed at 5%; gambling): the
-table still lists them, so the module keeps them with a note. The annex numbers quoted inside the
-CIVA do not match the annex titles; the course follows the titles.
-
-Official docs: https://www.odoo.com/documentation/18.0/developer/reference/backend/data.html
-(and `/19.0/`, `/20.0/`).
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "od-d6-state-csv"
-title = "Provinces as CSV"
-points = 10
-difficulty = 1
-placeholder_policy = "shown"
 intro = '''
-A CSV data file: header, external ids, a reference by id.
+A module can bring its own records: countries, codes, taxes, menus. In this unit you write them in CSV and in XML, you give each one a name that never changes, and you decide which ones the user owns.
 '''
-prompt = '''
-Type the first lines of `res.country.state.csv`.
-'''
-target = '''
-id,country_id:id,name,code
-state_ao_cab,base.ao,Cabinda,CAB
-state_ao_ibe,base.ao,Icolo e Bengo,IBE
-'''
-line_comments = [
-  "Field names; :id means an external id.",
-  "Cabinda, with its ISO 3166-2 code.",
-  "A 2024 province, with its Lei n.º 8/25 code (ISO has none yet).",
-]
-explanation = "The file name gives the model; each row's id becomes `l10n_ao.state_ao_…`."
+difficulty = 3
+level = "intermediate"
 
+[unit.pt]
+title = "Ficheiros de dados"
+intro = '''
+Um módulo pode trazer os seus registos: países, códigos, impostos, menus. Nesta unidade escreves-os em CSV e em XML, dás a cada um um nome que nunca muda, e decides quais são do utilizador.
+'''
+
+#@lesson u6
+#@challenge x06a
+#@challenge x06b
 #@challenge s06
 
 # ─────────────────────────────────────────────────────────────────────────────────────────────
 [[unit]]
 id = "od-u7-localization"
 title = "Localization patterns"
-level = "intermediate"
-difficulty = 3
-intro = "What a native localization contains, and what it leaves to other modules."
-concepts = '''
-Odoo's localizations share one shape (read in `l10n_mz`, `l10n_pt` and `l10n_br` of each version):
-
-| Part | Where | Notes |
-|---|---|---|
-| manifest with `countries` and `auto_install: ['account']` | `__manifest__.py` | the module installs itself for the country's companies |
-| a **chart template** | `models/template_<cc>.py` + `data/template/*.csv` | loaded per company, not at install |
-| tax groups, taxes, fiscal positions | `data/template/` CSVs | records of each company that loads the chart |
-| a tax report (`account.report`) | `data/*.xml` | tax tags on repartition lines — **not in this course** (no reports) |
-| partner identification (`check_vat_<cc>`) | `models/res_partner.py` | `base_vat` in 18/19, `base` in 20 |
-| country data (states, VAT label) | `data/` | |
-| demo company | `demo/` | |
-| HR, payroll, e-invoicing | separate modules (`l10n_<cc>_hr`, `l10n_<cc>_hr_payroll`, `l10n_<cc>_edi`) | each with its own dependencies |
-
-**Templates are data, too.** Since Odoo 17 a chart is not loaded at install: the module registers a
-*template* (`@template('ao')`) and a company loads it when it chooses its chart
-(`account.chart.template.try_loading('ao', company)`). One database can hold several companies,
-each with its own copy of the accounts and taxes; the template's records get the company id in their
-external ids.
-
-**What l10n_ao leaves out** — the AGT-certified invoicing layer (Decreto Executivo n.º 74/19,
-Decreto Presidencial n.º 312/18 and n.º 71/25, Decreto Executivo n.º 683/25): the RSA–SHA-1
-signature and hash chain of each invoice, the printed hash characters and certificate number, SAF-T
-AO 1.01_01 exports, electronic invoices sent to AGT, series created by AGT, the QR code and the
-60-day block. Those are obligations of a certified software producer; a separate module
-(`l10n_ao_edi`) would add them on top of these taxes and exemption codes.
-
-**Accounting reports and IFRS.** Non-financial companies use the PGC (Decreto n.º 82/01); banks
-apply full IFRS (Aviso BNA n.º 6/16) and insurers a new IFRS-based chart from 2027 (Norma
-Regulamentar ARSEG n.º 1/26). An IFRS adoption law for the other sectors was announced for 2027 but
-not published at the time of writing, so the module ships the PGC only and the course explains
-where an IFRS chart would be a second template (`@template('ao_ifrs', …)` with `parent`).
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "od-d7-template"
-title = "The skeleton of a chart template"
-points = 10
-difficulty = 2
-placeholder_policy = "shown"
 intro = '''
-`account.chart.template` and the `@template` decorator.
+A localization is the module that teaches Odoo the rules of one country. In this unit you see what is inside one, how Odoo chooses it alone, and how a chart of accounts reaches a company.
 '''
-prompt = '''
-Type the skeleton of `models/template_ao.py`.
+difficulty = 3
+level = "intermediate"
+
+[unit.pt]
+title = "Como é feita uma localização"
+intro = '''
+Uma localização é o módulo que ensina ao Odoo as regras de um país. Nesta unidade vês o que há dentro de uma, como o Odoo a escolhe sozinho, e como um plano de contas chega a uma empresa.
 '''
-target = '''
-from odoo import models
-from odoo.addons.account.models.chart_template import template
 
-
-class AccountChartTemplate(models.AbstractModel):
-    _inherit = 'account.chart.template'
-
-    @template('ao')
-    def _get_ao_template_data(self):
-        return {'code_digits': '5'}
-'''
-line_comments = [
-  "models.AbstractModel: no table of its own.",
-  "The decorator that registers template data.",
-  "",
-  "",
-  "Extend the abstract chart template model.",
-  "",
-  "",
-  "Data of the 'ao' template (the code is the country).",
-  "The width account codes are padded to.",
-]
-explanation = "Other methods use `@template('ao', 'res.company')`, `@template('ao', 'account.journal')`…; the CSVs in `data/template/` are found by name."
+#@lesson u7
+#@challenge x07a
+#@challenge x07b
 
 # ─────────────────────────────────────────────────────────────────────────────────────────────
 [[unit]]
 id = "od-u8-chart"
-title = "The PGC chart template"
-level = "advanced"
+title = "The chart of accounts"
+intro = '''
+You bring the Angolan chart of accounts, the PGC, to Odoo: the codes, the levels, and the accounts that Odoo uses when nobody chooses one. The last two are written differently in 18, 19 and 20.
+'''
 difficulty = 4
-intro = "The Plano Geral de Contabilidade as an Odoo chart, in three versions."
-concepts = '''
-**The PGC.** Decreto n.º 82/01, de 16 de Novembro, approves the Plano Geral de Contabilidade,
-mandatory for commercial companies and public companies (art. 2.º; banks and insurers have their
-own). Classes 1–8 are mandatory: 1 Meios fixos e investimentos, 2 Existências, 3 Terceiros,
-4 Meios monetários, 5 Capital e reservas, 6 Proveitos e ganhos por natureza, 7 Custos e perdas por
-natureza, 8 Resultados. Decreto Presidencial n.º 180/19 (arts. 20.º–22.º) added the IVA accounts:
-34.5 IVA (34.5.1 suportado, 34.5.2 dedutível, 34.5.3 liquidado, 34.5.4 regularizações, 34.5.5
-apuramento, 34.5.6 a pagar, 34.5.7 a recuperar, 34.5.8 reembolsos pedidos, 34.5.9 liquidações
-oficiosas), 34.6, 63.5 and 75.3.1.2.
+level = "advanced"
 
-**PGC codes in Odoo.** Odoo pads account codes with zeros to the template's `code_digits`, so the
-module writes the PGC codes without dots and uses `code_digits = '5'`: 31.1.2.1 Clientes – Não grupo
-– Nacionais is `31121`, 51 Capital is `51000`, 34.5.3.1 IVA liquidado – Operações gerais is
-`34531`. The Odoo account types are a module decision, not law: 31.1.x receivable, 32.1.x payable,
-43/45 bank and cash, 61/62 income, 71/72/75 expense, 81 retained earnings, 88 current-year earnings.
-
-**Left out until confirmed.** Account 27 and the sub-accounts of 14 were extracted from a two-column
-PDF and must be checked against a Diário da República scan: 14 is there without sub-accounts, 27 is
-not there. There are no official PGC codes for withholdings payable; the module develops 34.9
-(Outros impostos) into 34.9.1–34.9.4 as a **convention**, documented as such.
-
-**The hierarchy, by version:**
-
-| | Odoo 18 and 19 | Odoo 20 |
-|---|---|---|
-| hierarchy | `account.group` (`account.group-ao.csv`, a prefix per group) | `parent_id` on accounts: intermediate levels are **inactive accounts** |
-| CSV header | `id,name,code,account_type,reconcile` | `id,parent_id,active,name,code,account_type,reconcile` |
-
-**The defaults, by version:**
-
-| | Odoo 18 | Odoo 19 | Odoo 20 |
-|---|---|---|---|
-| receivable / payable | template data `property_account_receivable_id` / `…payable_id` | template data | company `receivable_account_id` / `payable_account_id` |
-| product income / expense | template data `property_account_income_categ_id` / `…expense_categ_id` | company `income_account_id` / `expense_account_id` | company |
-| cash journal | created by the chart | **not created** | not created |
-
-The module points the bank journal at 43.1.1 Banco (and, in 18, the cash journal at 45.1.1 Caixa);
-Odoo creates its technical accounts (suspense, outstanding receipts and payments) from the bank
-prefix `4311`, so they become 43111, 43112… The liquidity transfer account is created in 48 (Conta
-transitória).
-
-Official docs: https://www.odoo.com/documentation/18.0/developer/howtos/accounting_localization.html
-(and `/19.0/`, `/20.0/`).
+[unit.pt]
+title = "O plano de contas"
+intro = '''
+Levas o plano de contas angolano, o PGC, para o Odoo: os códigos, os níveis, e as contas que o Odoo usa quando ninguém escolhe uma. Os dois últimos escrevem-se de maneira diferente no 18, no 19 e no 20.
 '''
 
+#@lesson u8
+#@challenge x08a
+#@challenge x08b
 #@challenge s08
 
 # ─────────────────────────────────────────────────────────────────────────────────────────────
 [[unit]]
 id = "od-u9-taxes"
 title = "Taxes"
-level = "advanced"
+intro = '''
+A tax in Odoo is a record: a rate, and a list that says to which account the money goes. In this unit you write the IVA, the withholdings and the cativação, and you read the entry that an invoice makes.
+'''
 difficulty = 4
-intro = "IVA, cativação, Imposto do Selo and withholdings, as editable tax records."
-concepts = '''
-**IVA rates** (Código do IVA, art. 19.º, as republished by Lei n.º 14/23; Lei n.º 14/25 for 2026):
+level = "advanced"
 
-| Rate | Applies to |
-|---|---|
-| 14% | the general rate |
-| 7% | hotel and restaurant services (with conditions, art. 19.º n.º 2) — and the regime simplificado, on cash received |
-| 5% | food of wide consumption and agricultural inputs (Anexos I and II); from 2026 industrial equipment supplied or imported by its manufacturer |
-| 1% | the special regime of the Província de Cabinda (AO-CAB) |
-| 0% | exempt operations, each with its AGT code (M11, M13, M30…) |
-
-**Cativação** (art. 21.º): the State, local authorities and oil investment companies withhold
-**100%** of the IVA they are charged; the BNA, commercial banks, insurers and telecom operators with
-a título global unificado withhold **50%**. The supplier records the IVA liquidated in full and the
-withheld part as IVA to recover (34.5.7.2).
-
-**Reverse charge** (art. 29.º n.º 2): on services from a non-resident without a permanent
-establishment, the Angolan buyer assesses the IVA (deductible and liquidated at once: net zero).
-
-**Imposto do Selo** (Código, DLP n.º 3/14; rates as in Decreto Executivo n.º 683/25, Tabela 3):
-verba 23.3 — 1% on the receipt of credits of commercial or industrial activity (due, after Lei
-n.º 14/23, by regime-geral taxpayers whose operations are exclusively exempt); verbas 2.1 / 2.2 —
-0.1% / 0.4% on housing / commercial leases. It is a cost of the taxpayer: the tax lines are +100% to
-the payable account and −100% to the cost account.
-
-**Withholdings at source** (negative purchase taxes):
-
-| Tax | Rate | Source |
-|---|---|---|
-| Imposto Industrial on services | 6.5%, not on services up to **Kz 20 000** | Código do II, art. 67.º |
-| IRT Grupo B (self-employed) | 6.5% | CIRT, art. 16.º n.º 2 |
-| IAC | 10% (dividends, royalties, interest on deposits…) / 15% (Secção A) | Código do IAC, art. 27.º; the 5% rate was revoked from 2026 (Lei n.º 14/25, art. 41.º) |
-| Imposto Predial on rents | 15% of the gross rent (25% of the rent minus 40%) | Código do IP, arts. 10.º, 16.º, 19.º |
-
-**In Odoo**, a tax is split by **repartition lines** (a `base` line and `tax` lines, each a
-percentage of the tax amount to an account, for invoices and refunds); the positive tax lines must
-total 100% and the negative ones −100%. A **group of taxes** (`amount_type` `group`,
-`children_tax_ids`) applies several taxes together — that is how "14% with half withheld" is built.
-`account.tax.group` groups taxes on the invoice; in Odoo 18 and 19 it also holds the IVA closing
-accounts (34.5.6.1 / 34.5.7.1), which Odoo 20 removed. The tax CSV columns are the same in the three
-versions.
-
-**Not in the module:** the SAF-T tax codes (NOR/INT/RED) — no text maps them to the rates; the 7% of
-the regime simplificado — computed on cash received, not per invoice; the rest of the Imposto do
-Selo table — banks and insurers.
+[unit.pt]
+title = "Impostos"
+intro = '''
+Um imposto no Odoo é um registo: uma taxa, e uma lista que diz para que conta vai o dinheiro. Nesta unidade escreves o IVA, as retenções e a cativação, e lês o lançamento que uma factura faz.
 '''
 
+#@lesson u9
+#@challenge x09a
+#@challenge x09b
 #@challenge s09
 
 # ─────────────────────────────────────────────────────────────────────────────────────────────
 [[unit]]
 id = "od-u10-fiscal-positions"
 title = "Fiscal positions"
-level = "advanced"
+intro = '''
+The same dish has 14% of IVA for a neighbour and 0% for a client in Lisbon. A fiscal position changes the taxes for a kind of client, and Odoo 19 turned the way to write it around.
+'''
 difficulty = 4
-intro = "Swap taxes by partner: regimes, cativação, Cabinda, abroad."
-concepts = '''
-A **fiscal position** replaces taxes for some partners: a customer that withholds IVA, a supplier
-outside the general regime, a foreign customer. It is set on the partner (or found automatically by
-country, with `auto_apply`), and the invoice lines get the replaced taxes.
+level = "advanced"
 
-**The IVA regimes** (CIVA arts. 60.º–69.º-D): *exclusão* (turnover below Kz 25 000 000: no IVA,
-invoices say «IVA - Regime de Exclusão», code M04), *simplificado* (Kz 25 000 000 to 350 000 000:
-7% on receipts, invoices say «IVA - Regime Simplificado», code M00) and *geral* (Kz 350 000 000 or
-more, manufacturers above Kz 25 000 000, or by option). A supplier in the exclusão or simplificado
-regime charges no IVA, so its bills carry the 0% tax with the mention.
-
-**The mapping, by version** (read in each version's `account` and `l10n_mz`):
-
-| Odoo 18 | Odoo 19 and 20 |
-|---|---|
-| lines on the position: `account.fiscal.position.tax` (source → destination); CSV columns `tax_ids/tax_src_id`, `tax_ids/tax_dest_id` | on the tax: `fiscal_position_ids` (where it is valid) and `original_tax_ids` (the domestic taxes it replaces); the position CSV keeps `id,name,auto_apply,country_id,sequence` |
-
-In 19 and 20 the first position matching the company's country is the domestic one; a tax listed in
-no position is valid everywhere.
-
-**Positions of the module:** Regime geral (domestic, automatic for Angola) · Cativo 50% · Cativo
-100% · Fornecedor em regime de exclusão · Fornecedor em regime simplificado · Cabinda (by hand: an
-address alone does not prove the operation is in the Cabinda fiscal space) · Estrangeiro (automatic
-for other countries: exports to M30, services from abroad to the reverse charge).
+[unit.pt]
+title = "Posições fiscais"
+intro = '''
+O mesmo prato tem 14% de IVA para um vizinho e 0% para um cliente em Lisboa. Uma posição fiscal troca os impostos para um tipo de cliente, e o Odoo 19 virou ao contrário a maneira de a escrever.
 '''
 
+#@lesson u10
+#@challenge x10a
+#@challenge x10b
 #@challenge s10
 
 # ─────────────────────────────────────────────────────────────────────────────────────────────

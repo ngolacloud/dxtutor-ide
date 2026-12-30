@@ -1,0 +1,522 @@
+[[unit.step]]
+kind = "concept"
+id = "od-u6-lesson"
+title = "Records that come with the module"
+points = 5
+difficulty = 3
+intro = '''
+CSV, XML, external ids, and what an update may rewrite.
+'''
+[unit.step.pt]
+title = "Registos que vêm com o módulo"
+intro = '''
+CSV, XML, ids externos, e o que uma actualização pode reescrever.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "shelves"
+md.en = '''
+## A shop that opens with full shelves
+
+A new shop does not open with empty shelves. Somebody filled them the day before. A module is the same: the user installs it, and the provinces, the taxes and the menus are already there.
+
+You write these records in files, and you list the files in `data`. There are two formats:
+
+- **CSV**, a table: good for many simple records of the same model;
+- **XML**, one block for each record: good for few records, or records with long values.
+'''
+md.pt = '''
+## Uma loja que abre com as prateleiras cheias
+
+Uma loja nova não abre com as prateleiras vazias. Alguém as encheu na véspera. Um módulo é igual: o utilizador instala-o, e as províncias, os impostos e os menus já lá estão.
+
+Escreves estes registos em ficheiros, e pões os ficheiros no `data`. Há dois formatos:
+
+- **CSV**, uma tabela: bom para muitos registos simples do mesmo modelo;
+- **XML**, um bloco por registo: bom para poucos registos, ou registos com valores compridos.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "csv"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+    kind_id = fields.Many2one('cantina.kind')
+
+
+class Kind(models.Model):
+    _name = 'cantina.kind'
+    _description = 'Kind'
+
+    name = fields.Char(required=True)
+
+### data/cantina.kind.csv
+id,name
+kind_main,Main dish
+
+### data/cantina.dish.csv
+id,name,price,kind_id:id
+funge,Funge,2500,kind_main
+muamba,Muamba,3500,kind_main
+
+### try.py
+for dish in env['cantina.dish'].search([]):
+    print(dish.name, dish.price, dish.kind_id.name)
+'''
+output = '''
+Funge 2500 Main dish
+Muamba 3500 Main dish
+'''
+note.en = '''
+The **name of the file** is the name of the model, so Odoo knows where to put the rows. The first line has the names of the fields. In the column `kind_id:id`, the `:id` says that the cell is not a number: it is the name of another record.
+'''
+note.pt = '''
+O **nome do ficheiro** é o nome do modelo, e assim o Odoo sabe onde pôr as linhas. A primeira linha tem os nomes dos campos. Na coluna `kind_id:id`, o `:id` diz que a célula não é um número: é o nome de outro registo.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "file-name"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+
+### data/dishes.csv
+id,name,price
+funge,Funge,2500
+'''
+error = "KeyError: 'dishes'"
+fixed = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+
+### data/cantina.dish.csv
+id,name,price
+funge,Funge,2500
+'''
+note.en = '''
+Odoo looked for a model called `dishes`, and there is none. In a CSV, rename the file and the problem is gone. An XML file can have any name.
+'''
+note.pt = '''
+O Odoo procurou um modelo chamado `dishes`, e não há nenhum. Num CSV, muda o nome do ficheiro e o problema acaba. Um ficheiro XML pode ter qualquer nome.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "names"
+md.en = '''
+## A name that never changes
+
+The database gives each record a number, and that number is different in each installation. So you give the record an **external id**, like `funge`. Odoo keeps it with the name of the module: `cantina.funge`.
+
+With this name you can find the record in Python, use it in another file, and change it in the next version of the module.
+'''
+md.pt = '''
+## Um nome que nunca muda
+
+A base de dados dá um número a cada registo, e esse número é diferente em cada instalação. Por isso dás ao registo um **id externo**, como `funge`. O Odoo guarda-o com o nome do módulo: `cantina.funge`.
+
+Com este nome encontras o registo em Python, usa-lo noutro ficheiro, e mudas-o na versão seguinte do módulo.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "xml"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+    kind_id = fields.Many2one('cantina.kind')
+
+
+class Kind(models.Model):
+    _name = 'cantina.kind'
+    _description = 'Kind'
+
+    name = fields.Char(required=True)
+
+### data/dishes.xml
+<odoo>
+    <record id="kind_main" model="cantina.kind">
+        <field name="name">Main dish</field>
+    </record>
+    <record id="funge" model="cantina.dish">
+        <field name="name">Funge</field>
+        <field name="price">2500</field>
+        <field name="kind_id" ref="kind_main"/>
+    </record>
+</odoo>
+
+### try.py
+dish = env.ref('cantina.funge')
+print(dish.name, dish.price, dish.kind_id.name)
+print(dish.get_external_id())
+'''
+output = '''
+Funge 2500 Main dish
+{1: 'cantina.funge'}
+'''
+note.en = '''
+In XML the `id` is an attribute, and `ref="kind_main"` points to another record by its name. `env.ref` does the same in Python.
+'''
+note.pt = '''
+No XML o `id` é um atributo, e `ref="kind_main"` aponta para outro registo pelo nome. O `env.ref` faz o mesmo em Python.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "order"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+    kind_id = fields.Many2one('cantina.kind')
+
+
+class Kind(models.Model):
+    _name = 'cantina.kind'
+    _description = 'Kind'
+
+    name = fields.Char(required=True)
+
+### data/cantina.dish.csv
+id,name,price,kind_id:id
+funge,Funge,2500,kind_main
+
+### data/cantina.kind.csv
+id,name
+kind_main,Main dish
+'''
+error = "No matching record found for external id 'kind_main' in field 'Kind'"
+fixed = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+    kind_id = fields.Many2one('cantina.kind')
+
+
+class Kind(models.Model):
+    _name = 'cantina.kind'
+    _description = 'Kind'
+
+    name = fields.Char(required=True)
+
+### data/cantina.kind.csv
+id,name
+kind_main,Main dish
+
+### data/cantina.dish.csv
+id,name,price,kind_id:id
+funge,Funge,2500,kind_main
+muamba,Muamba,3500,kind_main
+'''
+note.en = '''
+The files are loaded in order, and inside a file the rows are loaded in order too. When Odoo read the Funge, `kind_main` did not exist yet. First the records that others use, then the records that use them.
+'''
+note.pt = '''
+Os ficheiros carregam-se por ordem, e dentro de um ficheiro as linhas também. Quando o Odoo leu o Funge, o `kind_main` ainda não existia. Primeiro os registos que os outros usam, depois os registos que os usam.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "somewhere"
+tone = "tip"
+md.en = '''
+In an XML file the same mistake says only `somewhere inside`, and then shows the record. Look at each `ref` in that record: does it exist, and is it above?
+'''
+md.pt = '''
+Num ficheiro XML o mesmo erro só diz `somewhere inside`, e depois mostra o registo. Olha para cada `ref` desse registo: existe, e está acima?
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "values"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+    since = fields.Date()
+    ready = fields.Boolean(default=True)
+
+### data/dishes.xml
+<odoo>
+    <record id="funge" model="cantina.dish">
+        <field name="name">Funge</field>
+        <field name="price" eval="5 * 500"/>
+        <field name="since" eval="time.strftime('2026-01-01')"/>
+        <field name="ready">False</field>
+    </record>
+    <record id="muamba" model="cantina.dish">
+        <field name="name">Muamba</field>
+        <field name="ready" eval="False"/>
+    </record>
+</odoo>
+
+### try.py
+for dish in env['cantina.dish'].search([]):
+    print(dish.name, dish.price, dish.since, dish.ready)
+'''
+output = '''
+Funge 2500 2026-01-01 False
+Muamba 0 False False
+'''
+note.en = '''
+The text inside a `<field>` is a value as it is. With `eval`, Odoo runs a small piece of Python and keeps the result, which is good for numbers, lists and `False`.
+'''
+note.pt = '''
+O texto dentro de um `<field>` é um valor tal como está. Com `eval`, o Odoo corre um bocadinho de Python e guarda o resultado, o que é bom para números, listas e `False`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "others"
+md.en = '''
+## Records of another module
+
+Odoo knows Angola: the record is `base.ao`. But it has no provinces of Angola, and no name for the tax number. Your module can **add** new records that point to `base.ao`, and it can **change** `base.ao` itself. For that you write the whole name, with the module.
+'''
+md.pt = '''
+## Registos de outro módulo
+
+O Odoo conhece Angola: o registo é o `base.ao`. Mas não tem as províncias de Angola, nem um nome para o número de contribuinte. O teu módulo pode **acrescentar** registos novos que apontam para `base.ao`, e pode **mudar** o próprio `base.ao`. Para isso escreves o nome inteiro, com o módulo.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "angola"
+code = '''
+<odoo>
+    <record id="base.ao" model="res.country">
+        <field name="vat_label">NIF</field>
+    </record>
+    <record id="state_ao_lua" model="res.country.state">
+        <field name="country_id" ref="base.ao"/>
+        <field name="name">Luanda</field>
+        <field name="code">LUA</field>
+    </record>
+</odoo>
+
+### try.py
+angola = env.ref('base.ao')
+print(angola.name, angola.vat_label)
+print(angola.state_ids.mapped('name'))
+'''
+output = '''
+Angola NIF
+['Luanda']
+'''
+note.en = '''
+The first record already existed, so Odoo wrote only the field that you gave. The second one is new and belongs to your module: its name is `cantina.state_ao_lua`.
+'''
+note.pt = '''
+O primeiro registo já existia, por isso o Odoo só escreveu o campo que deste. O segundo é novo e é do teu módulo: chama-se `cantina.state_ao_lua`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "twice"
+code = '''
+<odoo>
+    <record id="state_ao_lua" model="res.country.state">
+        <field name="country_id" ref="base.ao"/>
+        <field name="name">Luanda</field>
+        <field name="code">LUA</field>
+    </record>
+    <record id="state_ao_lno" model="res.country.state">
+        <field name="country_id" ref="base.ao"/>
+        <field name="name">Lunda-Norte</field>
+        <field name="code">LUA</field>
+    </record>
+</odoo>
+'''
+error = "duplicate key value violates unique constraint \"res_country_state_name_code_uniq\""
+fixed = '''
+<odoo>
+    <record id="state_ao_lua" model="res.country.state">
+        <field name="country_id" ref="base.ao"/>
+        <field name="name">Luanda</field>
+        <field name="code">LUA</field>
+    </record>
+    <record id="state_ao_lno" model="res.country.state">
+        <field name="country_id" ref="base.ao"/>
+        <field name="name">Lunda-Norte</field>
+        <field name="code">LNO</field>
+    </record>
+</odoo>
+'''
+note.en = '''
+Two provinces of one country cannot have the same code. The database refused the second one, and the whole installation stopped. This rule protects you from a copy that you forgot to change.
+'''
+note.pt = '''
+Duas províncias do mesmo país não podem ter o mesmo código. A base de dados recusou a segunda, e a instalação inteira parou. Esta regra protege-te de uma cópia que te esqueceste de mudar.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "owner"
+md.en = '''
+## Who owns the record?
+
+One day you publish a new version of the module, and the user updates. Odoo reads the files again. What happens to a price that the user changed?
+
+- Normally the file wins: Odoo writes the value of the file again.
+- Inside `noupdate="1"` the user wins: Odoo creates the record once and never touches it again.
+'''
+md.pt = '''
+## De quem é o registo?
+
+Um dia publicas uma versão nova do módulo, e o utilizador actualiza. O Odoo volta a ler os ficheiros. O que acontece a um preço que o utilizador mudou?
+
+- Normalmente ganha o ficheiro: o Odoo volta a escrever o valor do ficheiro.
+- Dentro de `noupdate="1"` ganha o utilizador: o Odoo cria o registo uma vez e nunca mais lhe toca.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "update"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+
+### data/dishes.xml
+<odoo>
+    <record id="funge" model="cantina.dish">
+        <field name="name">Funge</field>
+        <field name="price">2500</field>
+    </record>
+    <data noupdate="1">
+        <record id="muamba" model="cantina.dish">
+            <field name="name">Muamba</field>
+            <field name="price">3500</field>
+        </record>
+    </data>
+</odoo>
+
+### try.py
+from odoo.tools import convert_file
+
+funge, muamba = env.ref('cantina.funge'), env.ref('cantina.muamba')
+funge.price = muamba.price = 9000
+convert_file(env, 'cantina', 'data/dishes.xml', {}, mode='update')
+print('Funge', funge.price)
+print('Muamba', muamba.price)
+'''
+output = '''
+Funge 2500
+Muamba 9000
+'''
+note.en = '''
+`convert_file` reads the file again, as an update does. The user had changed both prices to 9000. The Funge went back to the file. The Muamba kept the price of the user, because it is inside `noupdate="1"`.
+'''
+note.pt = '''
+O `convert_file` volta a ler o ficheiro, como faz uma actualização. O utilizador tinha mudado os dois preços para 9000. O Funge voltou ao que está no ficheiro. A Muamba ficou com o preço do utilizador, porque está dentro de `noupdate="1"`.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "which"
+question.en = "A tax rate comes with your module, but the accountant may have to correct it when the law changes. Where does it go?"
+question.pt = "Uma taxa de imposto vem com o teu módulo, mas o contabilista pode ter de a corrigir quando a lei muda. Onde a pões?"
+options = [
+  { en = "In the Python code, as a constant", pt = "No código Python, como constante" },
+  { en = "In a data file, without `noupdate`", pt = "Num ficheiro de dados, sem `noupdate`" },
+  { en = "In a data file, inside `noupdate=\"1\"`", pt = "Num ficheiro de dados, dentro de `noupdate=\"1\"`" },
+]
+answer = 2
+why.en = "The module gives the first value, and then it belongs to the accountant. Without `noupdate`, the next update would delete the correction."
+why.pt = "O módulo dá o primeiro valor, e depois ele é do contabilista. Sem `noupdate`, a actualização seguinte apagava a correcção."
+
+[[unit.step.lesson]]
+kind = "note"
+id = "same-everywhere"
+tone = "key"
+md.en = '''
+Data files work the same way in Odoo 18, 19 and 20. What changes is the **names of the models and fields** inside them: a file for `ir.model.access` in 19 is a file for `ir.access` in 20. Before you copy a data file to another version, check each field.
+'''
+md.pt = '''
+Os ficheiros de dados funcionam da mesma maneira no Odoo 18, no 19 e no 20. O que muda são os **nomes dos modelos e dos campos** lá dentro: um ficheiro para `ir.model.access` no 19 é um ficheiro para `ir.access` no 20. Antes de copiares um ficheiro de dados para outra versão, confirma cada campo.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "What you want", pt = "O que queres" },
+  { en = "How", pt = "Como" },
+]
+rows = [
+  [
+    { en = "many simple records", pt = "muitos registos simples" },
+    { en = "a CSV with the name of the model", pt = "um CSV com o nome do modelo" },
+  ],
+  [
+    { en = "a record that points to another", pt = "um registo que aponta para outro" },
+    { en = "`kind_id:id` in CSV, `ref=\"…\"` in XML", pt = "`kind_id:id` no CSV, `ref=\"…\"` no XML" },
+  ],
+  [
+    { en = "a number, a list or `False` in XML", pt = "um número, uma lista ou `False` no XML" },
+    { en = "`eval=\"…\"`", pt = "`eval=\"…\"`" },
+  ],
+  [
+    { en = "change a record of another module", pt = "mudar um registo de outro módulo" },
+    { en = "its whole name: `base.ao`", pt = "o nome inteiro: `base.ao`" },
+  ],
+  [
+    { en = "a value that the user may correct", pt = "um valor que o utilizador pode corrigir" },
+    { en = "`noupdate=\"1\"`", pt = "`noupdate=\"1\"`" },
+  ],
+]

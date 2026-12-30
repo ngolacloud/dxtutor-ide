@@ -1,0 +1,613 @@
+[[unit.step]]
+kind = "concept"
+id = "od-u10-lesson"
+title = "Other client, other tax"
+points = 5
+difficulty = 4
+intro = '''
+Who gets which position, and what it exchanges in 18, 19 and 20.
+'''
+[unit.step.pt]
+title = "Outro cliente, outro imposto"
+intro = '''
+Quem recebe que posição, e o que ela troca no 18, no 19 e no 20.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "ticket"
+md.en = '''
+## The ticket at the door
+
+At the cinema everybody sees the same film. At the door somebody looks at you: a student pays one price, a child another. The film did not change. The rule at the door did it.
+
+A **fiscal position** is that rule. The product keeps its normal tax, and the position exchanges it when the invoice is for a certain client. It answers two questions: **who** is it for, and **what** does it exchange?
+'''
+md.pt = '''
+## O bilhete à porta
+
+No cinema toda a gente vê o mesmo filme. À porta alguém olha para ti: um estudante paga um preço, uma criança outro. O filme não mudou. Foi a regra da porta.
+
+Uma **posição fiscal** é essa regra. O produto fica com o seu imposto normal, e a posição troca-o quando a factura é para um certo cliente. Responde a duas perguntas: **para quem** é, e **o que** troca?
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "who"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### try.py
+company = env['res.company'].create({'name': 'Cantina', 'country_id': env.ref('base.ao').id})
+env = env(context=dict(env.context, allowed_company_ids=company.ids))
+Position = env['account.fiscal.position']
+Position.create([
+    {'name': 'Angola', 'auto_apply': True, 'sequence': 10, 'country_id': env.ref('base.ao').id},
+    {'name': 'Abroad', 'auto_apply': True, 'sequence': 50},
+    {'name': 'Bank'},
+])
+for code in ['ao', 'pt']:
+    client = env['res.partner'].create({'name': code, 'country_id': env.ref('base.' + code).id})
+    print(code, Position._get_fiscal_position(client).name)
+client.property_account_position_id = Position.search([('name', '=', 'Bank')])
+print('by hand', Position._get_fiscal_position(client).name)
+'''
+output = '''
+ao Angola
+pt Abroad
+by hand Bank
+'''
+note.en = '''
+With `auto_apply`, Odoo chooses the position by the country of the client. A position without a country is for all the others. *Bank* is not automatic. When a person writes it in the client, it wins over the others.
+'''
+note.pt = '''
+Com o `auto_apply`, o Odoo escolhe a posição pelo país do cliente. Uma posição sem país serve para todos os outros. A *Bank* não é automática. Quando uma pessoa a escreve no cliente, ganha às outras.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "order"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### try.py
+company = env['res.company'].create({'name': 'Cantina', 'country_id': env.ref('base.ao').id})
+env = env(context=dict(env.context, allowed_company_ids=company.ids))
+Position = env['account.fiscal.position']
+Position.create([
+    {'name': 'Angola', 'auto_apply': True, 'sequence': 10, 'country_id': env.ref('base.ao').id},
+    {'name': 'Abroad', 'auto_apply': True, 'sequence': 5},
+])
+for code in ['ao', 'pt']:
+    client = env['res.partner'].create({'name': code, 'country_id': env.ref('base.' + code).id})
+    print(code, Position._get_fiscal_position(client).name)
+
+### $ odoo 18.0
+### $ odoo 19.0
+### $ odoo 20.0
+'''
+output = '''
+$ odoo 18.0
+ao Angola
+pt Abroad
+$ odoo 19.0
+ao Abroad
+pt Abroad
+$ odoo 20.0
+ao Abroad
+pt Abroad
+'''
+note.en = '''
+Now *Abroad* has the smallest `sequence`. Odoo 18 looks for the position that says more about the client, so Angola still gets its own. Odoo 19 and 20 take the first one that fits, in the order of `sequence`, and *Abroad* fits everybody. So put the positions with a country first, and the general one at the end: this order is right in the three.
+'''
+note.pt = '''
+Agora a *Abroad* tem a `sequence` mais pequena. O Odoo 18 procura a posição que diz mais sobre o cliente, por isso Angola continua a receber a sua. O Odoo 19 e o 20 ficam com a primeira que serve, pela ordem da `sequence`, e a *Abroad* serve a toda a gente. Por isso põe primeiro as posições com país, e a geral no fim: esta ordem está certa nos três.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "exchange"
+md.en = '''
+## Where the exchange is written
+
+Now the second question. You want to say: *abroad, 14% becomes 0%*.
+
+- In Odoo 18 the **position** says it, with a list: from this tax, to that tax.
+- In Odoo 19 and 20 the **tax** says it. The 0% says: "I am used abroad, and there I take the place of the 14%".
+'''
+md.pt = '''
+## Onde se escreve a troca
+
+Agora a segunda pergunta. Queres dizer: *lá fora, 14% passa a 0%*.
+
+- No Odoo 18 é a **posição** que o diz, com uma lista: deste imposto, para aquele.
+- No Odoo 19 e no 20 é o **imposto** que o diz. O de 0% diz: «eu uso-me lá fora, e lá ocupo o lugar do de 14%».
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "eighteen"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### models/template_ao.py
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5'}
+
+### data/template/account.account-ao.csv
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_43,Banco,43,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+pgc_3453,IVA liquidado,3453,liability_current,False
+
+### data/template/account.tax.group-ao.csv
+id,name,country_id
+group_14,IVA 14%,base.ao
+group_0,IVA isento,base.ao
+
+### data/template/account.tax-ao.csv
+id,name,amount,amount_type,type_tax_use,tax_group_id,repartition_line_ids/factor_percent,repartition_line_ids/repartition_type,repartition_line_ids/document_type,repartition_line_ids/account_id
+iva_14,IVA 14%,14,percent,sale,group_14,100,base,invoice,
+,,,,,,100,tax,invoice,pgc_3453
+,,,,,,100,base,refund,
+,,,,,,100,tax,refund,pgc_3453
+iva_0,IVA 0%,0,percent,sale,group_0,100,base,invoice,
+,,,,,,100,tax,invoice,
+,,,,,,100,base,refund,
+,,,,,,100,tax,refund,
+
+### data/template/account.fiscal.position-ao.csv
+id,name,auto_apply,country_id,sequence,tax_ids/tax_src_id,tax_ids/tax_dest_id
+fp_home,Angola,1,base.ao,10,,
+fp_abroad,Estrangeiro,1,,50,iva_14,iva_0
+
+### try.py
+ao = env['res.company'].create({'name': 'Cantina', 'country_id': env.ref('base.ao').id})
+env['account.chart.template'].try_loading('ao', ao, install_demo=False)
+env = env(context=dict(env.context, allowed_company_ids=ao.ids))
+tax = env['account.tax'].search([('company_id', '=', ao.id), ('amount', '=', 14)])
+for code in ['ao', 'pt']:
+    partner = env['res.partner'].create({'name': code, 'country_id': env.ref('base.' + code).id})
+    position = env['account.fiscal.position']._get_fiscal_position(partner)
+    print(code, position.name, position.map_tax(tax).name)
+
+### $ odoo 18.0
+'''
+output = '''
+ao Angola IVA 14%
+pt Estrangeiro IVA 0%
+'''
+note.en = '''
+Look at the last file. In the row `fp_abroad`, the last two cells are the exchange: from `iva_14`, to `iva_0`. A second exchange would be a new row with the other cells empty.
+'''
+note.pt = '''
+Olha para o último ficheiro. Na linha `fp_abroad`, as duas últimas células são a troca: de `iva_14`, para `iva_0`. Uma segunda troca seria uma linha nova com as outras células vazias.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "nineteen"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### models/template_ao.py
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5'}
+
+### data/template/account.account-ao.csv
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_43,Banco,43,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+pgc_3453,IVA liquidado,3453,liability_current,False
+
+### data/template/account.tax.group-ao.csv
+id,name,country_id
+group_14,IVA 14%,base.ao
+group_0,IVA isento,base.ao
+
+### data/template/account.tax-ao.csv
+id,name,amount,amount_type,type_tax_use,tax_group_id,fiscal_position_ids,original_tax_ids,repartition_line_ids/factor_percent,repartition_line_ids/repartition_type,repartition_line_ids/document_type,repartition_line_ids/account_id
+iva_14,IVA 14%,14,percent,sale,group_14,fp_home,,100,base,invoice,
+,,,,,,,,100,tax,invoice,pgc_3453
+,,,,,,,,100,base,refund,
+,,,,,,,,100,tax,refund,pgc_3453
+iva_0,IVA 0%,0,percent,sale,group_0,fp_abroad,iva_14,100,base,invoice,
+,,,,,,,,100,tax,invoice,
+,,,,,,,,100,base,refund,
+,,,,,,,,100,tax,refund,
+
+### data/template/account.fiscal.position-ao.csv
+id,name,auto_apply,country_id,sequence
+fp_home,Angola,1,base.ao,10
+fp_abroad,Estrangeiro,1,,50
+
+### try.py
+ao = env['res.company'].create({'name': 'Cantina', 'country_id': env.ref('base.ao').id})
+env['account.chart.template'].try_loading('ao', ao, install_demo=False)
+env = env(context=dict(env.context, allowed_company_ids=ao.ids))
+tax = env['account.tax'].search([('company_id', '=', ao.id), ('amount', '=', 14)])
+for code in ['ao', 'pt']:
+    partner = env['res.partner'].create({'name': code, 'country_id': env.ref('base.' + code).id})
+    position = env['account.fiscal.position']._get_fiscal_position(partner)
+    print(code, position.name, position.map_tax(tax).name)
+
+### $ odoo 19.0
+### $ odoo 20.0
+'''
+output = '''
+$ odoo 19.0
+ao Angola IVA 14%
+pt Estrangeiro IVA 0%
+$ odoo 20.0
+ao Angola IVA 14%
+pt Estrangeiro IVA 0%
+'''
+note.en = '''
+The file of the positions now has only the *who*. The *what* is in the taxes, in two new columns: `fiscal_position_ids`, where this tax is used, and `original_tax_ids`, the tax that it takes the place of. The result is the same.
+
+Be careful with Odoo 18: it accepts this file, says nothing, and the client in Lisbon pays 14%.
+'''
+note.pt = '''
+O ficheiro das posições agora só tem o *para quem*. O *o quê* está nos impostos, em duas colunas novas: `fiscal_position_ids`, onde este imposto se usa, e `original_tax_ids`, o imposto que ele substitui. O resultado é o mesmo.
+
+Cuidado com o Odoo 18: aceita este ficheiro, não diz nada, e o cliente de Lisboa paga 14%.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "old-in-new"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### models/template_ao.py
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5'}
+
+### data/template/account.account-ao.csv
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_43,Banco,43,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+pgc_3453,IVA liquidado,3453,liability_current,False
+
+### data/template/account.tax.group-ao.csv
+id,name,country_id
+group_14,IVA 14%,base.ao
+group_0,IVA isento,base.ao
+
+### data/template/account.tax-ao.csv
+id,name,amount,amount_type,type_tax_use,tax_group_id,repartition_line_ids/factor_percent,repartition_line_ids/repartition_type,repartition_line_ids/document_type,repartition_line_ids/account_id
+iva_14,IVA 14%,14,percent,sale,group_14,100,base,invoice,
+,,,,,,100,tax,invoice,pgc_3453
+,,,,,,100,base,refund,
+,,,,,,100,tax,refund,pgc_3453
+iva_0,IVA 0%,0,percent,sale,group_0,100,base,invoice,
+,,,,,,100,tax,invoice,
+,,,,,,100,base,refund,
+,,,,,,100,tax,refund,
+
+### data/template/account.fiscal.position-ao.csv
+id,name,auto_apply,country_id,sequence,tax_ids/tax_src_id,tax_ids/tax_dest_id
+fp_home,Angola,1,base.ao,10,,
+fp_abroad,Estrangeiro,1,,50,iva_14,iva_0
+
+### try.py
+ao = env['res.company'].create({'name': 'Cantina', 'country_id': env.ref('base.ao').id})
+env['account.chart.template'].try_loading('ao', ao, install_demo=False)
+env = env(context=dict(env.context, allowed_company_ids=ao.ids))
+tax = env['account.tax'].search([('company_id', '=', ao.id), ('amount', '=', 14)])
+for code in ['ao', 'pt']:
+    partner = env['res.partner'].create({'name': code, 'country_id': env.ref('base.' + code).id})
+    position = env['account.fiscal.position']._get_fiscal_position(partner)
+    print(code, position.name, position.map_tax(tax).name)
+
+### $ odoo 19.0
+'''
+error = "KeyError: 'tax_src_id'"
+fixed = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### models/template_ao.py
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5'}
+
+### data/template/account.account-ao.csv
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_43,Banco,43,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+pgc_3453,IVA liquidado,3453,liability_current,False
+
+### data/template/account.tax.group-ao.csv
+id,name,country_id
+group_14,IVA 14%,base.ao
+group_0,IVA isento,base.ao
+
+### data/template/account.tax-ao.csv
+id,name,amount,amount_type,type_tax_use,tax_group_id,fiscal_position_ids,original_tax_ids,repartition_line_ids/factor_percent,repartition_line_ids/repartition_type,repartition_line_ids/document_type,repartition_line_ids/account_id
+iva_14,IVA 14%,14,percent,sale,group_14,fp_home,,100,base,invoice,
+,,,,,,,,100,tax,invoice,pgc_3453
+,,,,,,,,100,base,refund,
+,,,,,,,,100,tax,refund,pgc_3453
+iva_0,IVA 0%,0,percent,sale,group_0,fp_abroad,iva_14,100,base,invoice,
+,,,,,,,,100,tax,invoice,
+,,,,,,,,100,base,refund,
+,,,,,,,,100,tax,refund,
+
+### data/template/account.fiscal.position-ao.csv
+id,name,auto_apply,country_id,sequence
+fp_home,Angola,1,base.ao,10
+fp_abroad,Estrangeiro,1,,50
+
+### try.py
+ao = env['res.company'].create({'name': 'Cantina', 'country_id': env.ref('base.ao').id})
+env['account.chart.template'].try_loading('ao', ao, install_demo=False)
+env = env(context=dict(env.context, allowed_company_ids=ao.ids))
+tax = env['account.tax'].search([('company_id', '=', ao.id), ('amount', '=', 14)])
+for code in ['ao', 'pt']:
+    partner = env['res.partner'].create({'name': code, 'country_id': env.ref('base.' + code).id})
+    position = env['account.fiscal.position']._get_fiscal_position(partner)
+    print(code, position.name, position.map_tax(tax).name)
+
+### $ odoo 19.0
+'''
+note.en = '''
+The columns of Odoo 18 do not exist in 19 and 20. Here you have luck: Odoo stops and says the name. The change is not to rename a column, but to move the exchange to the other file.
+'''
+note.pt = '''
+As colunas do Odoo 18 não existem no 19 e no 20. Aqui tens sorte: o Odoo pára e diz o nome. A mudança não é dar outro nome a uma coluna, mas passar a troca para o outro ficheiro.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "strict"
+md.en = '''
+## A tax that nobody mentioned
+
+The canteen also has a tax of 5%, for food. In the CSV it says that it is used in `fp_home`, and nothing about abroad. What happens to it in an invoice for Lisbon?
+'''
+md.pt = '''
+## Um imposto de que ninguém falou
+
+A cantina também tem um imposto de 5%, para alimentos. No CSV diz que se usa na `fp_home`, e nada sobre lá fora. O que lhe acontece numa factura para Lisboa?
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "five-percent"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'depends': ['account'],
+}
+
+### models/template_ao.py
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5'}
+
+### data/template/account.account-ao.csv
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_43,Banco,43,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+pgc_3453,IVA liquidado,3453,liability_current,False
+
+### data/template/account.tax.group-ao.csv
+id,name,country_id
+group_14,IVA 14%,base.ao
+group_0,IVA isento,base.ao
+
+### data/template/account.tax-ao.csv
+id,name,amount,amount_type,type_tax_use,tax_group_id,fiscal_position_ids,original_tax_ids,repartition_line_ids/factor_percent,repartition_line_ids/repartition_type,repartition_line_ids/document_type,repartition_line_ids/account_id
+iva_14,IVA 14%,14,percent,sale,group_14,fp_home,,100,base,invoice,
+,,,,,,,,100,tax,invoice,pgc_3453
+,,,,,,,,100,base,refund,
+,,,,,,,,100,tax,refund,pgc_3453
+iva_0,IVA 0%,0,percent,sale,group_0,fp_abroad,iva_14,100,base,invoice,
+,,,,,,,,100,tax,invoice,
+,,,,,,,,100,base,refund,
+,,,,,,,,100,tax,refund,
+iva_5,IVA 5%,5,percent,sale,group_14,fp_home,,100,base,invoice,
+,,,,,,,,100,tax,invoice,pgc_3453
+,,,,,,,,100,base,refund,
+,,,,,,,,100,tax,refund,pgc_3453
+
+### data/template/account.fiscal.position-ao.csv
+id,name,auto_apply,country_id,sequence
+fp_home,Angola,1,base.ao,10
+fp_abroad,Estrangeiro,1,,50
+
+### try.py
+ao = env['res.company'].create({'name': 'Cantina', 'country_id': env.ref('base.ao').id})
+env['account.chart.template'].try_loading('ao', ao, install_demo=False)
+env = env(context=dict(env.context, allowed_company_ids=ao.ids))
+tax = env['account.tax'].search([('company_id', '=', ao.id), ('amount', '=', 5)])
+abroad = env['account.fiscal.position'].search([('company_id', '=', ao.id), ('name', '=', 'Estrangeiro')])
+print('5%% stays: %s' % (tax in abroad.map_tax(tax)))
+
+### $ odoo 19.0
+### $ odoo 20.0
+'''
+output = '''
+$ odoo 19.0
+5% stays: True
+$ odoo 20.0
+5% stays: False
+'''
+note.en = '''
+The same files, and two answers. In Odoo 19 a tax that nobody exchanges stays. In Odoo 20 a tax with a list of positions is used **only** in those, so the 5% disappears from the invoice, without an error. A tax without any position is used everywhere, in both.
+'''
+note.pt = '''
+Os mesmos ficheiros, e duas respostas. No Odoo 19 um imposto que ninguém troca fica. No Odoo 20 um imposto com uma lista de posições usa-se **só** nessas, por isso os 5% desaparecem da factura, sem erro. Um imposto sem nenhuma posição usa-se em todo o lado, nos dois.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "bank"
+question.en = "In Odoo 20, a bank has the position *Cativo 50%*. The 5% should stay in its invoices. What do you write in the tax of 5%?"
+question.pt = "No Odoo 20, um banco tem a posição *Cativo 50%*. Os 5% devem ficar nas facturas dele. O que escreves no imposto de 5%?"
+options = [
+  { en = "The position of the bank too, in `fiscal_position_ids`", pt = "Também a posição do banco, em `fiscal_position_ids`" },
+  { en = "The 14%, in `original_tax_ids`", pt = "O de 14%, em `original_tax_ids`" },
+  { en = "Nothing, because it stays by itself", pt = "Nada, porque fica sozinho" },
+]
+answer = 0
+why.en = "The tax must list each position where it stays, or none at all. `original_tax_ids` is only for a tax that takes the place of another."
+why.pt = "O imposto tem de listar cada posição onde fica, ou então nenhuma. O `original_tax_ids` é só para um imposto que ocupa o lugar de outro."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "angola"
+head = [
+  { en = "Position of the module", pt = "Posição do módulo" },
+  { en = "Who, and what changes", pt = "Para quem, e o que muda" },
+]
+rows = [
+  [
+    { en = "Regime geral", pt = "Regime geral" },
+    { en = "clients in Angola, automatic; nothing changes", pt = "clientes em Angola, automática; nada muda" },
+  ],
+  [
+    { en = "Cativo 50%", pt = "Cativo 50%" },
+    { en = "banks, insurance and telecoms: half of the IVA is withheld", pt = "bancos, seguradoras e telecomunicações: metade do IVA fica retida" },
+  ],
+  [
+    { en = "Cativo 100%", pt = "Cativo 100%" },
+    { en = "the State and the oil companies: all of it is withheld", pt = "o Estado e as petrolíferas: fica retido todo" },
+  ],
+  [
+    { en = "Regime de exclusão, or simplificado", pt = "Regime de exclusão, ou simplificado" },
+    { en = "suppliers that charge no IVA: 0% with the code M04, or M00", pt = "fornecedores que não cobram IVA: 0% com o código M04, ou M00" },
+  ],
+  [
+    { en = "Cabinda", pt = "Cabinda" },
+    { en = "chosen by hand: 14% becomes 1%", pt = "escolhida à mão: 14% passa a 1%" },
+  ],
+  [
+    { en = "Estrangeiro", pt = "Estrangeiro" },
+    { en = "other countries, automatic: exports have 0%, code M30", pt = "outros países, automática: as exportações têm 0%, código M30" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "note"
+id = "regimes"
+tone = "key"
+md.en = '''
+A company is in the regime de exclusão with sales below 25 million kwanzas in a year, in the simplificado up to 350 million, and in the geral from there (CIVA, arts. 60.º to 69.º-D). Manufacturers go to the geral above 25 million. Only the geral charges IVA in each invoice.
+'''
+md.pt = '''
+Uma empresa está no regime de exclusão com vendas abaixo de 25 milhões de kwanzas por ano, no simplificado até 350 milhões, e no geral a partir daí (CIVA, arts. 60.º a 69.º-D). Quem fabrica vai para o geral acima dos 25 milhões. Só o geral cobra IVA em cada factura.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "versions"
+head = [
+  { en = "What", pt = "O quê" },
+  { en = "18, then 19, then 20", pt = "18, depois 19, depois 20" },
+]
+rows = [
+  [
+    { en = "the exchange", pt = "a troca" },
+    { en = "in the position (18), in the tax (19 and 20)", pt = "na posição (18), no imposto (19 e 20)" },
+  ],
+  [
+    { en = "the columns", pt = "as colunas" },
+    { en = "`tax_ids/tax_src_id` and `tax_ids/tax_dest_id`, then `original_tax_ids` and `fiscal_position_ids`", pt = "`tax_ids/tax_src_id` e `tax_ids/tax_dest_id`, depois `original_tax_ids` e `fiscal_position_ids`" },
+  ],
+  [
+    { en = "two positions fit", pt = "servem duas posições" },
+    { en = "the one that says more (18), the first by `sequence` (19 and 20)", pt = "a que diz mais (18), a primeira pela `sequence` (19 e 20)" },
+  ],
+  [
+    { en = "a tax that nobody exchanges", pt = "um imposto que ninguém troca" },
+    { en = "stays (18 and 19), stays only where it is listed, or if it lists none (20)", pt = "fica (18 e 19), fica só onde está listado, ou se não lista nenhuma (20)" },
+  ],
+]

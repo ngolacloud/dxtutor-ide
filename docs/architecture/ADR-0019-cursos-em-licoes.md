@@ -68,8 +68,8 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K9d1 | Delonix: o «Correr» das lições mostra o que o Delonix lê (avaliador 0.14.0) | código | feita (#689, 2026-12-29); provas abaixo |
 | K9d2 | Delonix: as 9 unidades (manifestos, Pods, volumes, redes, segredos, réplicas, compose, Stack) | 9 | feita (#692, 2026-12-30); provas abaixo |
 | K10a | Odoo: o «Correr» das lições instala o módulo num Odoo a sério (avaliador 0.15.0) | código | feita (#693, 2026-12-30); provas abaixo |
-| K10b | Odoo: 1 a 5 (anatomia de um módulo, modelos, vistas, segurança, wizards) | 5 | em PR (2026-12-30); provas abaixo |
-| K10c | Odoo: 6 a 10 (dados, localização, plano de contas, impostos, posições fiscais) | 5 | por fazer |
+| K10b | Odoo: 1 a 5 (anatomia de um módulo, modelos, vistas, segurança, wizards) | 5 | feita (#694, 2026-12-30); provas abaixo |
+| K10c | Odoo: 6 a 10 (dados, localização, plano de contas, impostos, posições fiscais) | 5 | em PR (2026-12-30); provas abaixo |
 | K10d | Odoo: 11 a 15 (NIF, recursos humanos, feriados, processamento de salários, testes e versões) | 5 | por fazer |
 
 ## Validação
@@ -975,6 +975,32 @@ pontos, com o enunciado em português e dicas. Saíram, destas unidades, os text
 3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
 4. **Ao vivo:** não se aplica à fatia; publicar o plugin é uma ordem do dono. Por correr: a imagem do curso com o avaliador 0.15.0
    publicado; o CI constrói-a.
+
+### K10c — Odoo, unidades 6 a 10 (2026-12-30)
+
+Cinco lições em inglês e pt-AO (33 programas): os ficheiros de dados, o que é uma localização, o plano de contas, os impostos e as posições
+fiscais. Dez desafios novos, dois por unidade, cada um no 18, no 19 e no 20; os quatro que já lá estavam (a 7 não tinha) mantêm o id, os
+testes, as soluções e os pontos, com o enunciado em português e dicas, e trazem agora as tabelas da lei que estavam no texto da unidade.
+Saíram, destas unidades, os textos de conceitos e os exercícios de copiar. O plugin continua na 2.1.0 (por publicar).
+
+- **O engano que não dá erro** é o centro destas unidades: o Odoo ignora em silêncio, num molde de plano de contas, os nomes e as colunas que
+  não conhece. Um molde do 18 no 19 deixa a conta das vendas vazia, e a primeira factura falha; o mapa de impostos do 19, posto no 18,
+  cobra 14% a uma exportação. A lição mostra-o a correr, e um desafio (`x08a`) dá a cada versão o molde de outra.
+- **Medido e escrito em `courses/odoo/VERSIONS.md`:** os moldes só se procuram em módulos com a categoria `Accounting/Localizations/Account
+  Charts`; quando duas posições automáticas servem, o 18 fica com a mais específica, e o 19 e o 20 com a primeira pela `sequence`; no 20 um
+  imposto com uma lista de posições desaparece nas outras.
+- **O CI prova o curso em três partes ao mesmo tempo** (`course-images.yml`, `scripts/course-part.py`): inteiro levou 52 minutos no PR da K10b
+  e, com estas unidades, passava dos 90 do limite. As três juntas são as 15 unidades, com o Docker e com o Podman.
+- **O gerador** passa a preencher também os `@@nome@@` dos testes dos desafios pequenos, para os que mudam por versão.
+
+1. **Testes automáticos:** `dxtutor-grade --check` (0.15.0) num Mac, com as três imagens oficiais do Odoo num contentor sem rede: 47
+   passaram, 0 falharam (cada lição corre, cada solução passa e cada código inicial falha, no 18, no 19 e no 20);
+   `dxt plugin validate --strict`: 0 avisos; `ui:test` 2852/2852; `cargo test` do `tutor-core`, do `tutor-plugins` e do `tutor-grade` 164/164,
+   do `tutor-eval` 512, e uma falha só desta máquina (`real_tools_run_offline_in_the_sandbox_when_installed`, que pede o Delonix); arch,
+   formato, lint, clippy e fmt a 0. Lições desenhadas pelo leitor da app nas duas línguas, sem defeitos.
+2. **Auto-teste na app real:** não se aplica: nenhum código da app mudou e os cursos não vão dentro dela.
+3. **e2e:** `learn-lesson` 2/2 (o leitor, com o curso de Rust).
+4. **Ao vivo:** não se aplica à fatia; publicar o plugin é uma ordem do dono.
 
 ## Riscos
 

@@ -55,6 +55,10 @@ available); no Enterprise code is in this repository.
 | repartition lines | positive tax lines = 100%, negative = −100% (if any) | same | same |
 | tax group | `tax_payable_account_id`, `tax_receivable_account_id` | same | those fields removed |
 | fiscal position mapping | `account.fiscal.position.tax` (`tax_ids/tax_src_id`, `tax_ids/tax_dest_id`) | on the tax: `fiscal_position_ids` + `original_tax_ids`; an unmapped tax stays | same, but an unmapped tax stays **only** where it lists the position (or lists none) |
+| template written for another version | the names it does not know are **ignored without a message** (measured: a default account stays empty) | same | same |
+| CSV of a template with a column of another version | ignored without a message (`fiscal_position_ids` in 18: the export keeps the 14%) | `tax_ids/tax_src_id`: `KeyError: 'tax_src_id'`; the rest is ignored | same as 19 (also `account.group-<cc>.csv` and `tax_payable_account_id`) |
+| chart templates are looked up in | modules with the category `Accounting/Localizations/Account Charts` | same | same |
+| automatic position, when two fit | the most specific one | the first by `sequence` | same as 19 |
 | VAT check | `check_vat_<cc>` in `base_vat` (dependency) | same | `base_vat` removed; `base` looks up `check_vat_<cc>` |
 | `res.country.vat_label` | yes | yes | yes |
 

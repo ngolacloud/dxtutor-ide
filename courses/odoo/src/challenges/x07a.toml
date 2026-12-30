@@ -1,0 +1,144 @@
+id = "invisible-chart"
+task = "fix"
+title = "The chart that nobody sees"
+title_pt = "O plano que ninguém vê"
+points = 30
+difficulty = 3
+main = "cantina/__manifest__.py"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 4
+timeout_secs = 900
+message = "Odoo proposes the chart to a company of Angola, and only to it."
+intro = "The module installs without one warning, and the chart does not exist."
+intro_pt = "O módulo instala-se sem um único aviso, e o plano não existe."
+instructions = '''
+The module brings a small chart for Angola. It installs, but Odoo does not offer it to anybody. **Fix** the module:
+
+- the module says that it is a localization, for **Angola**, and that it needs `account`;
+- the template has the code of Angola;
+- a company of Angola loads it, with the four accounts of the CSV and codes of 5 digits.
+
+The CSV of the accounts is right. Do not change it.
+'''
+instructions_pt = '''
+O módulo traz um pequeno plano para Angola. Instala-se, mas o Odoo não o oferece a ninguém. **Corrige** o módulo:
+
+- o módulo diz que é uma localização, para **Angola**, e que precisa do `account`;
+- o molde tem o código de Angola;
+- uma empresa de Angola carrega-o, com as quatro contas do CSV e códigos de 5 dígitos.
+
+O CSV das contas está certo. Não o mudes.
+'''
+hints = [
+  { en = "Where does Odoo look for templates? Only in modules with one category.", pt = "Onde procura o Odoo os moldes? Só nos módulos com uma certa categoria." },
+  { en = "The end of the name `account.account-ao.csv` and the code in `@template(…)` must be the same.", pt = "O fim do nome `account.account-ao.csv` e o código no `@template(…)` têm de ser iguais." },
+]
+explanation = '''
+Three things must agree: the category in the manifest, the code in `@template`, and the end of the name of the CSV. Odoo does not complain when they do not: it finds no template, and goes on.
+'''
+tests = '''
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company = cls.env['res.company'].create({
+            'name': 'Check', 'country_id': cls.env.ref('base.ao').id})
+        cls.env['account.chart.template'].try_loading('ao', cls.company, install_demo=False)
+        cls.env = cls.env(context=dict(cls.env.context, allowed_company_ids=cls.company.ids))
+
+    def _ref(self, name):
+        return self.env.ref('account.%s_%s' % (self.company.id, name))
+
+    def test_manifest(self):
+        module = self.env['ir.module.module'].search([('name', '=', 'cantina')])
+        self.assertEqual(module.country_ids.mapped('code'), ['AO'])
+        self.assertIn('account', module.dependencies_id.mapped('name'))
+
+    def test_guess(self):
+        chart = self.env['account.chart.template']
+        self.assertEqual(chart._guess_chart_template(self.env.ref('base.ao')), 'ao')
+        self.assertEqual(chart._guess_chart_template(self.env.ref('base.pt')), 'pt')
+
+    def test_company(self):
+        self.assertEqual(self.company.chart_template, 'ao')
+
+    def test_accounts(self):
+        codes = [self._ref(n).code for n in ('pgc_31121', 'pgc_32121', 'pgc_4311', 'pgc_6131')]
+        self.assertEqual(codes, ['31121', '32121', '43110', '61310'])
+'''
+
+[starter]
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations',
+    'countries': ['pt'],
+    'depends': ['account'],
+}
+'''
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/models/__init__.py" = '''
+from . import template_ao
+'''
+"cantina/models/template_ao.py" = '''
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('angola')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5'}
+'''
+"cantina/data/template/account.account-ao.csv" = '''
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_4311,Banco,4311,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+'''
+
+[solution]
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'countries': ['ao'],
+    'depends': ['account'],
+}
+'''
+"cantina/models/template_ao.py" = '''
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {'code_digits': '5'}
+'''
+
+[vars."18.0"]
+series_name = "18.0"
+
+[vars."19.0"]
+series_name = "19.0"
+
+[vars."20.0"]
+series_name = "20.0"

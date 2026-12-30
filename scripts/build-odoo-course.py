@@ -166,9 +166,10 @@ def small_files(series: str, meta: dict):
     solution = meta.get("solution", {}) | own.get("solution", {})
     vals = meta.get("vars", {}).get(series, {})
 
+    def name(t: str) -> str:
+        return re.sub(r"@@(\w+)@@", lambda m: vals[m.group(1)], t)
+
     def fill(files: dict[str, str]) -> dict[str, str]:
-        def name(t: str) -> str:
-            return re.sub(r"@@(\w+)@@", lambda m: vals[m.group(1)], t)
         return {name(k): name(v) for k, v in files.items()}
 
     starter, solution = fill(starter), fill(solution)
@@ -183,7 +184,7 @@ def small_files(series: str, meta: dict):
             "    'depends': ['" + meta["install"][0] + "'],\n    'license': 'LGPL-3',\n}\n"
         ),
         "dxt_check/tests/__init__.py": "from . import test_check\n",
-        "dxt_check/tests/test_check.py": test.lstrip("\n"),
+        "dxt_check/tests/test_check.py": name(test).lstrip("\n"),
     }
     return starter, solution, grade
 
