@@ -1,0 +1,562 @@
+[[unit.step]]
+kind = "concept"
+id = "od-u15-lesson"
+title = "Will it still work tomorrow?"
+points = 5
+difficulty = 3
+intro = '''
+Tests of a module, and how to change version without surprises.
+'''
+[unit.step.pt]
+title = "Ainda vai funcionar amanhã?"
+intro = '''
+Testes de um módulo, e como mudar de versão sem surpresas.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "list"
+md.en = '''
+## The list before the trip
+
+Before a long trip you check the car: the tyres, the oil, the lights. You do it every time, also when everything was fine yesterday. A list helps you not to forget.
+
+A **test** is one line of that list, written in Python. It creates a record, looks at it, and says if it is right. Odoo has hundreds of lines like this, and it does not get tired of checking them.
+'''
+md.pt = '''
+## A lista antes da viagem
+
+Antes de uma viagem comprida verificas o carro: os pneus, o óleo, as luzes. Fazes isso sempre, mesmo que ontem estivesse tudo bem. Uma lista ajuda-te a não esquecer.
+
+Um **teste** é uma linha dessa lista, escrita em Python. Cria um registo, olha para ele, e diz se está certo. O Odoo pode ter centenas de linhas destas, e não se cansa de as verificar.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "first-test"
+code = '''
+from odoo import api, fields, models
+from odoo.exceptions import ValidationError
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+
+    @api.constrains('price')
+    def _check_price(self):
+        for dish in self:
+            if dish.price <= 0:
+                raise ValidationError(self.env._('The price must be positive.'))
+
+### tests/test_dish.py
+from odoo.exceptions import ValidationError
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestDish(TransactionCase):
+
+    def test_price(self):
+        dish = self.env['cantina.dish'].create({'name': 'Funge', 'price': 2500})
+        self.assertEqual(dish.price, 2500)
+
+    def test_free_dish(self):
+        with self.assertRaises(ValidationError):
+            self.env['cantina.dish'].create({'name': 'Funge', 'price': 0})
+'''
+output = '''
+the tests of `cantina` passed
+'''
+note.en = '''
+The tests live in the folder `tests/`, in files that start with `test_`. In a real module, `tests/__init__.py` must import each file. Here the lesson does that for you.
+
+- `assertEqual` says: these two must be equal;
+- `assertRaises` says: this **must** fail. A rule that never refuses anything is not a rule.
+'''
+note.pt = '''
+Os testes vivem na pasta `tests/`, em ficheiros que começam por `test_`. Num módulo a sério, o `tests/__init__.py` tem de importar cada ficheiro. Aqui a lição faz isso por ti.
+
+- o `assertEqual` diz: estes dois têm de ser iguais;
+- o `assertRaises` diz: isto **tem** de falhar. Uma regra que nunca recusa nada não é uma regra.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "caught"
+code = '''
+from odoo import api, fields, models
+from odoo.exceptions import ValidationError
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+
+    @api.constrains('price')
+    def _check_price(self):
+        for dish in self:
+            if dish.price < 0:
+                raise ValidationError(self.env._('The price must be positive.'))
+
+### tests/test_dish.py
+from odoo.exceptions import ValidationError
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestDish(TransactionCase):
+
+    def test_price(self):
+        dish = self.env['cantina.dish'].create({'name': 'Funge', 'price': 2500})
+        self.assertEqual(dish.price, 2500)
+
+    def test_free_dish(self):
+        with self.assertRaises(ValidationError):
+            self.env['cantina.dish'].create({'name': 'Funge', 'price': 0})
+'''
+error = "AssertionError: ValidationError not raised"
+fixed = '''
+from odoo import api, fields, models
+from odoo.exceptions import ValidationError
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+
+    @api.constrains('price')
+    def _check_price(self):
+        for dish in self:
+            if dish.price <= 0:
+                raise ValidationError(self.env._('The price must be positive.'))
+
+### tests/test_dish.py
+from odoo.exceptions import ValidationError
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestDish(TransactionCase):
+
+    def test_price(self):
+        dish = self.env['cantina.dish'].create({'name': 'Funge', 'price': 2500})
+        self.assertEqual(dish.price, 2500)
+
+    def test_free_dish(self):
+        with self.assertRaises(ValidationError):
+            self.env['cantina.dish'].create({'name': 'Funge', 'price': 0})
+'''
+note.en = '''
+Somebody wrote `<` and not `<=`, and now a dish can cost 0. In the list of dishes everything looks normal. The test says it at once: I expected an error, and there was none.
+'''
+note.pt = '''
+Alguém escreveu `<` em vez de `<=`, e agora um prato pode custar 0. Na lista de pratos parece tudo normal. O teste di-lo logo: eu esperava um erro, e não houve nenhum.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "silence"
+md.en = '''
+## A test that does not run
+
+This is the same module, with the same mistake. Only one thing changed: the test now has the name `check_free_dish`.
+'''
+md.pt = '''
+## Um teste que não corre
+
+Este é o mesmo módulo, com o mesmo engano. Só mudou uma coisa: o teste chama-se agora `check_free_dish`.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "silent"
+code = '''
+from odoo import api, fields, models
+from odoo.exceptions import ValidationError
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+
+    @api.constrains('price')
+    def _check_price(self):
+        for dish in self:
+            if dish.price < 0:
+                raise ValidationError(self.env._('The price must be positive.'))
+
+### tests/test_dish.py
+from odoo.exceptions import ValidationError
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestDish(TransactionCase):
+
+    def test_price(self):
+        dish = self.env['cantina.dish'].create({'name': 'Funge', 'price': 2500})
+        self.assertEqual(dish.price, 2500)
+
+    def check_free_dish(self):
+        with self.assertRaises(ValidationError):
+            self.env['cantina.dish'].create({'name': 'Funge', 'price': 0})
+'''
+output = '''
+the tests of `cantina` passed
+'''
+note.en = '''
+All passed! And the mistake is still there. Odoo only runs the methods whose name starts with `test_`, and it does not tell you about the others.
+'''
+note.pt = '''
+Passou tudo! E o engano continua lá. O Odoo só corre os métodos cujo nome começa por `test_`, e não te avisa dos outros.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "zero"
+question.en = "You run the tests of your module, and Odoo writes: `0 failed, 0 error(s) of 0 tests`. What do you know?"
+question.pt = "Corres os testes do teu módulo, e o Odoo escreve: `0 failed, 0 error(s) of 0 tests`. O que ficas a saber?"
+options = [
+  { en = "Nothing yet: no test ran", pt = "Ainda nada: não correu nenhum teste" },
+  { en = "That the module is good", pt = "Que o módulo está bom" },
+  { en = "That the tests are too slow", pt = "Que os testes são muito lentos" },
+]
+answer = 0
+why.en = "Read the last number first. With 0 tests there is nothing that can fail. Look at the import, at the names and at the tags."
+why.pt = "Lê primeiro o último número. Com 0 testes não há nada que possa falhar. Olha para o import, para os nomes e para as etiquetas."
+
+[[unit.step.lesson]]
+kind = "run"
+id = "rollback"
+code = '''
+from odoo import api, fields, models
+from odoo.exceptions import ValidationError
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+
+    @api.constrains('price')
+    def _check_price(self):
+        for dish in self:
+            if dish.price <= 0:
+                raise ValidationError(self.env._('The price must be positive.'))
+
+### tests/test_dish.py
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestDish(TransactionCase):
+
+    def test_price(self):
+        self.env['cantina.dish'].create({'name': 'Funge', 'price': 2500})
+        self.assertEqual(self.env['cantina.dish'].search_count([]), 1)
+
+    def test_again(self):
+        self.env['cantina.dish'].create({'name': 'Muamba', 'price': 3500})
+        self.assertEqual(self.env['cantina.dish'].search_count([]), 1)
+'''
+output = '''
+the tests of `cantina` passed
+'''
+note.en = '''
+Each test creates a dish and finds only one, its own. After each test, `TransactionCase` puts the database back as it was. So the order of the tests does not matter.
+
+`@tagged('post_install', '-at_install')` says when: after all the modules are installed, and not in the middle of the installation.
+'''
+note.pt = '''
+Cada teste cria um prato e encontra só um, o seu. Depois de cada teste, o `TransactionCase` põe a base de dados como estava. Por isso a ordem dos testes não interessa.
+
+O `@tagged('post_install', '-at_install')` diz quando: depois de todos os módulos instalados, e não a meio da instalação.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "upgrade"
+md.en = '''
+## The next version
+
+Now the tests pay for themselves. This module is from Odoo 18. It says that two dishes cannot have the same name, and a test checks it.
+'''
+md.pt = '''
+## A versão seguinte
+
+É agora que os testes compensam. Este módulo é do Odoo 18. Diz que dois pratos não podem ter o mesmo nome, e um teste verifica-o.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "in-eighteen"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+    _sql_constraints = [('name_uniq', 'unique(name)', 'This dish exists.')]
+
+    name = fields.Char(required=True)
+
+### tests/test_dish.py
+from psycopg2 import IntegrityError
+
+from odoo.tests import TransactionCase, tagged
+from odoo.tools import mute_logger
+
+
+@tagged('post_install', '-at_install')
+class TestDish(TransactionCase):
+
+    @mute_logger('odoo.sql_db')
+    def test_twice(self):
+        self.env['cantina.dish'].create({'name': 'Funge'})
+        with self.assertRaises(IntegrityError):
+            self.env['cantina.dish'].create({'name': 'Funge'})
+
+### $ odoo 18.0
+'''
+output = '''
+the tests of `cantina` passed
+'''
+note.en = '''
+In Odoo 18 all is well. Let us take it to Odoo 19 without changing a line.
+'''
+note.pt = '''
+No Odoo 18 está tudo bem. Vamos levá-lo para o Odoo 19 sem mudar uma linha.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "in-nineteen"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+    _sql_constraints = [('name_uniq', 'unique(name)', 'This dish exists.')]
+
+    name = fields.Char(required=True)
+
+### tests/test_dish.py
+from psycopg2 import IntegrityError
+
+from odoo.tests import TransactionCase, tagged
+from odoo.tools import mute_logger
+
+
+@tagged('post_install', '-at_install')
+class TestDish(TransactionCase):
+
+    @mute_logger('odoo.sql_db')
+    def test_twice(self):
+        self.env['cantina.dish'].create({'name': 'Funge'})
+        with self.assertRaises(IntegrityError):
+            self.env['cantina.dish'].create({'name': 'Funge'})
+
+### $ odoo 19.0
+'''
+error = "AssertionError: IntegrityError not raised"
+fixed = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+    name = fields.Char(required=True)
+
+    _name_uniq = models.Constraint('unique(name)', 'This dish exists.')
+
+### tests/test_dish.py
+from psycopg2 import IntegrityError
+
+from odoo.tests import TransactionCase, tagged
+from odoo.tools import mute_logger
+
+
+@tagged('post_install', '-at_install')
+class TestDish(TransactionCase):
+
+    @mute_logger('odoo.sql_db')
+    def test_twice(self):
+        self.env['cantina.dish'].create({'name': 'Funge'})
+        with self.assertRaises(IntegrityError):
+            self.env['cantina.dish'].create({'name': 'Funge'})
+
+### $ odoo 19.0
+### $ odoo 20.0
+'''
+note.en = '''
+Odoo 19 installed the module, and wrote only a warning: it does not read `_sql_constraints` any more. The rule disappeared, and two dishes can have the same name. Without the test, you would find out from a client.
+
+`models.Constraint` says the same thing in the new way, and it works in 19 and in 20.
+'''
+note.pt = '''
+O Odoo 19 instalou o módulo, e só escreveu um aviso: já não lê o `_sql_constraints`. A regra desapareceu, e dois pratos podem ter o mesmo nome. Sem o teste, era um cliente que te dizia.
+
+O `models.Constraint` diz o mesmo da maneira nova, e funciona no 19 e no 20.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "in-twenty"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+
+### security/ir.model.access.csv
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish user,model_cantina_dish,base.group_user,1,0,0,0
+
+### $ odoo 20.0
+'''
+error = "KeyError: 'ir.model.access'"
+fixed = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+
+### security/ir.access.csv
+id,name,model_id,group_id/id,operation,domain
+dish_user,dish user,cantina.dish,base.group_user,r,
+
+### $ odoo 20.0
+'''
+note.en = '''
+From 19 to 20 the access rights changed. There is one model, `ir.access`, and so the file has another name and other columns. The four numbers became letters: here `r`, only read. This time Odoo stops, and that is the good kind of change.
+'''
+note.pt = '''
+Do 19 para o 20 mudaram os direitos de acesso. Há um só modelo, o `ir.access`, e por isso o ficheiro tem outro nome e outras colunas. Os quatro números passaram a letras: aqui `r`, só ler. Desta vez o Odoo pára, e essa é a mudança boa.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "warnings"
+tone = "key"
+md.en = '''
+Treat each warning as an error. It is how Odoo tells you what no longer works. The exercises of this course do the same: a module that installs with a warning does not pass.
+'''
+md.pt = '''
+Trata cada aviso como um erro. É assim que o Odoo te diz o que deixou de funcionar. Os exercícios deste curso fazem o mesmo: um módulo que se instala com um aviso não passa.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "eighteen-nineteen"
+head = [
+  { en = "From 18 to 19", pt = "Do 18 para o 19" },
+  { en = "What you do", pt = "O que fazes" },
+]
+rows = [
+  [
+    { en = "`_sql_constraints`", pt = "`_sql_constraints`" },
+    { en = "`models.Constraint`", pt = "`models.Constraint`" },
+  ],
+  [
+    { en = "`groups_id`, in users and actions", pt = "`groups_id`, nos utilizadores e nas acções" },
+    { en = "`group_ids`", pt = "`group_ids`" },
+  ],
+  [
+    { en = "the exchange of taxes in the fiscal position", pt = "a troca de impostos na posição fiscal" },
+    { en = "write it in the tax", pt = "escreve-a no imposto" },
+  ],
+  [
+    { en = "`hr.contract`", pt = "`hr.contract`" },
+    { en = "`hr.version`", pt = "`hr.version`" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "table"
+id = "nineteen-twenty"
+head = [
+  { en = "From 19 to 20", pt = "Do 19 para o 20" },
+  { en = "What you do", pt = "O que fazes" },
+]
+rows = [
+  [
+    { en = "`ir.model.access.csv`", pt = "`ir.model.access.csv`" },
+    { en = "`ir.access.csv`, with letters", pt = "`ir.access.csv`, com letras" },
+  ],
+  [
+    { en = "`version` in the manifest", pt = "`version` no manifesto" },
+    { en = "take it out", pt = "tira-o" },
+  ],
+  [
+    { en = "`base_vat` in `depends`", pt = "`base_vat` no `depends`" },
+    { en = "take it out: `base` does it", pt = "tira-o: o `base` trata disso" },
+  ],
+  [
+    { en = "`account.group`", pt = "`account.group`" },
+    { en = "an inactive parent account", pt = "uma conta mãe inactiva" },
+  ],
+  [
+    { en = "`tz` of the schedule", pt = "`tz` do horário" },
+    { en = "`tz` of the company", pt = "`tz` da empresa" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "text"
+id = "data"
+md.en = '''
+## The data that is already there
+
+New code is only half of it. The database of the client is full of records in the old form. When a field gets a new name, somebody must move what was in the old one.
+
+That is a **migration script**: a file in `migrations/`, in a folder with the number of the version. A `pre-` file runs before Odoo changes the tables, and a `post-` file runs after.
+
+Try it first in a copy of the database. Always.
+'''
+md.pt = '''
+## Os dados que já lá estão
+
+O código novo é só metade. A base de dados do cliente está cheia de registos na forma antiga. Quando um campo muda de nome, alguém tem de passar para o novo o que estava no antigo.
+
+Isso é um **script de migração**: um ficheiro em `migrations/`, numa pasta com o número da versão. Um ficheiro `pre-` corre antes de o Odoo mudar as tabelas, e um `post-` corre depois.
+
+Experimenta primeiro numa cópia da base de dados. Sempre.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "end"
+tone = "key"
+md.en = '''
+You started this course with an empty folder and a manifest. Now you have a localization of Angola, with its accounts, its taxes, its NIF and its salaries, in three versions of Odoo. When version 21 arrives, you know what to do: install it, read the warnings, and run the tests.
+'''
+md.pt = '''
+Começaste este curso com uma pasta vazia e um manifesto. Agora tens uma localização de Angola, com as contas, os impostos, o NIF e os salários, em três versões do Odoo. Quando chegar a versão 21, já sabes o que fazer: instala-o, lê os avisos, e corre os testes.
+'''

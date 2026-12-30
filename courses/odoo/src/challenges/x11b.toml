@@ -1,0 +1,138 @@
+id = "final-consumer"
+task = "complete"
+title = "The client without a name"
+title_pt = "O cliente sem nome"
+points = 20
+difficulty = 2
+main = "cantina/data/angola.xml"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 3
+timeout_secs = 900
+message = "The field of Angola is called NIF, and the final consumer is ready to use."
+intro = "Two records that every shop in Angola needs."
+intro_pt = "Dois registos de que todas as lojas em Angola precisam."
+instructions = '''
+Most people buy a lunch and do not say who they are. **Complete** `data/angola.xml` with two records:
+
+- the country Angola, `base.ao`, already exists: change its `vat_label` to `NIF`;
+- a new partner with the id `final_consumer`, the name `Consumidor final`, the country Angola and the NIF `999999999`.
+'''
+instructions_pt = '''
+A maior parte das pessoas compra um almoço e não diz quem é. **Completa** o `data/angola.xml` com dois registos:
+
+- o país Angola, `base.ao`, já existe: muda o `vat_label` dele para `NIF`;
+- um parceiro novo com o id `final_consumer`, o nome `Consumidor final`, o país Angola e o NIF `999999999`.
+'''
+hints = [
+  { en = "A record with the id of another module, like `base.ao`, changes that record.", pt = "Um registo com o id de outro módulo, como `base.ao`, muda esse registo." },
+  { en = "A link to another record is written with `ref`: `<field name=\"country_id\" ref=\"base.ao\"/>`.", pt = "Uma ligação a outro registo escreve-se com `ref`: `<field name=\"country_id\" ref=\"base.ao\"/>`." },
+]
+explanation = '''
+The same tag creates and changes: it depends on the id. `999999999` is the number that the invoices of Angola use when the client does not give one.
+'''
+tests = '''
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    def test_label(self):
+        self.assertEqual(self.env.ref('base.ao').vat_label, 'NIF')
+
+    def test_partner(self):
+        partner = self.env.ref('cantina.final_consumer')
+        self.assertEqual((partner.name, partner.vat), ('Consumidor final', '999999999'))
+        self.assertEqual(partner.country_id, self.env.ref('base.ao'))
+
+    def test_nothing_else_changed(self):
+        self.assertEqual(self.env.ref('base.ao').code, 'AO')
+        self.assertEqual(self.env['res.country'].search_count([('code', '=', 'AO')]), 1)
+'''
+
+[starter]
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/models.py" = '''
+import re
+
+from odoo import models
+
+
+class Partner(models.Model):
+    _inherit = 'res.partner'
+
+    def check_vat_ao(self, vat):
+        vat = re.sub(r'[\s.-]', '', vat).upper()
+        return bool(re.fullmatch(r'[0-9A-Z]{14}|[0-9]{1,15}', vat))
+'''
+"cantina/data/angola.xml" = '''
+<odoo>
+    <!-- the country, and the partner -->
+</odoo>
+'''
+
+[solution]
+"cantina/data/angola.xml" = '''
+<odoo>
+    <record id="base.ao" model="res.country">
+        <field name="vat_label">NIF</field>
+    </record>
+
+    <record id="final_consumer" model="res.partner">
+        <field name="name">Consumidor final</field>
+        <field name="country_id" ref="base.ao"/>
+        <field name="vat">999999999</field>
+    </record>
+</odoo>
+'''
+
+[vars."18.0"]
+series_name = "18.0"
+
+[series."18.0".starter]
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base_vat'],
+    'data': [
+        'data/angola.xml',
+    ],
+}
+'''
+
+[vars."19.0"]
+series_name = "19.0"
+
+[series."19.0".starter]
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base_vat'],
+    'data': [
+        'data/angola.xml',
+    ],
+}
+'''
+
+[vars."20.0"]
+series_name = "20.0"
+
+[series."20.0".starter]
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'data/angola.xml',
+    ],
+}
+'''

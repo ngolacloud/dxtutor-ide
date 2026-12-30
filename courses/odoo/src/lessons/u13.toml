@@ -1,0 +1,416 @@
+[[unit.step]]
+kind = "concept"
+id = "od-u13-lesson"
+title = "The days with no work"
+points = 5
+difficulty = 3
+intro = '''
+Easter, the ponte, and midnight in another time zone.
+'''
+[unit.step.pt]
+title = "Os dias sem trabalho"
+intro = '''
+A Páscoa, a ponte, e a meia-noite noutro fuso.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "calendar"
+md.en = '''
+## The calendar on the wall
+
+Each December somebody hangs a new calendar in the canteen, and marks the holidays with a red pen. The next year it all starts again.
+
+You can do better: write the **rules**, and not the dates. *25 December, each year* is a rule. *47 days before Easter* is another. With the rules, a program marks the calendar of any year.
+'''
+md.pt = '''
+## O calendário na parede
+
+Todos os anos, em Dezembro, alguém pendura um calendário novo na cantina, e marca os feriados a caneta vermelha. No ano seguinte começa tudo outra vez.
+
+Podes fazer melhor: escreve as **regras**, e não as datas. *25 de Dezembro, todos os anos* é uma regra. *47 dias antes da Páscoa* é outra. Com as regras, um programa marca o calendário de qualquer ano.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "easter"
+code = '''
+### try.py
+from datetime import date, timedelta
+
+
+def easter(year):
+    a, b, c = year % 19, year // 100, year % 100
+    d, e = b // 4, b % 4
+    g = (8 * b + 13) // 25
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = c // 4, c % 4
+    m = (32 + 2 * e + 2 * i - h - k) % 7
+    n = (a + 11 * h + 22 * m) // 451
+    month, day = divmod(h + m - 7 * n + 114, 31)
+    return date(year, month, day + 1)
+
+
+for year in [2026, 2027]:
+    print(year, easter(year), easter(year) - timedelta(days=47), easter(year) - timedelta(days=2))
+'''
+output = '''
+2026 2026-04-05 2026-02-17 2026-04-03
+2027 2027-03-28 2027-02-09 2027-03-26
+'''
+note.en = '''
+You do not need to understand `easter`. It is a known recipe, with only divisions, and people have copied it for many years. Then two holidays come out of it: Carnival, 47 days before, and Good Friday, 2 days before.
+'''
+note.pt = '''
+Não precisas de perceber o `easter`. É uma receita conhecida, só com divisões, que se copia há muitos anos. Depois saem dela dois feriados: o Carnaval, 47 dias antes, e a Sexta-Feira Santa, 2 dias antes.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "ponte"
+md.en = '''
+## The day in the middle
+
+A holiday on a Thursday leaves the Friday alone, between two days with no work. In Angola the law gives that day too. It is a **ponte**, a bridge:
+
+- a holiday on a **Tuesday** gives the Monday;
+- a holiday on a **Thursday** gives the Friday.
+
+When a holiday falls on a Sunday, it stays on Sunday. Nobody gets the Monday.
+'''
+md.pt = '''
+## O dia do meio
+
+Um feriado à quinta-feira deixa a sexta sozinha, entre dois dias sem trabalho. Em Angola a lei também dá esse dia. É uma **ponte**:
+
+- um feriado à **terça-feira** dá a segunda;
+- um feriado à **quinta-feira** dá a sexta.
+
+Quando um feriado calha a um domingo, fica no domingo. Ninguém ganha a segunda-feira.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "bridge"
+code = '''
+### try.py
+from datetime import date, timedelta
+
+
+def bridge(day):
+    if day.weekday() == 1:
+        return day - timedelta(days=1)
+    if day.weekday() == 3:
+        return day + timedelta(days=1)
+
+
+for name, day in [('Ano Novo', date(2026, 1, 1)), ('Carnaval', date(2026, 2, 17)), ('Natal', date(2026, 12, 25))]:
+    print(name, day.strftime('%a'), bridge(day))
+'''
+output = '''
+Ano Novo Thu 2026-01-02
+Carnaval Tue 2026-02-16
+Natal Fri None
+'''
+note.en = '''
+Python counts the days of the week from 0, and 0 is **Monday**. So Tuesday is 1 and Thursday is 3. Christmas of 2026 is on a Friday, and it gives no other day.
+'''
+note.pt = '''
+O Python conta os dias da semana a partir do 0, e o 0 é a **segunda-feira**. Por isso a terça é 1 e a quinta é 3. O Natal de 2026 é a uma sexta-feira, e não dá mais nenhum dia.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "november"
+question.en = "11 November 2026 is a Wednesday. What does `bridge` give?"
+question.pt = "11 de Novembro de 2026 é uma quarta-feira. O que dá o `bridge`?"
+options = [
+  { en = "Thursday, 12 November", pt = "Quinta-feira, 12 de Novembro" },
+  { en = "`None`", pt = "`None`" },
+  { en = "Tuesday, 10 November", pt = "Terça-feira, 10 de Novembro" },
+]
+answer = 1
+why.en = "A Wednesday is in the middle of the week, and there is no single day left between it and the weekend."
+why.pt = "Uma quarta-feira está no meio da semana, e não sobra um dia sozinho entre ela e o fim-de-semana."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "leaves"
+md.en = '''
+## Where Odoo keeps them
+
+A working schedule in Odoo, `resource.calendar`, says at what time people work. A holiday is a hole in that schedule: a record of `resource.calendar.leaves`, with a start and an end.
+
+The leave of one person has a `resource_id`. A public holiday has none, and so it is for everybody.
+'''
+md.pt = '''
+## Onde o Odoo os guarda
+
+Um horário de trabalho no Odoo, `resource.calendar`, diz a que horas se trabalha. Um feriado é um buraco nesse horário: um registo de `resource.calendar.leaves`, com um início e um fim.
+
+A ausência de uma pessoa tem um `resource_id`. Um feriado não tem, e por isso é para toda a gente.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "week"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'depends': ['resource'],
+}
+
+### try.py
+from datetime import datetime
+
+calendar = env['resource.calendar'].create({'name': 'Office'})
+env['resource.calendar.leaves'].create({
+    'name': 'Sexta-Feira Santa', 'calendar_id': calendar.id,
+    'date_from': datetime(2026, 4, 2, 23), 'date_to': datetime(2026, 4, 3, 22, 59, 59),
+})
+start, end = datetime(2026, 3, 30), datetime(2026, 4, 5)
+print(calendar.get_work_hours_count(start, end, compute_leaves=False))
+print(calendar.get_work_hours_count(start, end))
+'''
+output = '''
+40.0
+32.0
+'''
+note.en = '''
+A normal week has 40 hours, and the week of Good Friday has 32. Odoo took the 8 hours of that day by itself.
+
+But look at the date. The holiday is on 3 April, and the program says 2 April, at 23:00. Is it a mistake?
+'''
+note.pt = '''
+Uma semana normal tem 40 horas, e a da Sexta-Feira Santa tem 32. O Odoo tirou sozinho as 8 horas desse dia.
+
+Mas olha para a data. O feriado é a 3 de Abril, e o programa diz 2 de Abril, às 23:00. É um engano?
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "midnight"
+md.en = '''
+## Midnight is not the same everywhere
+
+When it is midnight in Luanda, it is still 23:00 of the day before in **UTC**, the hour that computers use as a common one. Odoo keeps all its hours in UTC, and changes them on the screen for each person.
+'''
+md.pt = '''
+## A meia-noite não é igual em toda a parte
+
+Quando é meia-noite em Luanda, ainda são 23:00 do dia anterior em **UTC**, a hora que os computadores usam como comum. O Odoo guarda todas as horas em UTC, e muda-as no ecrã para cada pessoa.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "utc"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'depends': ['resource'],
+}
+
+### try.py
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+luanda = datetime(2026, 11, 11, tzinfo=ZoneInfo('Africa/Luanda'))
+utc = luanda.astimezone(ZoneInfo('UTC')).replace(tzinfo=None)
+print(utc)
+'''
+output = '''
+2026-11-10 23:00:00
+'''
+note.en = '''
+First you say that this midnight is the one of Luanda. Then `astimezone` changes it to UTC. At the end, `replace(tzinfo=None)` takes the name of the time zone away. Why?
+'''
+note.pt = '''
+Primeiro dizes que esta meia-noite é a de Luanda. Depois o `astimezone` muda-a para UTC. No fim, o `replace(tzinfo=None)` tira o nome do fuso. Porquê?
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "naive"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'depends': ['resource'],
+}
+
+### try.py
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+start = datetime(2026, 11, 11, tzinfo=ZoneInfo('Africa/Luanda'))
+env['resource.calendar.leaves'].create({
+    'name': 'Independência', 'date_from': start, 'date_to': start.replace(hour=23),
+})
+'''
+error = "ValueError: Datetime field expects a naive datetime"
+fixed = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'depends': ['resource'],
+}
+
+### try.py
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+luanda = datetime(2026, 11, 11, tzinfo=ZoneInfo('Africa/Luanda'))
+start = luanda.astimezone(ZoneInfo('UTC')).replace(tzinfo=None)
+env['resource.calendar.leaves'].create({
+    'name': 'Independência', 'date_from': start, 'date_to': start + timedelta(hours=23),
+})
+print(start)
+'''
+note.en = '''
+A *naive* hour is one that does not say its time zone. Odoo accepts only these, because it already knows that they are in UTC. So you change to UTC first, and then you take the time zone out.
+'''
+note.pt = '''
+Uma hora *naive*, «ingénua», é a que não diz o seu fuso. O Odoo só aceita estas, porque já sabe que estão em UTC. Por isso mudas primeiro para UTC, e depois tiras o fuso.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "what-changed"
+code = '''
+{
+    'name': 'Cantina',
+    'author': 'Ana',
+    'license': 'LGPL-3',
+    'depends': ['resource'],
+}
+
+### try.py
+leaves, calendar, company = env['resource.calendar.leaves'], env['resource.calendar'], env['res.company']
+print('time_type', 'time_type' in leaves._fields, '| count_as', 'count_as' in leaves._fields)
+print('calendar tz', 'tz' in calendar._fields, '| company tz', 'tz' in company._fields)
+
+### $ odoo 18.0
+### $ odoo 19.0
+### $ odoo 20.0
+'''
+output = '''
+$ odoo 18.0
+time_type True | count_as False
+calendar tz True | company tz False
+$ odoo 19.0
+time_type True | count_as False
+calendar tz True | company tz True
+$ odoo 20.0
+time_type False | count_as True
+calendar tz False | company tz True
+'''
+note.en = '''
+Which time zone do you use? In 18 and 19 the schedule has one, in the field `tz`. In Odoo 20 it is the company that has it. The kind of the leave also changed its name, and you do not need to write it: a holiday is what Odoo expects.
+'''
+note.pt = '''
+Que fuso usas? No 18 e no 19 o horário tem um, no campo `tz`. No Odoo 20 quem o tem é a empresa. O tipo da ausência também mudou de nome, e não precisas de o escrever: um feriado é o que o Odoo já espera.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "propose"
+tone = "key"
+md.en = '''
+The module of this course does not create the days by itself. A small dialog **proposes** the dates of a year, a person looks at them, changes what is wrong, and only then creates them. The law gives a name to Carnival and to Good Friday, but does not say how to calculate them, so somebody must confirm.
+'''
+md.pt = '''
+O módulo deste curso não cria os dias sozinho. Uma pequena janela **propõe** as datas de um ano, uma pessoa olha para elas, muda o que está errado, e só depois as cria. A lei dá nome ao Carnaval e à Sexta-Feira Santa, mas não diz como se calculam, por isso alguém tem de confirmar.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "twelve"
+head = [
+  { en = "Holiday", pt = "Feriado" },
+  { en = "Day", pt = "Dia" },
+]
+rows = [
+  [
+    { en = "Ano Novo", pt = "Ano Novo" },
+    { en = "1 January", pt = "1 de Janeiro" },
+  ],
+  [
+    { en = "Início da Luta Armada", pt = "Início da Luta Armada" },
+    { en = "4 February", pt = "4 de Fevereiro" },
+  ],
+  [
+    { en = "Carnaval", pt = "Carnaval" },
+    { en = "Easter − 47", pt = "Páscoa − 47" },
+  ],
+  [
+    { en = "Dia Internacional da Mulher", pt = "Dia Internacional da Mulher" },
+    { en = "8 March", pt = "8 de Março" },
+  ],
+  [
+    { en = "Libertação da África Austral", pt = "Libertação da África Austral" },
+    { en = "23 March", pt = "23 de Março" },
+  ],
+  [
+    { en = "Sexta-Feira Santa", pt = "Sexta-Feira Santa" },
+    { en = "Easter − 2", pt = "Páscoa − 2" },
+  ],
+  [
+    { en = "Paz e Reconciliação Nacional", pt = "Paz e Reconciliação Nacional" },
+    { en = "4 April", pt = "4 de Abril" },
+  ],
+  [
+    { en = "Dia do Trabalhador", pt = "Dia do Trabalhador" },
+    { en = "1 May", pt = "1 de Maio" },
+  ],
+  [
+    { en = "Fundador da Nação e Herói Nacional", pt = "Fundador da Nação e Herói Nacional" },
+    { en = "17 September", pt = "17 de Setembro" },
+  ],
+  [
+    { en = "Finados", pt = "Finados" },
+    { en = "2 November", pt = "2 de Novembro" },
+  ],
+  [
+    { en = "Independência", pt = "Independência" },
+    { en = "11 November", pt = "11 de Novembro" },
+  ],
+  [
+    { en = "Natal e Família", pt = "Natal e Família" },
+    { en = "25 December", pt = "25 de Dezembro" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "note"
+id = "law"
+tone = "key"
+md.en = '''
+The twelve holidays and the ponte come from the Lei n.º 10/11, art. 6.º, changed by the Lei n.º 11/18. In 2026 there are three pontes: 2 January, 16 February and 18 September.
+'''
+md.pt = '''
+Os doze feriados e a ponte vêm da Lei n.º 10/11, art. 6.º, mudada pela Lei n.º 11/18. Em 2026 há três pontes: 2 de Janeiro, 16 de Fevereiro e 18 de Setembro.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "versions"
+head = [
+  { en = "What", pt = "O quê" },
+  { en = "18, then 19, then 20", pt = "18, depois 19, depois 20" },
+]
+rows = [
+  [
+    { en = "the time zone", pt = "o fuso" },
+    { en = "in the schedule (18 and 19), in the company (20)", pt = "no horário (18 e 19), na empresa (20)" },
+  ],
+  [
+    { en = "the kind of the leave", pt = "o tipo da ausência" },
+    { en = "`time_type` (18 and 19), `count_as` (20)", pt = "`time_type` (18 e 19), `count_as` (20)" },
+  ],
+]

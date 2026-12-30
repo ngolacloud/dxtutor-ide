@@ -56,6 +56,58 @@ The models, views, menus, access rights and parameter seeds are given. Your two 
    - A parameter the computation needs and that has no value raises `MissingValue(code)` — use
      `_required(params, code)`. Never fall back to 0.
 '''
+title_pt = "l10n_ao_hr: IRT e INSS como dados, e um cálculo puro"
+intro_pt = "Um segundo módulo: tabelas e parâmetros com datas em registos, e contas em Python simples."
+instructions_pt = '''
+O `l10n_ao_hr` (só depende do `hr`, sem contabilidade) guarda cada valor da lei em registos que a pessoa
+responsável muda em **Funcionários › Configuração › Angola**:
+
+- `l10n_ao_hr.irt.table` — uma tabela do IRT Grupo A com datas (válida de/até, limite de isenção) e os seus
+  escalões (`l10n_ao_hr.irt.bracket`: acima de, até — 0 no último —, parcela fixa, taxa %, excesso de);
+- `l10n_ao_hr.parameter` — valores com nome (`inss_employee_rate`, `inss_employer_rate`,
+  `inss_retired_employee_rate`, `inss_ceiling`, `irt_food_allowance_limit`,
+  `irt_transport_allowance_limit`, `irt_family_allowance_rate`), cada um com valores por data, como o
+  `hr.rule.parameter` dos salários do Enterprise.
+
+Os modelos, as vistas, os menus, os direitos de acesso e os parâmetros já lá estão. Os teus dois ficheiros:
+
+1. `data/l10n_ao_hr_irt_data.xml` — acaba a **tabela de 2026** da Lei n.º 14/25, Anexo I (o limite e os dois
+   primeiros escalões já lá estão), exactamente como foi publicada:
+
+   | Acima de | Até | Parcela fixa | Taxa | Excesso de |
+   |---|---|---|---|---|
+   | 150 000 | 200 000 | 12 500 | 16% | 150 000 |
+   | 200 000 | 300 000 | 31 250 | 18% | 200 000 |
+   | 300 000 | 500 000 | 49 250 | 19% | 300 000 |
+   | 500 000 | 1 000 000 | 87 250 | 20% | 500 000 |
+   | 1 000 000 | 1 500 000 | 187 250 | 21% | 1 000 000 |
+   | 1 500 000 | 2 000 000 | 292 250 | 22% | 1 500 000 |
+   | 2 000 000 | 2 500 000 | 402 250 | 23% | 2 000 000 |
+   | 2 500 000 | 5 000 000 | 517 250 | 24% | 2 500 000 |
+   | 5 000 000 | 10 000 000 | 1 117 250 | 24,5% | 5 000 000 |
+   | 10 000 000 | — | 2 342 250 | 25% | 10 000 000 |
+
+2. `tools/payroll.py` — Python puro, **sem importar o Odoo e sem taxas no código**:
+   - `irt_grupo_a(taxable, table)`: 0 até ao `exempt_threshold`; senão, o escalão com
+     `lower < taxable <= upper` (sem upper = aberto) dá `fixed + rate/100 × (taxable − excess)`,
+     arredondado com `money()`; se falta o limite ou o escalão, lança `MissingValue`.
+   - `inss_contributions(pay, params)`: o bruto são todos os valores em dinheiro de `pay`; a base do INSS é o
+     bruto **menos o subsídio de férias** (DP n.º 227/18, art. 13.º), limitada pelo `inss_ceiling` só quando
+     ele tem valor; taxa do trabalhador `inss_employee_rate` (ou `inss_retired_employee_rate` quando
+     `pay['retired']`), taxa da empresa `inss_employer_rate`. Devolve `gross`, `inss_base`, `inss_employee` e
+     `inss_employer`.
+   - `irt_month(pay, params, table)`: recusa (`MissingValue`) um mês com subsídio de férias ou de Natal,
+     porque não está confirmado como se tributam; desconta o INSS do trabalhador, e depois as partes não
+     sujeitas: alimentação e transporte até aos limites, abono de família até `irt_family_allowance_rate`% do
+     salário base; devolve o dicionário do INSS mais `irt_taxable` e `irt`.
+   - Um parâmetro de que o cálculo precisa e que não tem valor lança `MissingValue(code)`: usa o
+     `_required(params, code)`. Nunca uses 0 no lugar dele.
+'''
+hints = [
+  { en = "Do the data first: each bracket is a record like the two that are there, and the last one has `upper` 0.", pt = "Faz primeiro os dados: cada escalão é um registo como os dois que lá estão, e o último tem o `upper` 0." },
+  { en = "Write `irt_grupo_a` and test it by hand with 200 000: 12 500 + 16% of 50 000 is 20 500.", pt = "Escreve o `irt_grupo_a` e experimenta à mão com 200 000: 12 500 + 16% de 50 000 são 20 500." },
+  { en = "`irt_month` calls `inss_contributions` first, and starts from its result.", pt = "O `irt_month` chama primeiro o `inss_contributions`, e parte do resultado dele." },
+]
 explanation = '''
 Python holds the *rules* (what is deducted, in which order); the records hold the *values*. A new
 budget law is a new table record with new dates, entered in the UI; an INSS change is a new dated

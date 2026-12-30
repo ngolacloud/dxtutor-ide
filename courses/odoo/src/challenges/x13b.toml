@@ -1,0 +1,139 @@
+id = "a-day-in-luanda"
+task = "complete"
+title = "The whole day, in Luanda"
+title_pt = "O dia inteiro, em Luanda"
+points = 30
+difficulty = 4
+main = "cantina/models.py"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 4
+timeout_secs = 900
+message = "The holiday covers the day of Luanda, stored in UTC, and exists only once."
+intro = "The holiday must start at midnight here, and not in London."
+intro_pt = "O feriado tem de começar à meia-noite daqui, e não de Londres."
+instructions = '''
+The function `utc` is given. **Complete** `add_holiday(self, name, day, calendar, tz)`:
+
+- it creates a `resource.calendar.leaves` with that `name` and that `calendar_id`;
+- `date_from` is midnight of `day`, and `date_to` is 23:59:59 of the same day, both in the time zone `tz` and stored in UTC;
+- if the same calendar already has a leave with the same `date_from`, it creates nothing and returns that one;
+- it returns the record.
+'''
+instructions_pt = '''
+A função `utc` já está feita. **Completa** o `add_holiday(self, name, day, calendar, tz)`:
+
+- cria um `resource.calendar.leaves` com esse `name` e esse `calendar_id`;
+- o `date_from` é a meia-noite de `day`, e o `date_to` são as 23:59:59 do mesmo dia, os dois no fuso `tz` e guardados em UTC;
+- se o mesmo calendário já tem uma ausência com o mesmo `date_from`, não cria nada e devolve essa;
+- devolve o registo.
+'''
+hints = [
+  { en = "Midnight of a day is `datetime(day.year, day.month, day.day)`.", pt = "A meia-noite de um dia é `datetime(day.year, day.month, day.day)`." },
+  { en = "The end is the start plus `timedelta(hours=23, minutes=59, seconds=59)`.", pt = "O fim é o início mais `timedelta(hours=23, minutes=59, seconds=59)`." },
+  { en = "Search first by `calendar_id` and `date_from`, and create only if you find nothing.", pt = "Procura primeiro por `calendar_id` e `date_from`, e cria só se não encontrares nada." },
+]
+explanation = '''
+Midnight in Luanda is 23:00 of the day before in UTC. If you store midnight without the change, the holiday starts and ends one hour late. And looking before creating lets a person press the button twice.
+'''
+tests = '''
+from datetime import date, datetime
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    def setUp(self):
+        super().setUp()
+        self.calendar = self.env['resource.calendar'].create({'name': 'Office'})
+        self.leaves = self.env['resource.calendar.leaves']
+
+    def test_luanda(self):
+        leave = self.leaves.add_holiday('Independência', date(2026, 11, 11), self.calendar)
+        self.assertEqual((leave.name, leave.calendar_id), ('Independência', self.calendar))
+        self.assertEqual(leave.date_from, datetime(2026, 11, 10, 23))
+        self.assertEqual(leave.date_to, datetime(2026, 11, 11, 22, 59, 59))
+
+    def test_other_time_zone(self):
+        leave = self.leaves.add_holiday('Test', date(2026, 11, 11), self.calendar, 'Africa/Maputo')
+        self.assertEqual(leave.date_from, datetime(2026, 11, 10, 22))
+
+    def test_twice(self):
+        first = self.leaves.add_holiday('Natal', date(2026, 12, 25), self.calendar)
+        self.assertEqual(self.leaves.add_holiday('Natal', date(2026, 12, 25), self.calendar), first)
+        self.assertEqual(self.leaves.search_count([('calendar_id', '=', self.calendar.id)]), 1)
+
+    def test_other_calendar(self):
+        other = self.env['resource.calendar'].create({'name': 'Night'})
+        first = self.leaves.add_holiday('Natal', date(2026, 12, 25), self.calendar)
+        self.assertNotEqual(self.leaves.add_holiday('Natal', date(2026, 12, 25), other), first)
+'''
+
+[starter]
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['resource'],
+}
+'''
+"cantina/models.py" = '''
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from odoo import models
+
+
+def utc(moment, tz):
+    """The same moment in UTC, without a time zone, as Odoo wants it."""
+    return moment.replace(tzinfo=ZoneInfo(tz)).astimezone(ZoneInfo('UTC')).replace(tzinfo=None)
+
+
+class Leaves(models.Model):
+    _inherit = 'resource.calendar.leaves'
+
+    def add_holiday(self, name, day, calendar, tz='Africa/Luanda'):
+        return self
+'''
+
+[solution]
+"cantina/models.py" = '''
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from odoo import models
+
+
+def utc(moment, tz):
+    """The same moment in UTC, without a time zone, as Odoo wants it."""
+    return moment.replace(tzinfo=ZoneInfo(tz)).astimezone(ZoneInfo('UTC')).replace(tzinfo=None)
+
+
+class Leaves(models.Model):
+    _inherit = 'resource.calendar.leaves'
+
+    def add_holiday(self, name, day, calendar, tz='Africa/Luanda'):
+        midnight = datetime(day.year, day.month, day.day)
+        start = utc(midnight, tz)
+        found = self.search([('calendar_id', '=', calendar.id), ('date_from', '=', start)], limit=1)
+        return found or self.create({
+            'name': name,
+            'calendar_id': calendar.id,
+            'date_from': start,
+            'date_to': utc(midnight + timedelta(hours=23, minutes=59, seconds=59), tz),
+        })
+'''
+
+[vars."18.0"]
+series_name = "18.0"
+
+[vars."19.0"]
+series_name = "19.0"
+
+[vars."20.0"]
+series_name = "20.0"

@@ -18,10 +18,10 @@ Enterprise payroll structure (`l10n_ao_hr_payroll`) for 18 and 19.
   pointing at your Enterprise addons (mounted read-only); otherwise `dxt plugin test` skips them with
   the reason. dxtutor never downloads or copies Enterprise code.
 
-Units 1 to 10 open with an interactive **lesson**, in English and Angolan Portuguese: modules that you
+Every unit opens with an interactive **lesson**, in English and Angolan Portuguese: modules that you
 change and install in the real Odoo of the container, others that fail on purpose, and the differences
 between 18, 19 and 20 side by side. Then come three **challenges** for each version (fix, complete and
-write; unit 7 has the first two). The other units still open with a text; their lessons come next.
+write; unit 7 has the first two, and in unit 14 the third needs Odoo Enterprise 18 or 19).
 
 ## Sources and generation
 

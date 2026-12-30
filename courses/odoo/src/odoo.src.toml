@@ -13,7 +13,7 @@ category = "framework"
 subject = "odoo"
 title = "Odoo: Modules and an Angolan Localization, 18 to 20"
 level = "intermediate"
-summary = "Write Odoo modules the native way — manifest, models, views, security, wizards, data, chart templates, taxes, fiscal positions, HR — by building l10n_ao, the Angolan localization, for Odoo 18, 19 and 20, graded in a real Odoo."
+summary = "Write Odoo modules the native way: manifest, models, views, security, wizards, data, chart templates, taxes, fiscal positions and HR. Every unit is an interactive lesson, in English and Portuguese, that you run in a real Odoo 18, 19 or 20, and the challenges build l10n_ao, the Angolan localization."
 
 overview = '''
 **Odoo** is an open-source ERP written in Python on PostgreSQL: accounting, sales, inventory, HR
@@ -28,6 +28,11 @@ the manifest, a model, views, access rights, a wizard, data files, the **PGC** c
 Selo, withholdings — Imposto Industrial, IAC, Predial), **fiscal positions**, the **NIF**, and then
 `l10n_ao_hr`: the INSS number, the **IRT** and **INSS** computation and the **public holidays**,
 plus an Enterprise payroll structure.
+
+**How each unit goes.** It opens with an interactive **lesson**: small modules that you change and install
+in a real Odoo, others that fail on purpose so that you learn to read an error, and what is different in
+18, 19 and 20. Then **challenges** ask you to fix, complete and write a module. The small ones are about a
+canteen, and the big one of each unit is a piece of `l10n_ao`.
 
 **Three versions, side by side.** Odoo publishes a major version every year and changes things
 that matter between them: `<tree>` became `<list>` in 18; 19 removed `_sql_constraints`, renamed
@@ -59,7 +64,7 @@ GB). A grading run takes from half a minute to a few minutes, mostly Odoo instal
 The Enterprise payroll step runs only with your own Odoo Enterprise addons
 (`DXTUTOR_ODOO_ENTERPRISE_18`/`_19`, mounted read-only); dxtutor never downloads Enterprise code.
 
-**What you need.** Python and Odoo experience is not required, but reading Python is. Grading needs
+**What you need.** You need to read Python; you do not need to know Odoo. Grading needs
 a container runtime (Podman, Docker or delonix) and up to 4 GB of free memory while a step runs.
 
 The prepared images: `docker.io/library/odoo:18.0-20261124`, `odoo:19.0-20261123`,
@@ -76,6 +81,76 @@ Official documentation: https://www.odoo.com/documentation/18.0/developer.html,
 https://www.odoo.com/documentation/19.0/developer.html and
 https://www.odoo.com/documentation/20.0/developer.html — and, for localizations,
 `/developer/howtos/accounting_localization.html` under each.
+'''
+
+[pt]
+title = "Odoo: módulos e uma localização de Angola, do 18 ao 20"
+summary = "Escreve módulos de Odoo à maneira nativa: manifesto, modelos, vistas, segurança, wizards, dados, planos de contas, impostos, posições fiscais e recursos humanos. Cada unidade é uma lição interactiva, em inglês e português, que corres num Odoo 18, 19 ou 20 a sério, e os desafios constroem o l10n_ao, a localização de Angola."
+overview = '''
+O **Odoo** é um ERP de código aberto, escrito em Python sobre o PostgreSQL: contabilidade, vendas, stocks,
+recursos humanos e centenas de outros *módulos*. Cada módulo é uma pasta de ficheiros Python, XML e CSV, que
+o Odoo carrega numa base de dados. Escrever para o Odoo é escrever módulos, e uma *localização* é o módulo
+que lhe ensina um país: o plano de contas, os impostos, o número de contribuinte, as províncias, os feriados.
+
+O Odoo não traz localização para **Angola**. Neste curso constróis uma, o `l10n_ao`, passo a passo, com os
+padrões das localizações nativas do Odoo (`l10n_mz`, `l10n_pt`, `l10n_br`): o manifesto, um modelo, as
+vistas, os direitos de acesso, um wizard, os ficheiros de dados, o plano de contas do **PGC**, os
+**impostos** (o IVA com os códigos de isenção, a cativação, o Imposto do Selo e as retenções), as **posições
+fiscais** e o **NIF**. Depois vem o `l10n_ao_hr`: o número do INSS, o cálculo do **IRT** e do **INSS** e os
+**feriados**, e ainda uma estrutura de salários para o Enterprise.
+
+**Como é cada unidade.** Abre com uma **lição** interactiva: módulos pequenos que mudas e instalas num Odoo
+a sério, outros que falham de propósito para aprenderes a ler um erro, e o que muda no 18, no 19 e no 20.
+Depois, os **desafios** pedem-te para corrigir, completar e escrever um módulo. Os pequenos são sobre uma
+cantina, e o grande de cada unidade é uma peça do `l10n_ao`.
+
+**Três versões, lado a lado.** O Odoo publica uma versão nova por ano, e muda coisas que contam. No 18, o
+`<tree>` passou a `<list>`. O 19 tirou o `_sql_constraints`, chamou `group_ids` ao `groups_id`, passou o
+contrato para o `hr.version` e virou ao contrário o mapa das posições fiscais. O 20 trocou o
+`ir.model.access` pelo `ir.access`, tirou os grupos de contas e o `base_vat`, e já não quer `version` no
+manifesto. Cada desafio existe para o **Odoo 18.0, 19.0 e 20.0**: faz os da versão que usas. Cada um é
+avaliado nessa mesma versão. O `courses/odoo/VERSIONS.md`, no repositório do curso, lista todas as
+diferenças de que o curso depende, cada uma lida no código dessa versão.
+
+**Uma regra do módulo: os valores são dados.** Cada taxa, conta, limite, escalão do IRT, taxa do INSS e
+feriado é um **registo** que a pessoa responsável muda no Odoo. Vem da lei, com a fonte escrita, e carrega-se
+com `noupdate="1"`, para que uma actualização não apague o que a pessoa mudou. O Python só tem *regras*. Um
+valor que a lei não esclarece vai vazio, com a nota «to be confirmed», e o código recusa a conta e diz o nome
+dele. Nunca usa um 0 em silêncio.
+
+**O que não está no módulo, de propósito.** Não há mapas contabilísticos, exportação SAF-T AO, assinatura de
+facturas, facturação electrónica com a AGT nem numeração certificada. Isso é de uma camada de facturação
+certificada pela AGT, um produto à parte, com obrigações legais para quem o produz (Decreto Executivo n.º
+74/19, Decreto Presidencial n.º 312/18 e n.º 71/25, Decreto Executivo n.º 683/25). O curso diz onde cada uma
+entrava.
+
+**Como se avalia.** Os ficheiros de um desafio instalam-se num Odoo a sério, com
+`odoo -i <módulos> --test-tags <etiquetas> --stop-after-init`, ao lado de um PostgreSQL, num contentor
+próprio: sem rede, com limites de memória, de CPU e de processos, e apagado no fim. Testes escondidos (um
+pequeno módulo `dxt_check`) verificam o que construíste, e o registo do Odoo não pode ter avisos, porque um
+módulo nativo instala-se sem nenhum. Avaliar nunca descarrega nada: as imagens descarregam-se uma vez,
+fixadas pelo digest, quando escolhes **Preparar curso** (vários GB). Uma avaliação leva de meio minuto a
+alguns minutos, quase todos a instalar o `account`. O passo dos salários do Enterprise só corre com os teus
+próprios módulos do Odoo Enterprise (`DXTUTOR_ODOO_ENTERPRISE_18`/`_19`, montados só para leitura); o dxtutor
+nunca descarrega código do Enterprise.
+
+**Do que precisas.** De saber ler Python; não precisas de conhecer o Odoo. Para avaliar é preciso um motor de
+contentores (Podman, Docker ou Delonix) e até 4 GB de memória livre enquanto um passo corre.
+
+As imagens preparadas: `docker.io/library/odoo:18.0-20261124`, `odoo:19.0-20261123` e
+`odoo:20.0-20261123`, com um PostgreSQL da versão 16 ou mais novo (o Odoo 20 precisa dele).
+
+**Os factos da lei.** Cada taxa, conta, código, província e feriado vem de uma ficha que cita o Diário da
+República: Decreto n.º 82/01 (PGC), Decreto Presidencial n.º 180/19 (contas do IVA), Código do IVA na
+redacção da Lei n.º 14/23, Lei n.º 14/25 (OGE 2026), Decreto Presidencial n.º 227/18 (INSS), Leis n.º 10/11 e
+n.º 11/18 (feriados), Leis n.º 14/24 e n.º 8/25 (províncias), Decreto Presidencial n.º 245/21 (NIF) e Decreto
+Executivo n.º 683/25 (códigos de isenção). Isto é um curso, e não um conselho jurídico: confirma a lei em
+vigor antes de usares o módulo.
+
+Documentação oficial, em inglês: https://www.odoo.com/documentation/18.0/developer.html,
+https://www.odoo.com/documentation/19.0/developer.html e
+https://www.odoo.com/documentation/20.0/developer.html e, para as localizações,
+`/developer/howtos/accounting_localization.html` em cada uma.
 '''
 
 [build]
@@ -301,208 +376,103 @@ O mesmo prato tem 14% de IVA para um vizinho e 0% para um cliente em Lisboa. Uma
 [[unit]]
 id = "od-u11-nif"
 title = "Partners and the NIF"
-level = "intermediate"
+intro = '''
+A client gives you a tax number. You check its format, you accept what the law publishes, and you see why the same module works in Odoo 20 and does nothing in 18.
+'''
 difficulty = 3
-intro = "Check the tax number in the formats the law publishes, and no further."
-concepts = '''
-**The NIF** (Decreto Presidencial n.º 245/21, art. 5.º): a national's NIF **is** the number of the
-Bilhete de Identidade — 14 characters (Lei n.º 4/09, art. 9.º): a sequential number, two
-alphanumeric characters, two for the BI version and one check digit, usually written
-`000000000LA000`. Foreigners and companies receive a sequential number from AGT whose length,
-prefix and check digit are **not published**; the e-invoice allows up to 15 characters, and
-`999999999` is the generic final consumer ("Consumidor final"). No check-digit algorithm is public
-for either, and `python-stdnum` has no Angolan module.
+level = "intermediate"
 
-**In Odoo**, a partner's `vat` is checked by `check_vat_<country>` on `res.partner` (or a stdnum
-module): a localization adds a country with one method. The module accepts 14 alphanumeric
-characters or 1–15 digits, and refuses the rest — inventing a checksum would reject real numbers.
-The country's `vat_label` (`NIF`) changes the field's label on the partner form.
-
-| | Odoo 18 and 19 | Odoo 20 |
-|---|---|---|
-| where `check_vat_<cc>` is looked up | the `base_vat` module (depend on it) | `base` (`res.partner._check_vat_number`; `base_vat` was removed) |
+[unit.pt]
+title = "Parceiros e o NIF"
+intro = '''
+Um cliente dá-te um número de contribuinte. Verificas o formato, aceitas o que a lei publica, e vês porque é que o mesmo módulo funciona no Odoo 20 e não faz nada no 18.
 '''
 
+#@lesson u11
+#@challenge x11a
+#@challenge x11b
 #@challenge s11
 
 # ─────────────────────────────────────────────────────────────────────────────────────────────
 [[unit]]
 id = "od-u12-hr"
-title = "HR: the INSS number, IRT and INSS as data"
-level = "advanced"
+title = "Salaries: IRT and INSS as data"
+intro = '''
+Each month a part of the salary goes to the INSS and another to the IRT. You write the values of the law in records with dates, you leave only the sums in Python, and you refuse to guess what the law does not say.
+'''
 difficulty = 4
-intro = "A second module with versioned tables and parameters, and a pure computation."
-concepts = '''
-**`l10n_ao_hr`** depends on `hr` only — no accounting — and keeps every legal value of the payroll
-in records edited in **Employees › Configuration › Angola**:
+level = "advanced"
 
-- **IRT tables** (`l10n_ao_hr.irt.table` + brackets): valid from/until, the exempt threshold and,
-  per bracket, *above*, *up to*, fixed amount, rate and *excess over*;
-- **payroll parameters** (`l10n_ao_hr.parameter`, each with dated values): the INSS rates, the
-  allowance limits, the INSS ceiling. Odoo Enterprise has `hr.rule.parameter` for this; Community
-  has no payroll, so the module brings the same pattern.
-
-**The rules** (held by the Python layer `tools/payroll.py`, which imports no Odoo and holds no
-value):
-
-- **INSS** (Decreto Presidencial n.º 227/18): employer **8%**, worker **3%** (8% for a retired
-  worker who keeps working), on the gross cash pay **minus the subsídio de férias** (art. 13.º; the
-  subsídio de Natal is included). No ceiling appears in DP 227/18; Lei n.º 7/04 was not read in full,
-  so the ceiling is shipped **empty and «to be confirmed»** (empty = no ceiling).
-- **IRT Grupo A** (CIRT, Lei n.º 18/14 as amended by Lei n.º 28/20): deduct the worker's INSS, then
-  what is not subject — subsídio de alimentação and de transporte up to **Kz 30 000** each per month,
-  abono de família up to **5%** of the base salary —, then apply the table:
-  tax = fixed + rate × (taxable − excess over).
-- **The 2026 table** (Lei n.º 14/25, art. 21.º and Anexo I): exempt up to **Kz 150 000**; above it,
-  eleven brackets from 16% to 25%. It is published with a jump: the 2.º escalão starts with a fixed
-  Kz 12 500 at Kz 150 000.01 — kept exactly as published and tested at the boundary. Whether the
-  table outlives 2026 is not confirmed, so it is valid until 2026-12-31 and a 2027 payroll is refused
-  until a 2027 table is entered.
-- **Subsídios de férias e de Natal** are fully taxable since Lei n.º 28/20, but whether IRT taxes
-  them with the month or separately is **not stated** in the texts read: the computation refuses a
-  month that has them, naming the missing rule, instead of guessing.
-
-**The INSS number** is a new employee field, `l10n_ao_inss_number`. Odoo 18 has a generic `ssnid`;
-Odoo 19 moved it to `hr.version` (employees `_inherits` the new version model, which also replaced
-`hr.contract`); Odoo 20 removed it — a dedicated field works in all three. The employee's NIF is
-the BI number, already in `identification_id`.
+[unit.pt]
+title = "Salários: IRT e INSS como dados"
+intro = '''
+Todos os meses, uma parte do salário vai para o INSS e outra para o IRT. Escreves os valores da lei em registos com datas, deixas só as contas no Python, e recusas-te a adivinhar o que a lei não diz.
 '''
 
+#@lesson u12
+#@challenge x12a
+#@challenge x12b
 #@challenge s12
 
 # ─────────────────────────────────────────────────────────────────────────────────────────────
 [[unit]]
 id = "od-u13-holidays"
 title = "Public holidays"
-level = "intermediate"
+intro = '''
+Christmas is always on the same day, and Carnival is not. You write the holidays as rules, you let Python find the dates of a year, and you put them in the calendar of Odoo at midnight in Luanda.
+'''
 difficulty = 3
-intro = "Holiday rules as records; a helper that proposes the dates of a year."
-concepts = '''
-**The law** (Lei n.º 10/11, de 16 de Fevereiro, as amended by Lei n.º 11/18, de 28 de Setembro):
-twelve **feriados nacionais** — 1 January (Ano Novo), 4 February (Início da Luta Armada de
-Libertação Nacional), 8 March (Dia Internacional da Mulher), 23 March (Libertação da África Austral),
-**Carnaval**, 4 April (Paz e Reconciliação Nacional), **Sexta-Feira Santa**, 1 May (Trabalhador),
-17 September (Fundador da Nação e Herói Nacional), 2 November (Finados), 11 November (Independência)
-and 25 December (Natal e Família). The eight *datas de celebração nacional* are not days off.
+level = "intermediate"
 
-- **Moveable days.** The law names Carnaval and Sexta-Feira Santa but does not compute them; by
-  custom they are Easter − 47 (the Tuesday before Ash Wednesday) and Easter − 2.
-- **Ponte** (art. 6.º): a national holiday on a **Tuesday** suspends work on the Monday before it;
-  one on a **Thursday**, on the Friday after it. (The 1h30 per day of compensation in the week before
-  is not modelled: its enforcement in the private sector is not confirmed.)
-- **No weekend transfer** since 2018: a Sunday holiday stays on Sunday.
-- 2026: pontes on Friday 2 January, Monday 16 February and Friday 18 September.
-
-**In Odoo**, a public holiday is a `resource.calendar.leaves` without a resource, for a working
-schedule or the whole company, stored in UTC (midnight in Luanda is 23:00 UTC the day before). The
-module ships the **rules** (`l10n_ao_hr.holiday`: a fixed date or days from Easter, with or without
-ponte) as editable seeds, and a wizard that **proposes** the year's dates — holidays and pontes —
-which the person responsible reviews, edits and then creates. A municipal holiday or a new law is a
-new rule, not new code. (Odoo 20 renamed the leaves' `time_type` to `count_as`, which the module does
-not set, and moved the time zone from the working schedule to the company: `res.company.tz`.)
+[unit.pt]
+title = "Feriados"
+intro = '''
+O Natal é sempre no mesmo dia, e o Carnaval não. Escreves os feriados como regras, deixas o Python encontrar as datas de um ano, e põe-los no calendário do Odoo à meia-noite de Luanda.
 '''
 
+#@lesson u13
+#@challenge x13a
+#@challenge x13b
 #@challenge s13
 
 # ─────────────────────────────────────────────────────────────────────────────────────────────
 [[unit]]
 id = "od-u14-payroll"
-title = "Enterprise payroll (gated)"
-level = "advanced"
+title = "The payslip, and the Enterprise payroll"
+intro = '''
+A payslip is a list of small sums, one after the other. You build a little engine that does them in any Odoo, and then you see the same ideas in the payroll of Odoo Enterprise.
+'''
 difficulty = 4
-intro = "Salary structures and rules — only with your own Odoo Enterprise."
-concepts = '''
-The **Payroll** app (`hr_payroll`) is part of **Odoo Enterprise** (licence OEEL-1). This unit is
-graded only when your Enterprise addons are configured for the version
-(`DXTUTOR_ODOO_ENTERPRISE_18`, `DXTUTOR_ODOO_ENTERPRISE_19`), mounted read-only into the sandbox;
-without them the step is skipped with that message, and you can still read it and its solution.
-dxtutor never downloads or copies Enterprise code, and the module written here is original code.
+level = "advanced"
 
-**The pieces of a payroll localization:** a **structure type** (per country: the default working
-schedule and structure), a **structure** (a set of rules; created with `hr_payroll`'s default rules
-BASIC, GROSS, NET, deductions…) and **salary rules**: a code, a category (`BASIC`, `ALW`, `GROSS`,
-`DED`, `NET`, `COMP` for employer costs), a sequence, a condition and an amount in Python, evaluated
-with `payslip`, `employee`, `categories`, `inputs`, `worked_days` and the contract — `contract`
-(`hr.contract`) in Odoo 18, `version` (`hr.version`) in Odoo 19, where the contract became part of
-the employee's versions.
-
-**The module's rule:** the salary rules hold no rate. `l10n_ao_hr_payroll` adds three rules
-(INSS worker, IRT, INSS employer) that call a payslip method, which asks `l10n_ao_hr` for the
-computation with the table and parameters valid on the payslip date. Odoo 20 Enterprise could not
-be verified while this course was written, so there is no Odoo 20 step here.
+[unit.pt]
+title = "O recibo, e os salários do Enterprise"
+intro = '''
+Um recibo de salário é uma lista de contas pequenas, umas a seguir às outras. Constróis um pequeno motor que as faz em qualquer Odoo, e depois vês as mesmas ideias nos salários do Odoo Enterprise.
 '''
 
+#@lesson u14
+#@challenge x14a
+#@challenge x14b
 #@challenge s14
 
 # ─────────────────────────────────────────────────────────────────────────────────────────────
 [[unit]]
 id = "od-u15-tests-upgrade"
-title = "Tests and upgrading between versions"
-level = "advanced"
-difficulty = 3
-intro = "Ship tests with the module; port it from 18 to 19 to 20 by reading the source."
-concepts = '''
-**Tests.** A module's `tests/` package (imported from `tests/__init__.py`) holds classes based on
-`odoo.tests.TransactionCase` (each test rolled back) or `HttpCase` (a browser), tagged with
-`@tagged('post_install', '-at_install')` to run once everything is installed. Run them with
-`odoo -d db -i l10n_ao --test-tags /l10n_ao --stop-after-init`; Odoo ends with
-`odoo.tests.result: F failed, E error(s) of N tests` (the same line in 18, 19 and 20) and exits
-with 1 when a test fails. `--test-tags` turns the test mode on in all three versions.
-
-**Upgrading l10n_ao, one version to the next** — every item below was read in the source of the
-version and confirmed by installing the module there:
-
-| From 18 to 19 | From 19 to 20 |
-|---|---|
-| `author` in the manifest (else a warning) | drop `version` from the manifest |
-| `_sql_constraints` → `models.Constraint` | `ir.model.access.csv` → `ir.access.csv` (`model_id` by name, `operation` letters) |
-| `groups_id` → `group_ids` (actions, users) | `account.group` → inactive parent accounts with `parent_id` |
-| fiscal position mapping moves to the taxes (`fiscal_position_ids`, `original_tax_ids`) | tax groups lose their payable/receivable accounts |
-| product income/expense defaults → company fields | receivable/payable defaults → company fields |
-| the chart creates no cash journal | `base_vat` removed: no dependency, `check_vat_ao` still works |
-| `hr.contract` → `hr.version` (payroll rules: `version`) | `resource.calendar.leaves.time_type` → `count_as`; `resource.calendar.tz` → `res.company.tz` |
-| demo data no longer loaded by default (`--with-demo`) | PostgreSQL 16 or newer required |
-
-**How to port safely:** read the native modules of the target version (`l10n_mz`, `l10n_pt`,
-`l10n_br`), install your module there with `--test-tags`, and treat every warning as an error —
-the warnings are where Odoo tells you what changed. An upgrade of an installed database also needs
-migration scripts (`migrations/<version>/pre-*.py`, `post-*.py`) when data must move; a chart
-template's records are updated per company with `account.chart.template` `try_loading` again.
-'''
-
-[[unit.step]]
-kind = "drill"
-id = "od-d15-tagged"
-title = "A post-install test"
-points = 10
-difficulty = 2
-placeholder_policy = "shown"
+title = "Tests, and the next version"
 intro = '''
-The skeleton of a localization test.
+Each year there is a new Odoo, and your module must still work. You write tests that check it for you, you learn not to trust a test that never ran, and you take a module from 18 to 19 and to 20.
 '''
-prompt = '''
-Type the test class.
+difficulty = 3
+level = "advanced"
+
+[unit.pt]
+title = "Testes, e a versão seguinte"
+intro = '''
+Todos os anos há um Odoo novo, e o teu módulo tem de continuar a funcionar. Escreves testes que o verificam por ti, aprendes a não confiar num teste que nunca correu, e levas um módulo do 18 para o 19 e para o 20.
 '''
-target = '''
-from odoo.tests import TransactionCase, tagged
 
-
-@tagged('post_install', '-at_install')
-class TestL10nAo(TransactionCase):
-
-    def test_nif(self):
-        self.assertTrue(self.env['res.partner'].check_vat_ao('999999999'))
-'''
-line_comments = [
-  "The test case and the tag decorator.",
-  "",
-  "",
-  "Run after every module is installed, not during the install.",
-  "Each test runs in a transaction that is rolled back.",
-  "",
-  "A test method starts with test_.",
-  "The generic final-consumer NIF is valid.",
-]
-explanation = "`--test-tags /l10n_ao:TestL10nAo.test_nif` would run only this test."
-
+#@lesson u15
+#@challenge x15a
+#@challenge x15b
 #@challenge s15

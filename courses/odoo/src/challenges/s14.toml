@@ -35,6 +35,32 @@ default rules BASIC, GROSS and NET) and the payslip method `_l10n_ao_compute(gro
 No rate in a rule: change the INSS parameter in Employees › Configuration › Angola and the next
 payslip changes.
 '''
+title_pt = "Salários no Enterprise: uma estrutura que pergunta ao l10n_ao_hr"
+intro_pt = "Só com o Odoo Enterprise: regras salariais sem nenhuma taxa."
+instructions_pt = '''
+**Este passo precisa do Odoo {series} Enterprise.** Só é avaliado quando os teus módulos Enterprise estão
+configurados (`DXTUTOR_ODOO_ENTERPRISE_{major}`, montados só para leitura); senão é saltado, e podes na mesma
+lê-lo e ver a solução. O dxtutor nunca descarrega nem copia código Enterprise.
+
+O `l10n_ao_hr_payroll` depende do `hr_payroll` e do teu `l10n_ao_hr`. Já lá estão o tipo de estrutura «Angola:
+Employee», a estrutura «Angola: Monthly Pay» (`AOMONTHLY`, que fica com as regras por omissão do `hr_payroll`:
+BASIC, GROSS e NET) e o método do recibo `_l10n_ao_compute(gross)`, que chama o `l10n_ao_hr` com a data final do
+recibo. Escreve as três regras em `data/hr_salary_rule_data.xml`, todas com `struct_id` `structure_ao_monthly`,
+`condition_select` `none` e `amount_select` `code`, entre a GROSS (sequência 100) e a NET (200):
+
+| id | código | nome | sequência | categoria | valor |
+|---|---|---|---|---|---|
+| `rule_ao_inss_employee` | `AO_INSS` | INSS (worker) | 110 | `hr_payroll.DED` | `result = -payslip._l10n_ao_compute(categories['GROSS'])['inss_employee']` |
+| `rule_ao_irt` | `AO_IRT` | IRT | 120 | `hr_payroll.DED` | `result = -payslip._l10n_ao_compute(categories['GROSS'])['irt']` |
+| `rule_ao_inss_employer` | `AO_INSS_COMP` | INSS (employer) | 130 | `hr_payroll.COMP` | `result = payslip._l10n_ao_compute(categories['GROSS'])['inss_employer']` |
+
+Nenhuma taxa numa regra: muda o parâmetro do INSS em Funcionários › Configuração › Angola, e o recibo seguinte
+muda.
+'''
+hints = [
+  { en = "The three records are almost the same. Write one, install, and then copy it.", pt = "Os três registos são quase iguais. Escreve um, instala, e depois copia-o." },
+  { en = "What the worker loses is negative and has the category `hr_payroll.DED`. What the company pays is positive and has `hr_payroll.COMP`.", pt = "O que o trabalhador perde é negativo e tem a categoria `hr_payroll.DED`. O que a empresa paga é positivo e tem `hr_payroll.COMP`." },
+]
 explanation = '''
 A salary rule's Python runs in a sandbox with `payslip`, `employee`, `categories`, `inputs` and
 {contract_var}. DED lines are negative and enter NET (`BASIC + ALW + DED`); COMP lines are
