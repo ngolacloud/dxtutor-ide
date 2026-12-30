@@ -16,8 +16,9 @@ exercises are Delonix manifests and compose files, graded **offline**.
 | Compose: health, order, profiles | Advanced | healthchecks, `service_healthy`, an `x-` anchor and a profile |
 | Capstone: one Stack | Advanced | a whole project in one namespaced Stack |
 
-9 units, 36 steps: each unit has a concepts text, a concept step, two drills (retype a manifest,
-a comment on every line) and a project challenge.
+9 units, 36 steps. Every unit opens with an interactive **lesson**, in English and Angolan
+Portuguese: files to run, files that fail on purpose so that you learn to read an error, and values
+drawn step by step. Then come three **challenges** (fix, complete and write).
 
 ## Version
 
@@ -72,5 +73,5 @@ The app picks the first runtime it finds (Podman, Docker, delonix); set
 ```sh
 dxt plugin validate courses/delonix
 dxt plugin prepare courses/delonix  # once (network)
-dxt plugin test courses/delonix     # every solution passes, every starter fails
+dxt plugin test courses/delonix     # every lesson runs, every solution passes, every starter fails
 ```
