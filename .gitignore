@@ -35,3 +35,6 @@ providers.json
 .dxtutor/
 # …menos a que os golden paths dão ao projecto novo (ADR-0015 O7)
 !templates/golden/*/.dxtutor/
+
+# A amostra e a narração com a voz do autor: nunca vão para o repositório
+video-linkedin/voz/
