@@ -18,6 +18,7 @@ Uma pergunta de cada vez, com a recomendação primeiro. Nada disto se começa s
 | Pergunta | Trava | Recomendação |
 |---|---|---|
 | O agente da conta pode usar as acções do `ide` que mudam algo (`work.bind`, `incident.*`, `iac.plan`…), pela aprovação da janela? | as fatias depois da A9 ([0010](ADR-0010-ia-pela-conta-da-pessoa.md), «Paridade com o agente v2») | Só leitura até a A6.5 mostrar que o agente usa o `ide` |
+| O workflow visual dos agentes é aceite com esta ordem, e o que se responde às quatro perguntas dele (o `trivial` fora de uma corrida, o TDD nos projectos que já existem, quem confirma uma ligação, se o mutation testing fecha a porta logo)? | a W1 a W13 ([0022](ADR-0022-workflow-visual-de-agentes.md)) | Aceitar e começar pela W1: hoje uma conversa retomada perde a issue. A W9 a W11 esperam pela R2 a R5 do ADR-0021 |
 | Os termos da Anthropic, da Google e da OpenAI permitem o motor «a tua conta» numa versão publicada? | A0 ([0010](ADR-0010-ia-pela-conta-da-pessoa.md)) | Ler as três páginas; até lá fica atrás do interruptor experimental |
 | O rascunho da versão v0.8.0 publica-se ou é substituído? | a próxima versão | Substituir por uma versão nova a partir da main: o rascunho é de 2026-12-16 |
 | O TLS passa do `ring` para o `aws-lc`? | nada, por agora | Esperar: o `ring` só está marcado como a descontinuar |

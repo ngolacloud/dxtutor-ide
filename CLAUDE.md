@@ -267,6 +267,7 @@ O IDE tem de ser leve e nunca travar a máquina. Regras medidas (amostragem da t
 - `docs/architecture/ADR-0010-ia-pela-conta-da-pessoa.md` — o ACP como motor do Co-Dev com a conta da pessoa.
 - `docs/architecture/ADR-0011`…`ADR-0016` — UI limpa, backend limpo, segurança residual, Project/colaboração,
   Platform/SRE, depurador Python/Go.
+- `docs/architecture/ADR-0022-workflow-visual-de-agentes.md` — o workflow desenhado que os agentes seguem (proposto).
 - `docs/plugins/README.md` — guia para quem escreve cursos (em inglês, para contribuidores).
 - `docs/architecture/ARCHITECTURE.md` — visão geral; §6 (CSP) o `script-src` e o `style-src`
   só com `'self'`.
