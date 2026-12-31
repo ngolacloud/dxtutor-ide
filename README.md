@@ -165,13 +165,13 @@ The CSP only allows the application's own scripts and styles (`script-src 'self'
   a Flatpak/Snap app) makes WebKitGTK block before drawing the page. Rebuild it:
   `mv ~/.cache/fontconfig ~/.cache/fontconfig.bak && fc-cache -r`.
 - **Resume a Co-Dev conversation.** With a folder open and a provider selected,
-  type `/retomar` in the Co-Dev panel to pick an earlier conversation of the project.
+  type `/resume` in the Co-Dev panel to pick an earlier conversation of the project.
   Conversations are stored in `~/.config/dxtutor/sessions/` (outside the repository).
-- **Co-Dev commands (agent v2).** `/plano <request>` — investigates read-only and
-  proposes a plan for you to approve before touching files; `/reverter` — restores the
+- **Co-Dev commands (agent v2).** `/plan <request>` — investigates read-only and
+  proposes a plan for you to approve before touching files; `/revert` — restores the
   files to how they were before a request (git repositories only; the conversation stays);
-  `/retomar` — continues an earlier conversation.
-- **Extend Co-Dev per project** (`/comandos` shows what exists):
+  `/resume` — continues an earlier conversation.
+- **Extend Co-Dev per project** (`/commands` shows what exists):
   - `.dxtutor/commands/<name>.md` — a `/name` command; the text is the request, `$ARGUMENTS`
     receives the rest of the line;
   - `.dxtutor/skills/<name>/SKILL.md` — specialized instructions (`name:` and
@@ -181,15 +181,15 @@ The CSP only allows the application's own scripts and styles (`script-src 'self'
   - `.dxtutor/mcp.json` (and `~/.config/dxtutor/mcp.json`) — MCP servers
     (`{"mcpServers": {"name": {"command": "...", "args": [...]}}}`).
   The project's hooks and MCP servers run commands defined by the repository: they only
-  start after you trust them in `/comandos`, and they ask for trust again if the
+  start after you trust them in `/commands`, and they ask for trust again if the
   file changes.
 - **Co-Dev composer** (like the Claude chat): **＋** attaches text files from your
   computer or mentions project files (they appear as chips above the box, with the
   active file); **/** (or `/` in an empty box) opens the actions — clear, rewind,
-  resume, export the conversation as Markdown, model and effort, `/plano`, `/comandos`,
+  resume, export the conversation as Markdown, model and effort, `/plan`, `/commands`,
   tests, lint; the model chip picks model and effort (effort applies to new
   conversations and only Claude uses it); the mode button picks Manual, Assisted, Plan
-  (the next message goes as `/plano`) or Auto — **Shift+Tab** cycles through them; the
+  (the next message goes as `/plan`) or Auto — **Shift+Tab** cycles through them; the
   "agents" chip shows the conversation's sub-agents. While the agent works, Enter queues the
   message (it is sent when the turn ends) and the send button becomes stop. The
   microphone uses local whisper.cpp (see below).
@@ -215,7 +215,7 @@ The CSP only allows the application's own scripts and styles (`script-src 'self'
     `~/.local/share/dxtutor/whisper/gpu-device` (`DXTUTOR_WHISPER_DEVICE` overrides it).
   - `DXTUTOR_WHISPER_BIN` and `DXTUTOR_WHISPER_MODEL` point to another binary/model.
 - **Co-Dev with other providers.** The agent (real tools, permissions, checkpoints,
-  `/plano`, `/reverter`, `/retomar`, hooks, MCP, skills) works with Claude, Codex/OpenAI,
+  `/plan`, `/revert`, `/resume`, hooks, MCP, skills) works with Claude, Codex/OpenAI,
   Gemini and Ollama — choose in the conversation's model selector. Only Claude has visible
   reasoning, automatic compaction of long conversations and server fallback; the first
   answer from another provider says what is missing. Ollama models without tool support

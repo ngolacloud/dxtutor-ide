@@ -464,7 +464,8 @@ do auto-teste prova que todos chegam à paleta e que se encontram pelo texto que
 
 **O compositor do Co-Dev (C2f):** o `domain/composer.ts` só tem identificadores; o texto de uma acção do «/» é o
 `act_<id>` do `codev/ui/composer-messages.ts`, o de um modo o `mode_<id>`, o de um modelo o `model_<desc>` (`composerText`).
-Uma acção nova no `SLASH_ACTIONS` só compila com o seu `act_<id>`. **Um módulo que desenha ao avaliar** (o `codev.ts` monta
+Uma acção nova no `SLASH_ACTIONS` só compila com o seu `act_<id>`. Um comando com um nome por língua
+(`/plan` e `/plano`) entra no `COMMAND_NAMES`: a lista vem do `slashActions(língua)` e o `namedCommand` aceita os dois sempre. **Um módulo que desenha ao avaliar** (o `codev.ts` monta
 o compositor assim) importa o `features/i18n` primeiro: é ele que lê a língua guardada. Passo `composerTexts`.
 
 **Tabelas de rótulos lidas ao desenhar (C2g1):** o `RIGHTS`, os templates `HT` e o `LT_BADGE` têm `get`s que lêem o

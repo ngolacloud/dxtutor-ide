@@ -37,6 +37,15 @@ describe("estrutura de todos os catálogos", () => {
   }
 });
 
+describe("the commands with a name per language", () => {
+  it("each catalogue names them in its own language", () => {
+    const wrong = (loc: "en" | "ptAO", re: RegExp) => Object.entries(ALL).flatMap(([file, mod]) => Object.entries(mod).filter(([k]) => k.endsWith("_MESSAGES"))
+      .flatMap(([k, v]) => Object.entries((v as Messages<string>)[loc]).filter(([, text]) => re.test(text)).map(([key]) => `${file}:${k}.${key}`)));
+    expect(wrong("en", /(^|[^\w/.])\/(plano|reverter|retomar|comandos)(?![\w/-])/)).toEqual([]);
+    expect(wrong("ptAO", /(^|[^\w/.])\/(plan|revert|resume|commands)(?![\w/-])/)).toEqual([]);
+  });
+});
+
 describe("o pane Source Control nas duas línguas", () => {
   it("em ptAO os textos saem em português", () => {
     if (!document.getElementById("pane-scm")) document.querySelector(".side")!.insertAdjacentHTML("beforeend", '<div class="pane" id="pane-scm"></div>');

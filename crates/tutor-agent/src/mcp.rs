@@ -625,7 +625,7 @@ impl McpClient {
                             *tokens = None;
                             note_auth(url, AuthState::NeedsSignIn);
                             return Err(format!(
-                                "MCP {name}: {NEEDS_SIGN_IN} — the server refused the request (HTTP 401); sign in from /comandos (the «Co-Dev run» tab)"
+                                "MCP {name}: {NEEDS_SIGN_IN} — the server refused the request (HTTP 401); sign in from /commands (the «Co-Dev run» tab)"
                             ));
                         }
                         other => break other,

@@ -203,7 +203,7 @@ Details in [Explain and Code review](/reference/actions/codereview).
 |---|---|---|
 | **Open in the centre** | Read a long conversation | Moves the conversation to an editor tab |
 | **Mission manager** | Go back to a restore point and see the estimated usage of each provider | Opens in a tab |
-| **New conversation** | Start a new subject | The previous conversation is kept; `/retomar` goes back to it |
+| **New conversation** | Start a new subject | The previous conversation is kept; `/resume` goes back to it |
 | **+ Agent** | Put another agent to work | With **In the Co-Dev chat** you talk to it right here. The other options open its program in a terminal |
 | **The conversation** | Read the answers and what was done | Each tool Co-Dev uses is a card. Questions and approvals appear here, with buttons |
 | **pause**, **stop**, **log** | Control the work in progress | Appear only while Co-Dev is working |
@@ -218,7 +218,7 @@ The agent from your account uses this same conversation: there is no second chat
 | **Ask Co-Dev…** | Write the request | <kbd>Enter</kbd> sends. Type `@` to add context |
 | **Dictate (voice)** | Speak instead of typing | The text appears in the box, so you can fix it before sending |
 | **Attach and context** (+) | Add files, images and other context | Choose from the list |
-| **Actions** (/) | The commands, such as `/plano` | The list filters as you type |
+| **Actions** (/) | The commands, such as `/plan` | The list filters as you type |
 | **Assistant for this conversation** | Choose who answers | Each assistant has its role |
 | **Agent map** | See who is working now | Opens the map |
 | **Model** | Choose the model or an agent from your account | Also shows the effort, when the model has it |

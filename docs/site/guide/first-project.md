@@ -67,7 +67,7 @@ Co-Dev runs the tests at the end of the request. In the video one of them fails,
 
 ## 5. Continue the conversation
 
-Ask for the next change in the same conversation, for example "round the amount up to the whole kwanza". If you do not like the result, `/reverter` puts the files back as they were before the request.
+Ask for the next change in the same conversation, for example "round the amount up to the whole kwanza". If you do not like the result, `/revert` puts the files back as they were before the request.
 
 ## If the result is not what you expected
 

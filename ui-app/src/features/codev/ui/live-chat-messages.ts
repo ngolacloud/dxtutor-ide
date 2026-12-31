@@ -4,7 +4,7 @@ import type { Messages } from "../../../app/i18n";
 export const CODEV_LIVE_MESSAGES = {
   en: {
     answeredBy:
-      "Answered by {used}: {chosen}, the model chosen in the Co-Dev, cannot answer here (no API key, or switched off). The Co-Dev agent and /backlog, /project, /plano, /debug run only on {chosen}: give it a key in Settings, or choose {used} in the model picker.",
+      "Answered by {used}: {chosen}, the model chosen in the Co-Dev, cannot answer here (no API key, or switched off). The Co-Dev agent and /backlog, /project, /plan, /debug run only on {chosen}: give it a key in Settings, or choose {used} in the model picker.",
     error: "error",
   },
   ptAO: {

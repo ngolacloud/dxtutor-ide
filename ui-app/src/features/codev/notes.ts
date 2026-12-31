@@ -459,10 +459,12 @@ export const CODEV_NOTES: FeatureNotes = {
       ],
       tips: [
         "Um comando escrito por inteiro e seguido de um espaço, ou colado, também passa a etiqueta.",
+        "O /plano, o /reverter, o /retomar e o /comandos também têm nome em inglês (/plan, /revert, /resume, /commands). Os dois funcionam nas duas línguas; a lista mostra o da interface.",
         "O botão «/» serve com texto já escrito: esse texto passa a ser os argumentos.",
       ],
       limits: [
         "Os comandos de um agente só se conhecem depois da primeira conversa com ele; ficam lembrados.",
+        "Um comando do projecto (`.dxtutor/commands/`) chamado plan, revert, resume ou commands (ou o nome em português) não corre pela caixa: responde o do dxtutor. Dá-lhe outro nome.",
         "Uma «/» que não é de um comando conhecido (`/usr/bin`) é texto como outro qualquer.",
       ],
       covers: ["codev:cc-open:slash", "codev:cc-agcmd", "codev:cc-untag"],
