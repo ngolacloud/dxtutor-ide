@@ -26,7 +26,7 @@ use tutor_agent::hooks::{Hooks, HOOKS_FILE};
 use tutor_agent::hunks::{self, Check, RejectedBy, ValidationStatus};
 use tutor_agent::mcp::{self, McpTool};
 use tutor_agent::openai::{self, OpenAiCompat};
-use tutor_agent::permissions::{Gates, Mode, Origin, Policy, Rules, Verdict, NO_REQUEST};
+use tutor_agent::permissions::{Gates, Mode, Origin, Policy, Rules, Verdict};
 use tutor_agent::redact::Redactor;
 use tutor_agent::session::{self, HistoryItem, SessionLog, SessionMeta, SessionSummary};
 use tutor_agent::tools::flow::SubagentSpec;
@@ -496,6 +496,7 @@ struct HunkMeta {
 }
 
 mod hunk_gate;
+mod text;
 use hunk_gate::record_change_sets;
 pub use hunk_gate::{hunk_gate, HunkGate};
 
@@ -1123,7 +1124,7 @@ fn audit_entry(s: &Session, event: &str) -> tutor_board::project::AuditEntry {
 fn outcome_of(d: &Decision) -> &'static str {
     match d {
         Decision::Allow => "allowed",
-        Decision::Deny(_, r) if r == NO_REQUEST => "blocked",
+        Decision::Deny(_, r) if tutor_agent::permissions::text::is_no_request(r) => "blocked",
         Decision::Deny(..) => "denied",
         Decision::Hunks {
             accepted, rejected, ..
@@ -1162,9 +1163,9 @@ use session_setup::{session_project, session_system_for, shell_quote, withheld_c
 /// before W1 has none — it was a `bash`).
 fn via_label(kind: Option<&str>, via: &str) -> String {
     match kind {
-        Some("mcp") => format!("a ferramenta MCP `{}` mudou este ficheiro", clip_cmd(via)),
-        Some("hook") => format!("o hook do projecto `{}` mudou este ficheiro", clip_cmd(via)),
-        _ => format!("o comando `{}` mudou este ficheiro", clip_cmd(via)),
+        Some("mcp") => text::changed_by_mcp(clip_cmd(via)),
+        Some("hook") => text::changed_by_hook(clip_cmd(via)),
+        _ => text::changed_by_command(clip_cmd(via)),
     }
 }
 

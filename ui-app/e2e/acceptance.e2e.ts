@@ -79,7 +79,7 @@ function fakeBackend(seed: { api: string; prompt: string }): void {
       await later(150);
     }
     agent(session, { kind: "hunk_end", hunk: "t:1", text: NEW, lines: { added: 1, removed: 1 } });
-    agent(session, { kind: "hunk_review", call: "t", hunks: ["t:1"], reason: "modo Assistido: aceitas cada alteração no editor" });
+    agent(session, { kind: "hunk_review", call: "t", hunks: ["t:1"], reason: "Assisted mode: you accept each change in the editor" });
     const d = await new Promise<Array<{ hunk: string; accept: boolean }>>((r) => (reviewed = r));
     if (d.some((x) => x.accept)) {
       files["src/api.rs"] = files["src/api.rs"].replace("pub fn list() -> Vec<u32> {\n", NEW);

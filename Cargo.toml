@@ -21,6 +21,7 @@ members = [
     "crates/tutor-secret-check",
     "crates/tutor-course-env",
     "crates/tutor-testkit",
+    "crates/tutor-text",
     "src-tauri",
 ]
 

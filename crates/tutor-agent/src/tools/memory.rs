@@ -73,9 +73,10 @@ pub fn refusal(text: &str) -> Option<String> {
 
 /// What the person is asked before a save or a delete.
 pub fn reason(input: &Value) -> String {
+    use crate::permissions::text;
     let name = input["name"].as_str().unwrap_or("?");
     match input["action"].as_str() {
-        Some("delete") => format!("apagar a tua memória «{name}» (vale para todos os projectos)"),
+        Some("delete") => text::memory_delete(name),
         _ => {
             let text: String = input["text"]
                 .as_str()
@@ -83,7 +84,7 @@ pub fn reason(input: &Value) -> String {
                 .chars()
                 .take(400)
                 .collect();
-            format!("guardar na tua memória «{name}» (entra em todas as conversas, em todos os projectos):\n{text}")
+            text::memory_save(name, text)
         }
     }
 }

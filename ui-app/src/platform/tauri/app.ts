@@ -1,5 +1,6 @@
 /* ═════════ cliente IPC: a app (informação e auto-teste) — ADR-0004, U2 ═════════
    Contratos de `app_info` e `selftest_report` (src-tauri/src/bridge.rs). */
+import type { LocaleId } from "../../app/i18n";
 import { invoke, type Invoker } from "./core";
 
 export interface AppInfo {
@@ -32,6 +33,8 @@ export interface AppInfo {
 
 export const appClient = (inv: Invoker = invoke) => ({
   info: (): Promise<AppInfo> => inv<AppInfo>("app_info"),
+  /** A língua do que o backend diz à pessoa (ADR-0023). */
+  setLanguage: (lang: LocaleId): Promise<void> => inv<void>("ui_language_set", { lang }),
   /** Grava o relatório do auto-teste (`--selftest` / `--pairtest`). */
   selftestReport: (report: unknown): Promise<void> => inv<void>("selftest_report", { report }),
 });
