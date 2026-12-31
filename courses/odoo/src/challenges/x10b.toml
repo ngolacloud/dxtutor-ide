@@ -1,0 +1,323 @@
+id = "cabinda"
+task = "complete"
+title = "The regime of Cabinda"
+title_pt = "O regime de Cabinda"
+points = 30
+difficulty = 4
+main = "cantina/data/template/account.fiscal.position-ao.csv"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 4
+timeout_secs = 900
+message = "With the position Cabinda, 14% becomes 1%, and the 5% stays."
+intro = "A position that somebody chooses by hand."
+intro_pt = "Uma posição que alguém escolhe à mão."
+instructions = '''
+In Cabinda the canteen charges 1% and not 14%. **Complete** the module with one more position:
+
+- the id is `fp_cabinda`, the name is `Cabinda`, and the sequence is 40;
+- it is **not** automatic: an address does not prove that the sale is in the special regime, so a person chooses it;
+- it changes `iva_14` to `iva_1`;
+- `iva_5` stays as it is, also in Cabinda.
+
+{how}
+'''
+instructions_pt = '''
+Em Cabinda a cantina cobra 1% e não 14%. **Completa** o módulo com mais uma posição:
+
+- o id é `fp_cabinda`, o nome é `Cabinda`, e a sequência é 40;
+- **não** é automática: uma morada não prova que a venda está no regime especial, por isso é uma pessoa que a escolhe;
+- troca o `iva_14` por `iva_1`;
+- o `iva_5` fica como está, também em Cabinda.
+
+{how}
+'''
+hints = [
+  { en = "A cell that you leave empty means no: an empty `auto_apply` is not automatic.", pt = "Uma célula vazia quer dizer não: um `auto_apply` vazio não é automático." },
+  { en = "Which taxes are used in Cabinda? The 1% and the 5%.", pt = "Que impostos se usam em Cabinda? O de 1% e o de 5%." },
+]
+explanation = '''
+A position without `auto_apply` waits for a person, who writes it in the client. In Odoo 20 a tax that lists some positions disappears in the others, so the 5% must list Cabinda too.
+'''
+tests = '''
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company = cls.env['res.company'].create({
+            'name': 'Check', 'country_id': cls.env.ref('base.ao').id})
+        cls.env['account.chart.template'].try_loading('ao', cls.company, install_demo=False)
+        cls.env = cls.env(context=dict(cls.env.context, allowed_company_ids=cls.company.ids))
+
+    def _ref(self, name):
+        return self.env.ref('account.%s_%s' % (self.company.id, name))
+
+    def _position(self, country):
+        partner = self.env['res.partner'].create({'name': country, 'country_id': self.env.ref('base.' + country).id})
+        return self.env['account.fiscal.position']._get_fiscal_position(partner)
+
+    def test_position(self):
+        position = self._ref('fp_cabinda')
+        self.assertEqual((position.name, position.sequence, position.auto_apply), ('Cabinda', 40, False))
+
+    def test_not_automatic(self):
+        self.assertEqual(self._position('ao'), self._ref('fp_home'))
+
+    def test_by_hand(self):
+        partner = self.env['res.partner'].create({
+            'name': 'Loja', 'country_id': self.env.ref('base.ao').id,
+            'property_account_position_id': self._ref('fp_cabinda').id})
+        position = self.env['account.fiscal.position']._get_fiscal_position(partner)
+        self.assertEqual(position.map_tax(self._ref('iva_14')), self._ref('iva_1'))
+
+    def test_the_rest(self):
+        self.assertEqual(self._ref('fp_cabinda').map_tax(self._ref('iva_5')), self._ref('iva_5'))
+        self.assertEqual(self._ref('fp_home').map_tax(self._ref('iva_14')), self._ref('iva_14'))
+'''
+
+[starter]
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'countries': ['ao'],
+    'depends': ['account'],
+}
+'''
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/models/__init__.py" = '''
+from . import template_ao
+'''
+"cantina/data/template/account.account-ao.csv" = '''
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_4311,Banco,4311,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+pgc_212,Compras,212,expense,False
+pgc_34531,IVA liquidado,34531,liability_current,False
+pgc_34523,IVA dedutível,34523,asset_current,False
+pgc_3491,Retenções a pagar,3491,liability_current,False
+'''
+"cantina/data/template/account.tax.group-ao.csv" = '''
+id,name,country_id
+group_14,IVA 14%,base.ao
+'''
+
+[solution]
+
+[vars."18.0"]
+how = "In Odoo 18 the exchange goes in the position, in the last two columns."
+
+[vars_pt."18.0"]
+how = "No Odoo 18 a troca vai na posição, nas duas últimas colunas."
+
+[series."18.0".starter]
+"cantina/models/template_ao.py" = '''
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {
+            'code_digits': '5',
+            'property_account_receivable_id': 'pgc_31121',
+            'property_account_payable_id': 'pgc_32121',
+            'property_account_income_categ_id': 'pgc_6131',
+            'property_account_expense_categ_id': 'pgc_212',
+        }
+
+    @template('ao', 'res.company')
+    def _get_ao_res_company(self):
+        return {self.env.company.id: {
+            'account_fiscal_country_id': 'base.ao',
+            'bank_account_code_prefix': '4311',
+        }}
+'''
+"cantina/data/template/account.tax-ao.csv" = '''
+id,name,amount,amount_type,type_tax_use,tax_group_id,repartition_line_ids/factor_percent,repartition_line_ids/repartition_type,repartition_line_ids/document_type,repartition_line_ids/account_id
+iva_14,IVA 14%,14,percent,sale,group_14,100,base,invoice,
+,,,,,,100,tax,invoice,pgc_34531
+,,,,,,100,base,refund,
+,,,,,,100,tax,refund,pgc_34531
+iva_5,IVA 5%,5,percent,sale,group_14,100,base,invoice,
+,,,,,,100,tax,invoice,pgc_34531
+,,,,,,100,base,refund,
+,,,,,,100,tax,refund,pgc_34531
+iva_1,IVA 1% (Cabinda),1,percent,sale,group_14,100,base,invoice,
+,,,,,,100,tax,invoice,pgc_34531
+,,,,,,100,base,refund,
+,,,,,,100,tax,refund,pgc_34531
+'''
+"cantina/data/template/account.fiscal.position-ao.csv" = '''
+id,name,auto_apply,country_id,sequence,tax_ids/tax_src_id,tax_ids/tax_dest_id
+fp_home,Angola,1,base.ao,10,,
+'''
+
+[series."18.0".solution]
+"cantina/data/template/account.fiscal.position-ao.csv" = '''
+id,name,auto_apply,country_id,sequence,tax_ids/tax_src_id,tax_ids/tax_dest_id
+fp_home,Angola,1,base.ao,10,,
+fp_cabinda,Cabinda,,,40,iva_14,iva_1
+'''
+
+[vars."19.0"]
+how = "In Odoo 19 the exchange goes in the taxes. Say also in which positions `iva_5` is used."
+
+[vars_pt."19.0"]
+how = "No Odoo 19 a troca vai nos impostos. Diz também em que posições se usa o `iva_5`."
+
+[series."19.0".starter]
+"cantina/models/template_ao.py" = '''
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {
+            'code_digits': '5',
+            'property_account_receivable_id': 'pgc_31121',
+            'property_account_payable_id': 'pgc_32121',
+        }
+
+    @template('ao', 'res.company')
+    def _get_ao_res_company(self):
+        return {self.env.company.id: {
+            'account_fiscal_country_id': 'base.ao',
+            'bank_account_code_prefix': '4311',
+            'income_account_id': 'pgc_6131',
+            'expense_account_id': 'pgc_212',
+        }}
+'''
+"cantina/data/template/account.tax-ao.csv" = '''
+id,name,amount,amount_type,type_tax_use,tax_group_id,fiscal_position_ids,original_tax_ids,repartition_line_ids/factor_percent,repartition_line_ids/repartition_type,repartition_line_ids/document_type,repartition_line_ids/account_id
+iva_14,IVA 14%,14,percent,sale,group_14,fp_home,,100,base,invoice,
+,,,,,,,,100,tax,invoice,pgc_34531
+,,,,,,,,100,base,refund,
+,,,,,,,,100,tax,refund,pgc_34531
+iva_5,IVA 5%,5,percent,sale,group_14,fp_home,,100,base,invoice,
+,,,,,,,,100,tax,invoice,pgc_34531
+,,,,,,,,100,base,refund,
+,,,,,,,,100,tax,refund,pgc_34531
+iva_1,IVA 1% (Cabinda),1,percent,sale,group_14,,,100,base,invoice,
+,,,,,,,,100,tax,invoice,pgc_34531
+,,,,,,,,100,base,refund,
+,,,,,,,,100,tax,refund,pgc_34531
+'''
+"cantina/data/template/account.fiscal.position-ao.csv" = '''
+id,name,auto_apply,country_id,sequence
+fp_home,Angola,1,base.ao,10
+'''
+
+[series."19.0".solution]
+"cantina/data/template/account.tax-ao.csv" = '''
+id,name,amount,amount_type,type_tax_use,tax_group_id,fiscal_position_ids,original_tax_ids,repartition_line_ids/factor_percent,repartition_line_ids/repartition_type,repartition_line_ids/document_type,repartition_line_ids/account_id
+iva_14,IVA 14%,14,percent,sale,group_14,fp_home,,100,base,invoice,
+,,,,,,,,100,tax,invoice,pgc_34531
+,,,,,,,,100,base,refund,
+,,,,,,,,100,tax,refund,pgc_34531
+iva_5,IVA 5%,5,percent,sale,group_14,"fp_home,fp_cabinda",,100,base,invoice,
+,,,,,,,,100,tax,invoice,pgc_34531
+,,,,,,,,100,base,refund,
+,,,,,,,,100,tax,refund,pgc_34531
+iva_1,IVA 1% (Cabinda),1,percent,sale,group_14,fp_cabinda,iva_14,100,base,invoice,
+,,,,,,,,100,tax,invoice,pgc_34531
+,,,,,,,,100,base,refund,
+,,,,,,,,100,tax,refund,pgc_34531
+'''
+"cantina/data/template/account.fiscal.position-ao.csv" = '''
+id,name,auto_apply,country_id,sequence
+fp_home,Angola,1,base.ao,10
+fp_cabinda,Cabinda,,,40
+'''
+
+[vars."20.0"]
+how = "In Odoo 20 the exchange goes in the taxes. Say also in which positions `iva_5` is used."
+
+[vars_pt."20.0"]
+how = "No Odoo 20 a troca vai nos impostos. Diz também em que posições se usa o `iva_5`."
+
+[series."20.0".starter]
+"cantina/models/template_ao.py" = '''
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {
+            'code_digits': '5',
+        }
+
+    @template('ao', 'res.company')
+    def _get_ao_res_company(self):
+        return {self.env.company.id: {
+            'account_fiscal_country_id': 'base.ao',
+            'bank_account_code_prefix': '4311',
+            'receivable_account_id': 'pgc_31121',
+            'payable_account_id': 'pgc_32121',
+            'income_account_id': 'pgc_6131',
+            'expense_account_id': 'pgc_212',
+        }}
+'''
+"cantina/data/template/account.tax-ao.csv" = '''
+id,name,amount,amount_type,type_tax_use,tax_group_id,fiscal_position_ids,original_tax_ids,repartition_line_ids/factor_percent,repartition_line_ids/repartition_type,repartition_line_ids/document_type,repartition_line_ids/account_id
+iva_14,IVA 14%,14,percent,sale,group_14,fp_home,,100,base,invoice,
+,,,,,,,,100,tax,invoice,pgc_34531
+,,,,,,,,100,base,refund,
+,,,,,,,,100,tax,refund,pgc_34531
+iva_5,IVA 5%,5,percent,sale,group_14,fp_home,,100,base,invoice,
+,,,,,,,,100,tax,invoice,pgc_34531
+,,,,,,,,100,base,refund,
+,,,,,,,,100,tax,refund,pgc_34531
+iva_1,IVA 1% (Cabinda),1,percent,sale,group_14,,,100,base,invoice,
+,,,,,,,,100,tax,invoice,pgc_34531
+,,,,,,,,100,base,refund,
+,,,,,,,,100,tax,refund,pgc_34531
+'''
+"cantina/data/template/account.fiscal.position-ao.csv" = '''
+id,name,auto_apply,country_id,sequence
+fp_home,Angola,1,base.ao,10
+'''
+
+[series."20.0".solution]
+"cantina/data/template/account.tax-ao.csv" = '''
+id,name,amount,amount_type,type_tax_use,tax_group_id,fiscal_position_ids,original_tax_ids,repartition_line_ids/factor_percent,repartition_line_ids/repartition_type,repartition_line_ids/document_type,repartition_line_ids/account_id
+iva_14,IVA 14%,14,percent,sale,group_14,fp_home,,100,base,invoice,
+,,,,,,,,100,tax,invoice,pgc_34531
+,,,,,,,,100,base,refund,
+,,,,,,,,100,tax,refund,pgc_34531
+iva_5,IVA 5%,5,percent,sale,group_14,"fp_home,fp_cabinda",,100,base,invoice,
+,,,,,,,,100,tax,invoice,pgc_34531
+,,,,,,,,100,base,refund,
+,,,,,,,,100,tax,refund,pgc_34531
+iva_1,IVA 1% (Cabinda),1,percent,sale,group_14,fp_cabinda,iva_14,100,base,invoice,
+,,,,,,,,100,tax,invoice,pgc_34531
+,,,,,,,,100,base,refund,
+,,,,,,,,100,tax,refund,pgc_34531
+'''
+"cantina/data/template/account.fiscal.position-ao.csv" = '''
+id,name,auto_apply,country_id,sequence
+fp_home,Angola,1,base.ao,10
+fp_cabinda,Cabinda,,,40
+'''

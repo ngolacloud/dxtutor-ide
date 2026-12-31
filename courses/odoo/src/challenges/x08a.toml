@@ -1,0 +1,312 @@
+id = "chart-from-another-version"
+task = "fix"
+title = "The chart from another version"
+title_pt = "O plano de outra versão"
+points = 30
+difficulty = 4
+main = "cantina/models/template_ao.py"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 4
+timeout_secs = 900
+message = "A new company finds its four default accounts."
+intro = "It loads without errors, and the invoices have no accounts."
+intro_pt = "Carrega sem erros, e as facturas não têm contas."
+instructions = '''
+This template was written for {from_version}, and you have Odoo {major}. It loads and says nothing, but some default accounts of the company are empty. **Fix** `cantina/models/template_ao.py`, so that a new company uses:
+
+- `pgc_31121` for the clients and `pgc_32121` for the suppliers;
+- `pgc_6131` for the sales and `pgc_212` for the purchases.
+
+Leave the 5 digits, the country and the bank prefix as they are. A name that Odoo {major} does not know must not stay in the file.
+'''
+instructions_pt = '''
+Este molde foi escrito para o {from_version}, e tu tens o Odoo {major}. Carrega e não diz nada, mas algumas contas por omissão da empresa ficam vazias. **Corrige** o `cantina/models/template_ao.py`, para que uma empresa nova use:
+
+- a `pgc_31121` para os clientes e a `pgc_32121` para os fornecedores;
+- a `pgc_6131` para as vendas e a `pgc_212` para as compras.
+
+Deixa os 5 dígitos, o país e o prefixo do banco como estão. Um nome que o Odoo {major} não conhece não pode ficar no ficheiro.
+'''
+hints = [
+  { en = "There are two places: the data of the template, `@template('ao')`, and the company, `@template('ao', 'res.company')`.", pt = "Há dois sítios: os dados do molde, `@template('ao')`, e a empresa, `@template('ao', 'res.company')`." },
+  { en = "The table of the lesson has the name and the place of each account, for each version.", pt = "A tabela da lição tem o nome e o sítio de cada conta, em cada versão." },
+]
+explanation = '''
+Odoo ignores the names that it does not know in the template, without an error. When you change version, read the default accounts of a new company, and do not trust a chart only because it loads.
+'''
+tests = '''
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company = cls.env['res.company'].create({
+            'name': 'Check', 'country_id': cls.env.ref('base.ao').id})
+        cls.env['account.chart.template'].try_loading('ao', cls.company, install_demo=False)
+        cls.env = cls.env(context=dict(cls.env.context, allowed_company_ids=cls.company.ids))
+
+    def _ref(self, name):
+        return self.env.ref('account.%s_%s' % (self.company.id, name))
+
+    def test_partner(self):
+        partner = self.env['res.partner'].create({'name': 'Kilamba'})
+        self.assertEqual(partner.property_account_receivable_id, self._ref('pgc_31121'))
+        self.assertEqual(partner.property_account_payable_id, self._ref('pgc_32121'))
+
+    def test_product(self):
+        product = self.env['product.template'].create({'name': 'Funge'})
+        accounts = product._get_product_accounts()
+        self.assertEqual(accounts['income'], self._ref('pgc_6131'))
+        self.assertEqual(accounts['expense'], self._ref('pgc_212'))
+
+    def test_the_rest_stays(self):
+        self.assertEqual(self._ref('pgc_4311').code, '43110')
+        self.assertEqual(self.company.account_fiscal_country_id, self.env.ref('base.ao'))
+        self.assertEqual(self.company.bank_account_code_prefix, '4311')
+
+    def test_no_old_names(self):
+        chart = self.env['account.chart.template']
+        data = chart._get_ao_template_data()
+        company = chart.with_company(self.company)._get_ao_res_company()[self.company.id]
+        self.assertFalse([name for name in company if name not in self.company._fields])
+        self.assertFalse([name for name in data if name.startswith('property_')
+                          and name not in @@known@@])
+'''
+
+[starter]
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'countries': ['ao'],
+    'depends': ['account'],
+}
+'''
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/models/__init__.py" = '''
+from . import template_ao
+'''
+"cantina/models/template_ao.py" = '''
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {
+            'code_digits': '5',
+            'property_account_receivable_id': 'pgc_31121',
+            'property_account_payable_id': 'pgc_32121',
+            'property_account_income_categ_id': 'pgc_6131',
+            'property_account_expense_categ_id': 'pgc_212',
+        }
+
+    @template('ao', 'res.company')
+    def _get_ao_res_company(self):
+        return {self.env.company.id: {
+            'account_fiscal_country_id': 'base.ao',
+            'bank_account_code_prefix': '4311',
+        }}
+'''
+"cantina/data/template/account.account-ao.csv" = '''
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_4311,Banco,4311,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+pgc_212,Compras,212,expense,False
+'''
+
+[solution]
+
+[vars."18.0"]
+from_version = "Odoo 20"
+known = "('property_account_receivable_id', 'property_account_payable_id',\n                                           'property_account_income_categ_id', 'property_account_expense_categ_id')"
+
+[vars_pt."18.0"]
+
+[series."18.0".starter]
+"cantina/models/template_ao.py" = '''
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {
+            'code_digits': '5',
+        }
+
+    @template('ao', 'res.company')
+    def _get_ao_res_company(self):
+        return {self.env.company.id: {
+            'account_fiscal_country_id': 'base.ao',
+            'bank_account_code_prefix': '4311',
+            'receivable_account_id': 'pgc_31121',
+            'payable_account_id': 'pgc_32121',
+            'income_account_id': 'pgc_6131',
+            'expense_account_id': 'pgc_212',
+        }}
+'''
+
+[series."18.0".solution]
+"cantina/models/template_ao.py" = '''
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {
+            'code_digits': '5',
+            'property_account_receivable_id': 'pgc_31121',
+            'property_account_payable_id': 'pgc_32121',
+            'property_account_income_categ_id': 'pgc_6131',
+            'property_account_expense_categ_id': 'pgc_212',
+        }
+
+    @template('ao', 'res.company')
+    def _get_ao_res_company(self):
+        return {self.env.company.id: {
+            'account_fiscal_country_id': 'base.ao',
+            'bank_account_code_prefix': '4311',
+        }}
+'''
+
+[vars."19.0"]
+from_version = "Odoo 18"
+known = "('property_account_receivable_id', 'property_account_payable_id')"
+
+[vars_pt."19.0"]
+
+[series."19.0".starter]
+"cantina/models/template_ao.py" = '''
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {
+            'code_digits': '5',
+            'property_account_receivable_id': 'pgc_31121',
+            'property_account_payable_id': 'pgc_32121',
+            'property_account_income_categ_id': 'pgc_6131',
+            'property_account_expense_categ_id': 'pgc_212',
+        }
+
+    @template('ao', 'res.company')
+    def _get_ao_res_company(self):
+        return {self.env.company.id: {
+            'account_fiscal_country_id': 'base.ao',
+            'bank_account_code_prefix': '4311',
+        }}
+'''
+
+[series."19.0".solution]
+"cantina/models/template_ao.py" = '''
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {
+            'code_digits': '5',
+            'property_account_receivable_id': 'pgc_31121',
+            'property_account_payable_id': 'pgc_32121',
+        }
+
+    @template('ao', 'res.company')
+    def _get_ao_res_company(self):
+        return {self.env.company.id: {
+            'account_fiscal_country_id': 'base.ao',
+            'bank_account_code_prefix': '4311',
+            'income_account_id': 'pgc_6131',
+            'expense_account_id': 'pgc_212',
+        }}
+'''
+
+[vars."20.0"]
+from_version = "Odoo 19"
+known = "()"
+
+[vars_pt."20.0"]
+
+[series."20.0".starter]
+"cantina/models/template_ao.py" = '''
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {
+            'code_digits': '5',
+            'property_account_receivable_id': 'pgc_31121',
+            'property_account_payable_id': 'pgc_32121',
+        }
+
+    @template('ao', 'res.company')
+    def _get_ao_res_company(self):
+        return {self.env.company.id: {
+            'account_fiscal_country_id': 'base.ao',
+            'bank_account_code_prefix': '4311',
+            'income_account_id': 'pgc_6131',
+            'expense_account_id': 'pgc_212',
+        }}
+'''
+
+[series."20.0".solution]
+"cantina/models/template_ao.py" = '''
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {
+            'code_digits': '5',
+        }
+
+    @template('ao', 'res.company')
+    def _get_ao_res_company(self):
+        return {self.env.company.id: {
+            'account_fiscal_country_id': 'base.ao',
+            'bank_account_code_prefix': '4311',
+            'receivable_account_id': 'pgc_31121',
+            'payable_account_id': 'pgc_32121',
+            'income_account_id': 'pgc_6131',
+            'expense_account_id': 'pgc_212',
+        }}
+'''

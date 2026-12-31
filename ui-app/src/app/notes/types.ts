@@ -38,3 +38,15 @@ export interface FeatureNotes {
   updated: string;
   actions: ActionNote[];
 }
+
+/** O texto inglês de uma acção (`features/<f>/notes.en.ts`), pela mesma ordem das acções portuguesas. */
+export interface ActionText extends Omit<ActionNote, "covers"> {
+  /** o primeiro `covers` da nota portuguesa: prova que os dois textos falam da mesma acção */
+  key: string;
+}
+
+/** As notas de uma feature em inglês, a língua por omissão da documentação. O que não é texto (`code`, `covers`)
+ *  fica só na nota portuguesa. O `tests/notes.docs.test.ts` reprova uma acção, um passo ou uma data sem par. */
+export interface FeatureText extends Pick<FeatureNotes, "id" | "title" | "summary" | "updated"> {
+  actions: ActionText[];
+}

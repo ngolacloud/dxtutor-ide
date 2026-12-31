@@ -6,12 +6,12 @@ on:
     branches: [develop]
     paths:
       - "docs/site/**"
-      - "ui-app/src/features/*/notes.ts"
+      - "ui-app/src/features/*/notes*.ts"
       - ".github/workflows/docs.yml"
   pull_request:
     paths:
       - "docs/site/**"
-      - "ui-app/src/features/*/notes.ts"
+      - "ui-app/src/features/*/notes*.ts"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 

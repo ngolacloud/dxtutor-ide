@@ -1,0 +1,161 @@
+id = "broken-screen"
+task = "fix"
+title = "A screen that does not load"
+title_pt = "Um ecrã que não carrega"
+points = 25
+difficulty = 2
+main = "cantina/views/dish.xml"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 3
+message = "The list, the action and the menu have to load."
+intro = "An old tag, a field that does not exist and a menu that comes too soon."
+intro_pt = "Uma etiqueta antiga, um campo que não existe e um menu que chega cedo demais."
+instructions = '''
+Odoo {series} refuses `cantina/views/dish.xml`. **Fix** it:
+
+- the list shows `name` and `price`;
+- the list uses the tag of Odoo {series};
+- the menu `menu_dish` opens the action `dish_action`.
+
+Keep the names of the records. The model is in `models.py`.
+'''
+instructions_pt = '''
+O Odoo {series} recusa o `cantina/views/dish.xml`. **Corrige-o**:
+
+- a lista mostra `name` e `price`;
+- a lista usa a etiqueta do Odoo {series};
+- o menu `menu_dish` abre a acção `dish_action`.
+
+Mantém os nomes dos registos. O modelo está em `models.py`.
+'''
+hints = [
+  { en = "Since Odoo 18 a list is `<list>`.", pt = "Desde o Odoo 18, uma lista é `<list>`." },
+  { en = "Odoo reads the file from top to bottom. A record must come before the line that uses it.", pt = "O Odoo lê o ficheiro de cima para baixo. Um registo tem de vir antes da linha que o usa." },
+]
+explanation = '''
+Odoo checks each view when it installs the module, so these mistakes never reach a user. The order also counts: `action="dish_action"` needs a record that already exists.
+'''
+tests = '''
+from lxml import etree
+
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    def test_list(self):
+        view = self.env.ref('cantina.dish_view_list')
+        self.assertEqual(view.type, 'list')
+        fields = etree.fromstring(view.arch).xpath('//field/@name')
+        self.assertEqual(fields, ['name', 'price'])
+
+    def test_action(self):
+        action = self.env.ref('cantina.dish_action')
+        self.assertEqual((action.res_model, action.view_mode), ('cantina.dish', 'list,form'))
+
+    def test_menu(self):
+        menu = self.env.ref('cantina.menu_dish')
+        self.assertEqual(menu.parent_id, self.env.ref('cantina.menu_root'))
+        self.assertEqual(menu.action, self.env.ref('cantina.dish_action'))
+'''
+
+[starter]
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'security/@@access@@',
+        'views/dish.xml',
+    ],
+}
+'''
+"cantina/models.py" = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+'''
+"cantina/views/dish.xml" = '''
+<odoo>
+    <menuitem id="menu_root" name="Cantina"/>
+    <menuitem id="menu_dish" name="Dishes" parent="menu_root" action="dish_action"/>
+    <record id="dish_view_list" model="ir.ui.view">
+        <field name="name">cantina.dish.list</field>
+        <field name="model">cantina.dish</field>
+        <field name="arch" type="xml">
+            <tree>
+                <field name="name"/>
+                <field name="cost"/>
+            </tree>
+        </field>
+    </record>
+    <record id="dish_action" model="ir.actions.act_window">
+        <field name="name">Dishes</field>
+        <field name="res_model">cantina.dish</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>
+'''
+
+[solution]
+"cantina/views/dish.xml" = '''
+<odoo>
+    <record id="dish_view_list" model="ir.ui.view">
+        <field name="name">cantina.dish.list</field>
+        <field name="model">cantina.dish</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="price"/>
+            </list>
+        </field>
+    </record>
+    <record id="dish_action" model="ir.actions.act_window">
+        <field name="name">Dishes</field>
+        <field name="res_model">cantina.dish</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="menu_root" name="Cantina"/>
+    <menuitem id="menu_dish" name="Dishes" parent="menu_root" action="dish_action"/>
+</odoo>
+'''
+
+[vars."18.0"]
+access = "ir.model.access.csv"
+
+[series."18.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish_user,model_cantina_dish,base.group_user,1,1,1,1
+'''
+
+[vars."19.0"]
+access = "ir.model.access.csv"
+
+[series."19.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish_user,model_cantina_dish,base.group_user,1,1,1,1
+'''
+
+[vars."20.0"]
+access = "ir.access.csv"
+
+[series."20.0".starter]
+"cantina/security/ir.access.csv" = '''
+id,name,model_id,group_id/id,operation,domain
+dish_user,dish_user,cantina.dish,base.group_user,crud,
+'''

@@ -48,7 +48,9 @@ jobs:
               chosen=$(for c in $all; do grep -q "^courses/$c/" <<<"$changed" && echo "$c" || true; done)
             fi
           fi
-          list=$(printf '%s\n' $chosen | jq -R . | jq -cs 'map(select(. != ""))')
+          # O curso de Odoo prova-se em três partes ao mesmo tempo («odoo 1/3»): inteiro passava dos 90 minutos.
+          list=$(printf '%s\n' $chosen | jq -R . | jq -cs 'map(select(. != "")
+            | if . == "odoo" then "odoo 1/3", "odoo 2/3", "odoo 3/3" else . end)')
           echo "courses=$list" | tee -a "$GITHUB_OUTPUT"
 
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
@@ -89,8 +91,21 @@ jobs:
       - name: Build the course image and prove every step in it
         env:
           DXTUTOR_COURSE_RUNTIME: ${{ matrix.runtime }}
+          COURSE: ${{ matrix.course }}
         run: |
           chmod +x bin/*
           "$DXTUTOR_COURSE_RUNTIME" --version
-          bin/dxt plugin prepare "courses/${{ matrix.course }}"
-          bin/dxt plugin test "courses/${{ matrix.course }}" --grader bin/dxtutor-grade
+          read -r course part <<<"$COURSE"
+          bin/dxt plugin prepare "courses/$course"
+          if [ -z "$part" ]; then
+            bin/dxt plugin test "courses/$course" --grader bin/dxtutor-grade
+            exit
+          fi
+          # A parte N/T prova uma em cada T unidades, a começar na N: as T juntas são o curso inteiro.
+          units=$(python3 scripts/course-part.py "courses/$course" "$part")
+          failed=0
+          for unit in $units; do
+            echo "== $unit"
+            bin/dxt plugin test "courses/$course" --grader bin/dxtutor-grade --only "$unit" || failed=1
+          done
+          exit $failed

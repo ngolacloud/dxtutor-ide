@@ -159,3 +159,17 @@ test("barra de actividade: numa janela baixa o «…» guarda o que não cabe e 
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.locator("#activity .act-more")).toHaveCount(0);
 });
+
+test("a caixa de comandos nunca tapa os menus da barra de título", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("dx2.locale", JSON.stringify("ptAO")));
+  await boot(page);
+  /* o desvio dos botões do macOS só existe lá, e lá os menus estão na barra do sistema */
+  for (const width of [1401, 1440, 1536, 1600, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const m = await page.evaluate(() => ({
+      menus: Math.max(...[...document.querySelectorAll("#menubar .menu-top")].map((e) => e.getBoundingClientRect().right)),
+      box: document.querySelector(".cmd-center")!.getBoundingClientRect().left,
+    }));
+    expect(m.box, `janela de ${width} px`).toBeGreaterThanOrEqual(m.menus);
+  }
+});

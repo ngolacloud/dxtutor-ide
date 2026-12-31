@@ -1,0 +1,180 @@
+id = "refuse-first"
+task = "complete"
+title = "Refuse before you change"
+title_pt = "Recusar antes de mudar"
+points = 30
+difficulty = 3
+main = "cantina/models.py"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 4
+message = "The wizard refuses a bad request and then changes nothing."
+intro = "A wizard that says no, and says why."
+intro_pt = "Um wizard que diz que não, e diz porquê."
+instructions = '''
+The wizard `cantina.discount` gives a discount to some dishes. **Complete** `action_apply` in `cantina/models.py`:
+
+- when there are no dishes, raise `UserError`;
+- when `percent` is not between 1 and 90, raise `UserError`;
+- when it refuses, no price changes;
+- otherwise the new price of each dish is `price * (100 - percent) // 100`;
+- at the end it closes the dialog.
+
+Write the messages inside `self.env._()`, so that they can be translated.
+'''
+instructions_pt = '''
+O wizard `cantina.discount` faz um desconto a alguns pratos. **Completa** o `action_apply` em `cantina/models.py`:
+
+- quando não há pratos, lança `UserError`;
+- quando o `percent` não está entre 1 e 90, lança `UserError`;
+- quando recusa, nenhum preço muda;
+- senão, o preço novo de cada prato é `price * (100 - percent) // 100`;
+- no fim, fecha a janela.
+
+Escreve as mensagens dentro de `self.env._()`, para se poderem traduzir.
+'''
+hints = [
+  { en = "Do the two checks first, before the loop.", pt = "Faz primeiro as duas verificações, antes do ciclo." },
+  { en = "An empty set of records is false: `if not self.dish_ids:`.", pt = "Um conjunto de registos vazio é falso: `if not self.dish_ids:`." },
+]
+explanation = '''
+`UserError` shows a message in the screen and undoes what this call changed. Checking first still matters: the code is easier to read, and it also works when somebody catches the error.
+'''
+tests = '''
+from odoo.exceptions import UserError
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    def setUp(self):
+        super().setUp()
+        self.dishes = self.env['cantina.dish'].create([
+            {'name': 'Funge', 'price': 2500}, {'name': 'Muamba', 'price': 3500}])
+
+    def _apply(self, percent, dishes):
+        return self.env['cantina.discount'].create(
+            {'percent': percent, 'dish_ids': [(6, 0, dishes.ids)]}).action_apply()
+
+    def test_discount(self):
+        self.assertEqual(self._apply(10, self.dishes), {'type': 'ir.actions.act_window_close'})
+        self.assertEqual(self.dishes.mapped('price'), [2250, 3150])
+
+    def test_limits(self):
+        self._apply(90, self.dishes[0])
+        self._apply(1, self.dishes[1])
+        self.assertEqual(self.dishes.mapped('price'), [250, 3465])
+
+    def test_refuses_without_dishes(self):
+        with self.assertRaises(UserError):
+            self._apply(10, self.dishes.browse())
+
+    def test_refuses_a_bad_percent(self):
+        for percent in (0, 91, -5):
+            with self.assertRaises(UserError):
+                self._apply(percent, self.dishes)
+            self.assertEqual(self.dishes.mapped('price'), [2500, 3500])
+'''
+
+[starter]
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'security/@@access@@',
+    ],
+}
+'''
+"cantina/models.py" = '''
+from odoo import fields, models
+from odoo.exceptions import UserError
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+
+
+class Discount(models.TransientModel):
+    _name = 'cantina.discount'
+    _description = 'Discount'
+
+    percent = fields.Integer(required=True)
+    dish_ids = fields.Many2many('cantina.dish')
+
+    def action_apply(self):
+        self.ensure_one()
+        # check, change the prices and close
+'''
+
+[solution]
+"cantina/models.py" = '''
+from odoo import fields, models
+from odoo.exceptions import UserError
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+
+
+class Discount(models.TransientModel):
+    _name = 'cantina.discount'
+    _description = 'Discount'
+
+    percent = fields.Integer(required=True)
+    dish_ids = fields.Many2many('cantina.dish')
+
+    def action_apply(self):
+        self.ensure_one()
+        if not self.dish_ids:
+            raise UserError(self.env._('Choose a dish first.'))
+        if not 1 <= self.percent <= 90:
+            raise UserError(self.env._('The discount goes from 1 to 90.'))
+        for dish in self.dish_ids:
+            dish.price = dish.price * (100 - self.percent) // 100
+        return {'type': 'ir.actions.act_window_close'}
+'''
+
+[vars."18.0"]
+access = "ir.model.access.csv"
+
+[series."18.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish_user,model_cantina_dish,base.group_user,1,1,1,1
+discount_user,discount_user,model_cantina_discount,base.group_user,1,1,1,1
+'''
+
+[vars."19.0"]
+access = "ir.model.access.csv"
+
+[series."19.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish_user,model_cantina_dish,base.group_user,1,1,1,1
+discount_user,discount_user,model_cantina_discount,base.group_user,1,1,1,1
+'''
+
+[vars."20.0"]
+access = "ir.access.csv"
+
+[series."20.0".starter]
+"cantina/security/ir.access.csv" = '''
+id,name,model_id,group_id/id,operation,domain
+dish_user,dish_user,cantina.dish,base.group_user,crud,
+discount_user,discount_user,cantina.discount,base.group_user,crud,
+'''

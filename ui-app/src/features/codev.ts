@@ -593,7 +593,7 @@ const composerHost: ComposerHost = {
   openModelSettings: () => openSettings('models'),
   switchProvider: () => pickModel(),
   dictation: () => dictationGateway,
-  dictationLang: () => parseDictationLang(bridge.dictationLang()),
+  dictationLang: () => parseDictationLang(bridge.dictationLang(), currentLocale() === "ptAO" ? "pt" : "en"),
   writePace: () => bridge.writePace() ?? "normal",
   setWritePace: (id) => bridge.setWritePace(id),
   webSearch: () => bridge.webSearch(),

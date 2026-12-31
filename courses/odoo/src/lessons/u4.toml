@@ -1,0 +1,441 @@
+[[unit.step]]
+kind = "concept"
+id = "od-u4-lesson"
+title = "Who can do what"
+points = 5
+difficulty = 3
+intro = '''
+Closed by default, open by group, and a file that changed in Odoo 20.
+'''
+[unit.step.pt]
+title = "Quem pode fazer o quê"
+intro = '''
+Fechado por omissão, aberto por grupo, e um ficheiro que mudou no Odoo 20.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "closed"
+md.en = '''
+## The kitchen door
+
+In a restaurant, the clients read the menu, the waiters write orders, and only the boss changes the prices. In Odoo each person belongs to **groups**, and each group receives rights: read, write, create, delete.
+
+Until you give rights, nobody has them. Your programs in the lessons run as the **superuser**, who can do everything. So a module can seem perfect and then not work for a single user.
+'''
+md.pt = '''
+## A porta da cozinha
+
+Num restaurante, os clientes lêem a ementa, os empregados escrevem pedidos, e só o patrão muda os preços. No Odoo cada pessoa pertence a **grupos**, e cada grupo recebe direitos: ler, escrever, criar, apagar.
+
+Enquanto não deres direitos, ninguém os tem. Os teus programas nas lições correm como o **superutilizador**, que pode fazer tudo. Por isso um módulo pode parecer perfeito e depois não funcionar para um único utilizador.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "nobody"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+
+### try.py
+from odoo.tests import new_test_user
+
+ana = new_test_user(env, 'ana', groups='base.group_user')
+env['cantina.dish'].create({'name': 'Funge'})
+print(env['cantina.dish'].search_count([]))
+print(env['cantina.dish'].with_user(ana).search_count([]))
+
+### $ odoo 19.0
+'''
+error = "You are not allowed to access 'Dish' (cantina.dish) records."
+fixed = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+
+### security/ir.model.access.csv
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish user,model_cantina_dish,base.group_user,1,0,0,0
+
+### try.py
+from odoo.tests import new_test_user
+
+ana = new_test_user(env, 'ana', groups='base.group_user')
+env['cantina.dish'].create({'name': 'Funge'})
+print(env['cantina.dish'].search_count([]))
+print(env['cantina.dish'].with_user(ana).search_count([]))
+
+### $ odoo 19.0
+'''
+note.en = '''
+The superuser saw one dish, and Ana was refused. `with_user` does the same work as another person, and it is the way to test rights. Odoo 18 and 19 also warn about a model without rights; Odoo 20 says nothing.
+'''
+note.pt = '''
+O superutilizador viu um prato, e a Ana foi recusada. O `with_user` faz o mesmo trabalho como outra pessoa, e é assim que se testam os direitos. O Odoo 18 e o 19 também avisam de um modelo sem direitos; o Odoo 20 não diz nada.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "two-files"
+md.en = '''
+## The same table, two formats
+
+The rights are a small table in a CSV file. In Odoo 18 and 19 the file is `ir.model.access.csv`, with one column for each right. In Odoo 20 it is `ir.access.csv`, and one column has the letters: `c` create, `r` read, `u` update, `d` delete.
+'''
+md.pt = '''
+## A mesma tabela, dois formatos
+
+Os direitos são uma pequena tabela num ficheiro CSV. No Odoo 18 e no 19 o ficheiro é o `ir.model.access.csv`, com uma coluna para cada direito. No Odoo 20 é o `ir.access.csv`, e uma só coluna tem as letras: `c` criar, `r` ler, `u` mudar, `d` apagar.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "rights-old"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+
+### security/ir.model.access.csv
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish user,model_cantina_dish,base.group_user,1,0,0,0
+
+### try.py
+from odoo.tests import new_test_user
+
+ana = new_test_user(env, 'ana', groups='base.group_user')
+Dish = env['cantina.dish'].with_user(ana)
+print('read', Dish.has_access('read'))
+print('write', Dish.has_access('write'))
+
+### $ odoo 18.0
+### $ odoo 19.0
+'''
+output = '''
+$ odoo 18.0
+read True
+write False
+$ odoo 19.0
+read True
+write False
+'''
+note.en = '''
+In this format the model has a special name: `model_` and then the name with `_`. The four numbers are read, write, create and delete. `base.group_user` is everybody who works inside the company.
+'''
+note.pt = '''
+Neste formato o modelo tem um nome especial: `model_` e depois o nome com `_`. Os quatro números são ler, escrever, criar e apagar. O `base.group_user` é toda a gente que trabalha dentro da empresa.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "rights-new"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+
+### security/ir.access.csv
+id,name,model_id,group_id/id,operation,domain
+dish_user,dish user,cantina.dish,base.group_user,r,
+
+### try.py
+from odoo.tests import new_test_user
+
+ana = new_test_user(env, 'ana', groups='base.group_user')
+Dish = env['cantina.dish'].with_user(ana)
+print('read', Dish.has_access('read'))
+print('write', Dish.has_access('write'))
+
+### $ odoo 20.0
+'''
+output = '''
+read True
+write False
+'''
+note.en = '''
+In Odoo 20 the model is just its name, with the dots. The last column, `domain`, is empty for now. The result for Ana is the same.
+'''
+note.pt = '''
+No Odoo 20 o modelo é só o nome dele, com os pontos. A última coluna, `domain`, fica vazia por agora. O resultado para a Ana é o mesmo.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "wrong-file"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+
+### security/ir.model.access.csv
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish user,model_cantina_dish,base.group_user,1,0,0,0
+
+### $ odoo 20.0
+'''
+error = "KeyError: 'ir.model.access'"
+fixed = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+
+### security/ir.access.csv
+id,name,model_id,group_id/id,operation,domain
+dish_user,dish user,cantina.dish,base.group_user,r,
+
+### $ odoo 20.0
+'''
+note.en = '''
+Each version only knows its own file. If you bring a module from 19 to 20, all the access files have to be written again.
+'''
+note.pt = '''
+Cada versão só conhece o seu ficheiro. Se levas um módulo do 19 para o 20, todos os ficheiros de acesso têm de ser escritos de novo.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "write"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+
+### security/ir.model.access.csv
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish user,model_cantina_dish,base.group_user,1,0,0,0
+
+### try.py
+from odoo.tests import new_test_user
+
+ana = new_test_user(env, 'ana', groups='base.group_user')
+dish = env['cantina.dish'].create({'name': 'Funge'})
+dish.with_user(ana).name = 'Pizza'
+print(dish.name)
+
+### $ odoo 19.0
+'''
+error = "You are not allowed to modify 'Dish' (cantina.dish) records."
+fixed = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+
+### security/ir.model.access.csv
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish user,model_cantina_dish,base.group_user,1,1,0,0
+
+### try.py
+from odoo.tests import new_test_user
+
+ana = new_test_user(env, 'ana', groups='base.group_user')
+dish = env['cantina.dish'].create({'name': 'Funge'})
+dish.with_user(ana).name = 'Pizza'
+print(dish.name)
+
+### $ odoo 19.0
+'''
+note.en = '''
+Reading does not include writing. The message says the operation that failed and the groups that could do it. Before you add a right, ask if this person should really have it.
+'''
+note.pt = '''
+Ler não inclui escrever. A mensagem diz a operação que falhou e os grupos que a podiam fazer. Antes de acrescentares um direito, pergunta se esta pessoa o devia mesmo ter.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "rows"
+md.en = '''
+## Only some rows
+
+Sometimes a group can read the model, but not every row. Then you add a filter, a domain. In Odoo 18 and 19 it is another record, an `ir.rule`. In Odoo 20 it goes in the column `domain` of the same line.
+'''
+md.pt = '''
+## Só algumas linhas
+
+Às vezes um grupo pode ler o modelo, mas não todas as linhas. Então acrescentas um filtro, um domínio. No Odoo 18 e no 19 é outro registo, um `ir.rule`. No Odoo 20 vai na coluna `domain` da mesma linha.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "rows-old"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+    ready = fields.Boolean()
+
+### security/ir.model.access.csv
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish user,model_cantina_dish,base.group_user,1,0,0,0
+
+### security/rules.xml
+<odoo>
+    <record id="dish_ready" model="ir.rule">
+        <field name="name">only ready dishes</field>
+        <field name="model_id" ref="model_cantina_dish"/>
+        <field name="groups" eval="[(4, ref('base.group_user'))]"/>
+        <field name="domain_force">[('ready', '=', True)]</field>
+    </record>
+</odoo>
+
+### try.py
+from odoo.tests import new_test_user
+
+ana = new_test_user(env, 'ana', groups='base.group_user')
+Dish = env['cantina.dish']
+Dish.create([{'name': 'Funge', 'ready': True}, {'name': 'Muamba'}])
+print('you', Dish.search([]).mapped('name'))
+print('ana', Dish.with_user(ana).search([]).mapped('name'))
+
+### $ odoo 18.0
+### $ odoo 19.0
+'''
+output = '''
+$ odoo 18.0
+you ['Funge', 'Muamba']
+ana ['Funge']
+$ odoo 19.0
+you ['Funge', 'Muamba']
+ana ['Funge']
+'''
+note.en = '''
+Nobody got an error. Ana simply does not see the Muamba, because it is not ready. The superuser jumps over the filters.
+'''
+note.pt = '''
+Ninguém recebeu um erro. A Ana simplesmente não vê a Muamba, porque não está pronta. O superutilizador salta por cima dos filtros.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "rows-new"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+    ready = fields.Boolean()
+
+### security/ir.access.csv
+id,name,model_id,group_id/id,operation,domain
+dish_user,dish user,cantina.dish,base.group_user,r,"[('ready', '=', True)]"
+
+### try.py
+from odoo.tests import new_test_user
+
+ana = new_test_user(env, 'ana', groups='base.group_user')
+Dish = env['cantina.dish']
+Dish.create([{'name': 'Funge', 'ready': True}, {'name': 'Muamba'}])
+print('you', Dish.search([]).mapped('name'))
+print('ana', Dish.with_user(ana).search([]).mapped('name'))
+
+### $ odoo 20.0
+'''
+output = '''
+you ['Funge', 'Muamba']
+ana ['Funge']
+'''
+note.en = '''
+One line does the two jobs. The domain is between double quotes, because it has commas and the CSV uses commas to separate the columns.
+'''
+note.pt = '''
+Uma só linha faz os dois trabalhos. O domínio está entre aspas duplas, porque tem vírgulas e o CSV usa vírgulas para separar as colunas.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "add-up"
+question.en = "Rui is in two groups. One gives only read. The other gives read and write. What can Rui do?"
+question.pt = "Rui está em dois grupos. Um dá só leitura. O outro dá leitura e escrita. O que pode Rui fazer?"
+options = [
+  { en = "Only read, because the smallest right wins", pt = "Só ler, porque ganha o direito mais pequeno" },
+  { en = "Nothing, because the groups disagree", pt = "Nada, porque os grupos não concordam" },
+  { en = "Read and write", pt = "Ler e escrever" },
+]
+answer = 2
+why.en = "Rights add up. No line takes away what another one gives, so give little to the big groups."
+why.pt = "Os direitos somam-se. Nenhuma linha tira o que outra dá, por isso dá pouco aos grupos grandes."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "What", pt = "O quê" },
+  { en = "Odoo 18 and 19, and then 20", pt = "Odoo 18 e 19, e depois 20" },
+]
+rows = [
+  [
+    { en = "the file", pt = "o ficheiro" },
+    { en = "`ir.model.access.csv`, then `ir.access.csv`", pt = "`ir.model.access.csv`, depois `ir.access.csv`" },
+  ],
+  [
+    { en = "the model", pt = "o modelo" },
+    { en = "`model_cantina_dish`, then `cantina.dish`", pt = "`model_cantina_dish`, depois `cantina.dish`" },
+  ],
+  [
+    { en = "only read", pt = "só ler" },
+    { en = "`1,0,0,0`, then `r`", pt = "`1,0,0,0`, depois `r`" },
+  ],
+  [
+    { en = "everything", pt = "tudo" },
+    { en = "`1,1,1,1`, then `crud`", pt = "`1,1,1,1`, depois `crud`" },
+  ],
+  [
+    { en = "some rows", pt = "algumas linhas" },
+    { en = "an `ir.rule`, then the column `domain`", pt = "um `ir.rule`, depois a coluna `domain`" },
+  ],
+  [
+    { en = "a user's groups, in Python", pt = "os grupos de um utilizador, em Python" },
+    { en = "`groups_id` in 18, `group_ids` in 19 and 20", pt = "`groups_id` no 18, `group_ids` no 19 e no 20" },
+  ],
+]

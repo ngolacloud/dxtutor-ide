@@ -1,0 +1,104 @@
+id = "the-long-weekend"
+task = "fix"
+title = "The day in the middle"
+title_pt = "O dia do meio"
+points = 25
+difficulty = 3
+main = "cantina/holidays.py"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 4
+timeout_secs = 900
+message = "Tuesday gives the Monday, Thursday gives the Friday, and the other days give nothing."
+intro = "The canteen closed on a Wednesday, and nobody knows why."
+intro_pt = "A cantina fechou numa quarta-feira, e ninguém sabe porquê."
+instructions = '''
+`bridge(day)` says which day is the *ponte* of a holiday. It is wrong. **Fix** it:
+
+- a holiday on a **Tuesday** gives the Monday before it;
+- a holiday on a **Thursday** gives the Friday after it;
+- any other day gives `None`, also Saturday and Sunday.
+'''
+instructions_pt = '''
+O `bridge(day)` diz qual é a ponte de um feriado. Está errado. **Corrige-o**:
+
+- um feriado à **terça-feira** dá a segunda-feira antes;
+- um feriado à **quinta-feira** dá a sexta-feira depois;
+- qualquer outro dia dá `None`, também o sábado e o domingo.
+'''
+hints = [
+  { en = "In Python, `weekday()` starts at 0, and 0 is Monday.", pt = "Em Python, o `weekday()` começa em 0, e o 0 é a segunda-feira." },
+  { en = "Add or take a day with `timedelta(days=1)`.", pt = "Soma ou tira um dia com `timedelta(days=1)`." },
+]
+explanation = '''
+`weekday()` counts from Monday 0 to Sunday 6, and `isoweekday()` from 1 to 7. Mixing them moves everything by one day. The file does not import Odoo, so you can test it in a second.
+'''
+tests = '''
+from datetime import date
+
+from odoo.addons.cantina.holidays import bridge
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    def test_tuesday(self):
+        self.assertEqual(bridge(date(2026, 2, 17)), date(2026, 2, 16))
+
+    def test_thursday(self):
+        self.assertEqual(bridge(date(2026, 1, 1)), date(2026, 1, 2))
+        self.assertEqual(bridge(date(2026, 12, 31)), date(2027, 1, 1))
+
+    def test_other_days(self):
+        for day in (2, 4, 6, 7, 8):  # Monday, Wednesday, Friday, Saturday, Sunday of March 2026
+            self.assertIsNone(bridge(date(2026, 3, day)), day)
+
+    def test_the_year(self):
+        days = [date(2026, m, d) for m, d in ((2, 4), (3, 23), (5, 1), (9, 17), (11, 2), (11, 11), (12, 25))]
+        self.assertEqual([bridge(d) for d in days if bridge(d)], [date(2026, 9, 18)])
+'''
+
+[starter]
+"cantina/__init__.py" = '''
+
+'''
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+}
+'''
+"cantina/holidays.py" = '''
+from datetime import timedelta
+
+
+def bridge(day):
+    if day.weekday() == 2:
+        return day - timedelta(days=1)
+    if day.weekday() == 4:
+        return day + timedelta(days=1)
+'''
+
+[solution]
+"cantina/holidays.py" = '''
+from datetime import timedelta
+
+
+def bridge(day):
+    if day.weekday() == 1:
+        return day - timedelta(days=1)
+    if day.weekday() == 3:
+        return day + timedelta(days=1)
+'''
+
+[vars."18.0"]
+series_name = "18.0"
+
+[vars."19.0"]
+series_name = "19.0"
+
+[vars."20.0"]
+series_name = "20.0"

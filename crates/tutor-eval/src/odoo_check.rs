@@ -157,8 +157,27 @@ pub(crate) fn local_home() -> Option<PathBuf> {
 /// Um processo que morre com a avaliação.
 struct Server(std::process::Child);
 
+/// Quanto se espera que o PostgreSQL pare a bem antes de o matar.
+const STOP_WAIT: Duration = Duration::from_secs(6);
+
 impl Drop for Server {
+    /// Um `SIGQUIT` manda o PostgreSQL parar já, sem guardar nada, e ele recolhe os processos que abriu. Morto à força,
+    /// deixava-os por recolher: ninguém o faz no contentor, e a prova de um curso inteiro esgotava o `--pids-limit`.
     fn drop(&mut self) {
+        #[cfg(unix)]
+        {
+            // SAFETY: só envia um sinal ao processo filho, que ainda não foi recolhido.
+            unsafe {
+                libc::kill(self.0.id() as libc::pid_t, libc::SIGQUIT);
+            }
+            let t = Instant::now();
+            while t.elapsed() < STOP_WAIT {
+                if !matches!(self.0.try_wait(), Ok(None)) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
@@ -186,7 +205,130 @@ fn postgres_args(data: &Path) -> Vec<String> {
     a
 }
 
-/// O PostgreSQL e o Odoo de um passo no contentor do curso: processos, sem rede, tudo na pasta da avaliação (`base`).
+/// O PostgreSQL de uma corrida, no contentor do curso, e o que é preciso para lhe pôr um Odoo em cima: processos, sem
+/// rede, tudo na pasta da corrida (`base`). Pára quando sai de cena.
+pub(crate) struct Local {
+    home: PathBuf,
+    base: PathBuf,
+    data_dir: PathBuf,
+    _server: Server,
+    pub pg_secs: f64,
+}
+
+/// Um programa da imagem com o ambiente limpo.
+fn command(program: &Path, base: &Path) -> std::process::Command {
+    let mut c = std::process::Command::new(program);
+    c.current_dir(base)
+        .env_clear()
+        .env("PATH", "/usr/local/bin:/usr/bin:/bin")
+        .env("HOME", base.join("home"))
+        .env("USER", "odoo")
+        .env("LANG", "C.UTF-8")
+        .env("TZ", "UTC")
+        .env("PYTHONDONTWRITEBYTECODE", "1");
+    c
+}
+
+impl Local {
+    /// Cria a base de dados e espera que ela responda.
+    pub(crate) fn start(home: &Path, base: &Path) -> Result<Local> {
+        use std::process::Stdio;
+        let pg_bin = std::env::var_os(PG_BIN_ENV)
+            .map(PathBuf::from)
+            .with_context(|| {
+                format!("the course's image does not say where PostgreSQL is ({PG_BIN_ENV})")
+            })?;
+        let data_dir = base.join("data");
+        for dir in [&base.join("home"), &data_dir] {
+            std::fs::create_dir_all(dir).context("create the grading folders")?;
+        }
+        let t0 = Instant::now();
+        let data = base.join("pg");
+        let mut init = command(&pg_bin.join("initdb"), base);
+        init.arg("-D").arg(&data).args([
+            "-U",
+            "odoo",
+            "--auth=trust",
+            "--encoding=UTF8",
+            "--locale=C.UTF-8",
+            "--no-sync",
+        ]);
+        let out = crate::runner::run_guarded(init, base, "initdb", INITDB_TIMEOUT, None)?;
+        if !out.status.is_some_and(|s| s.success()) {
+            bail!("initdb failed: {}{}", out.stdout, out.stderr.trim());
+        }
+        let log = base.join("postgres.log");
+        let sink = std::fs::File::create(&log).context("create the PostgreSQL log")?;
+        let mut server = Server(
+            command(&pg_bin.join("postgres"), base)
+                .args(postgres_args(&data))
+                .stdin(Stdio::null())
+                .stdout(sink.try_clone().context("the PostgreSQL log")?)
+                .stderr(sink)
+                .spawn()
+                .context("start PostgreSQL")?,
+        );
+        let mut up = false;
+        for _ in 0..PG_READY_TRIES {
+            if server
+                .0
+                .try_wait()
+                .context("wait for PostgreSQL")?
+                .is_some()
+            {
+                break;
+            }
+            let mut ready = command(&pg_bin.join("pg_isready"), base);
+            ready.args(["-q", "-h", "127.0.0.1", "-p", "5432", "-U", "odoo"]);
+            let out =
+                crate::runner::run_guarded(ready, base, "pg-ready", Duration::from_secs(10), None)?;
+            if out.status.is_some_and(|s| s.success()) {
+                up = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        if !up {
+            bail!(
+                "PostgreSQL did not become ready: {}",
+                std::fs::read_to_string(&log).unwrap_or_default().trim()
+            );
+        }
+        Ok(Local {
+            home: home.to_path_buf(),
+            base: base.to_path_buf(),
+            data_dir,
+            _server: server,
+            pg_secs: t0.elapsed().as_secs_f64(),
+        })
+    }
+
+    /// Corre o Odoo da série `series` com `args` e, se houver, `stdin`.
+    pub(crate) fn odoo(
+        &self,
+        series: &str,
+        args: &[String],
+        stdin: Option<&Path>,
+        timeout: Duration,
+    ) -> Result<crate::runner::RunOutcome> {
+        if !self.home.join(series).is_dir() {
+            bail!("the course's image has no Odoo {series}");
+        }
+        let input = match stdin {
+            Some(f) => std::fs::File::open(f).context("open the program")?.into(),
+            None => std::process::Stdio::null(),
+        };
+        let mut odoo = command(Path::new("/usr/bin/python3"), &self.base);
+        odoo.args(["-E", "-S"])
+            .arg(self.home.join("run.py"))
+            .arg(series)
+            .args(args)
+            .arg(format!("--data-dir={}", self.data_dir.display()));
+        crate::runner::run_guarded_fed(odoo, input, &self.base, "odoo", timeout, None)
+    }
+}
+
+/// O PostgreSQL e o Odoo de um passo no contentor do curso.
 pub(crate) fn run_local(
     home: &Path,
     spec: &OdooTest,
@@ -195,103 +337,18 @@ pub(crate) fn run_local(
     timeout: Duration,
     enterprise: Option<&Path>,
 ) -> Result<OdooRun> {
-    use std::process::{Command, Stdio};
-    let series = home.join(&spec.version);
-    if !series.is_dir() {
+    if !home.join(&spec.version).is_dir() {
         bail!("the course's image has no Odoo {}", spec.version);
     }
-    let pg_bin = std::env::var_os(PG_BIN_ENV)
-        .map(PathBuf::from)
-        .with_context(|| {
-            format!("the course's image does not say where PostgreSQL is ({PG_BIN_ENV})")
-        })?;
-    let user_home = base.join("home");
-    let data_dir = base.join("data");
-    for dir in [&user_home, &data_dir] {
-        std::fs::create_dir_all(dir).context("create the grading folders")?;
-    }
-    let command = |program: &Path| {
-        let mut c = Command::new(program);
-        c.current_dir(base)
-            .env_clear()
-            .env("PATH", "/usr/local/bin:/usr/bin:/bin")
-            .env("HOME", &user_home)
-            .env("USER", "odoo")
-            .env("LANG", "C.UTF-8")
-            .env("TZ", "UTC")
-            .env("PYTHONDONTWRITEBYTECODE", "1");
-        c
-    };
-
-    // 1. PostgreSQL.
-    let t0 = Instant::now();
-    let data = base.join("pg");
-    let mut init = command(&pg_bin.join("initdb"));
-    init.arg("-D").arg(&data).args([
-        "-U",
-        "odoo",
-        "--auth=trust",
-        "--encoding=UTF8",
-        "--locale=C.UTF-8",
-        "--no-sync",
-    ]);
-    let out = crate::runner::run_guarded(init, base, "initdb", INITDB_TIMEOUT, None)?;
-    if !out.status.is_some_and(|s| s.success()) {
-        bail!("initdb failed: {}{}", out.stdout, out.stderr.trim());
-    }
-    let log = base.join("postgres.log");
-    let sink = std::fs::File::create(&log).context("create the PostgreSQL log")?;
-    let mut server = Server(
-        command(&pg_bin.join("postgres"))
-            .args(postgres_args(&data))
-            .stdin(Stdio::null())
-            .stdout(sink.try_clone().context("the PostgreSQL log")?)
-            .stderr(sink)
-            .spawn()
-            .context("start PostgreSQL")?,
-    );
-    let mut up = false;
-    for _ in 0..PG_READY_TRIES {
-        if server
-            .0
-            .try_wait()
-            .context("wait for PostgreSQL")?
-            .is_some()
-        {
-            break;
-        }
-        let mut ready = command(&pg_bin.join("pg_isready"));
-        ready.args(["-q", "-h", "127.0.0.1", "-p", "5432", "-U", "odoo"]);
-        let out =
-            crate::runner::run_guarded(ready, base, "pg-ready", Duration::from_secs(10), None)?;
-        if out.status.is_some_and(|s| s.success()) {
-            up = true;
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(250));
-    }
-    if !up {
-        bail!(
-            "PostgreSQL did not become ready: {}",
-            std::fs::read_to_string(&log).unwrap_or_default().trim()
-        );
-    }
-    let pg_secs = t0.elapsed().as_secs_f64();
-
-    // 2. Odoo.
+    let local = Local::start(home, base)?;
     let t1 = Instant::now();
-    let mut odoo = command(Path::new("/usr/bin/python3"));
-    odoo.args(["-E", "-S"])
-        .arg(home.join("run.py"))
-        .arg(&spec.version);
-    odoo.args(odoo_args(spec, "dxt", work, enterprise))
-        .arg(format!("--data-dir={}", data_dir.display()));
-    let out = crate::runner::run_guarded(odoo, base, "odoo", timeout, None)?;
+    let args = odoo_args(spec, "dxt", work, enterprise);
+    let out = local.odoo(&spec.version, &args, None, timeout)?;
     Ok(OdooRun {
         log: format!("{}{}", out.stdout, out.stderr),
         code: out.status.and_then(|s| s.code()),
         timed_out: out.timed_out,
-        pg_secs,
+        pg_secs: local.pg_secs,
         odoo_secs: t1.elapsed().as_secs_f64(),
     })
 }
@@ -375,7 +432,7 @@ pub(crate) fn test_result(entries: &[Entry]) -> Option<(u32, u32, u32)> {
 }
 
 /// Os módulos que o registo diz carregados (`Module <nome> loaded in …`).
-fn loaded(entries: &[Entry], module: &str) -> bool {
+pub(crate) fn loaded(entries: &[Entry], module: &str) -> bool {
     let want = format!("Module {module} loaded in ");
     entries
         .iter()
@@ -641,6 +698,36 @@ pub(crate) fn drill_kind(code: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn the_server_is_asked_to_stop_before_it_is_killed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (ready, asked) = (dir.path().join("ready"), dir.path().join("asked"));
+        let script = format!(
+            "trap 'echo x > \"{}\"; exit 0' QUIT; echo x > \"{}\"; while :; do sleep 0.05; done",
+            asked.display(),
+            ready.display()
+        );
+        let mut sh = std::process::Command::new("/bin/sh");
+        sh.args(["-c", &script]);
+        // Num comando em segundo plano o `SIGQUIT` chega ignorado, e o `sh` não o pode apanhar (o PostgreSQL pode).
+        // SAFETY: `signal` é async-signal-safe.
+        unsafe {
+            use std::os::unix::process::CommandExt;
+            sh.pre_exec(|| {
+                libc::signal(libc::SIGQUIT, libc::SIG_DFL);
+                Ok(())
+            });
+        }
+        let server = Server(sh.spawn().unwrap());
+        let t = Instant::now();
+        while !ready.exists() && t.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        drop(server);
+        assert!(asked.exists());
+    }
 
     const ADDONS_MOUNT: &str = "/mnt/extra-addons";
     const ENTERPRISE_MOUNT: &str = "/mnt/enterprise";

@@ -40,6 +40,26 @@ the display name is a computed field (`_compute_display_name`), not `name_get()`
 and write and must raise `ValidationError`; the SQL constraint is enforced by PostgreSQL itself,
 which is why the test expects a database error. {constraint_explanation}
 '''
+title_pt = "Um modelo para os motivos de isenção da AGT"
+intro_pt = "Faz o modelo da tabela de que cada factura angolana precisa quando não cobra IVA."
+instructions_pt = '''
+Uma factura angolana que não cobra IVA tem de mostrar *porquê*, com a norma legal (Decreto Presidencial n.º 71/25, art. 10.º, n.º 1, f)). A AGT publica os motivos numa tabela de códigos: M11, M13, M30… para o IVA e S01 a S03 para o Imposto do Selo (Decreto Executivo n.º 683/25, Anexo I, Tabelas 4 e 5). Escreve o modelo que guarda essa tabela, em `l10n_ao/models/l10n_ao_tax_exemption_reason.py`:
+
+- `_name = 'l10n_ao.tax.exemption.reason'`, uma `_description`, por ordem de `code`;
+- os campos `code` (Char, obrigatório, `size=3`), `name` (Char, obrigatório: a menção que se imprime na factura), `description` (Text), `tax_type` (Selection `iva`/`is`, obrigatório, por omissão `iva`) e `active` (Boolean, por omissão `True`);
+- o nome mostrado é `"<code> - <name>"` (`_compute_display_name`), e a pesquisa pelo código funciona (`_rec_names_search = ['code', 'name']`);
+- o `code` é único: {constraint_rule};
+- uma regra em Python (`@api.constrains`) recusa um código que não seja uma letra e dois algarismos (`^[MS][0-9]{2}$`) e um código com uma letra que não bate com o tipo de imposto (M para o IVA, S para o Imposto do Selo), com `ValidationError`.
+
+Depois, em `l10n_ao/models/account_tax.py`, acrescenta ao `account.tax` o campo `l10n_ao_exemption_reason_id` (Many2one para o modelo novo, `ondelete='restrict'`) e uma regra: só um imposto de percentagem a 0% pode ter um motivo.
+
+O manifesto, o `models/__init__.py` e um ficheiro de acesso provisório (só administradores; a unidade 4 escreve o verdadeiro) já lá estão. As mensagens para o utilizador passam por `self.env._()`.
+'''
+hints = [
+  { en = "Write the fields first and grade. Then the label, and only then the two rules.", pt = "Escreve primeiro os campos e avalia. Depois o nome mostrado, e só então as duas regras." },
+  { en = "To add to `account.tax`, use `_inherit = 'account.tax'` without `_name`.", pt = "Para acrescentares ao `account.tax`, usa `_inherit = 'account.tax'` sem `_name`." },
+  { en = "In `account.tax`, `amount_type` says if it is a percentage and `amount` is the value.", pt = "No `account.tax`, o `amount_type` diz se é uma percentagem e o `amount` é o valor." },
+]
 
 [vars."18.0"]
 constraint_rule = "in Odoo 18 with `_sql_constraints = [('code_uniq', 'unique(code)', '…')]`"
@@ -52,3 +72,12 @@ constraint_explanation = "Odoo 19 replaced `_sql_constraints` with `models.Const
 [vars."20.0"]
 constraint_rule = "with a class attribute `_code_uniq = models.Constraint('UNIQUE(code)', '…')`, as in Odoo 19 (`_sql_constraints` is ignored with a warning)"
 constraint_explanation = "Odoo 20 keeps Odoo 19's `models.Constraint(definition, message)`; an old `_sql_constraints` list only produces a warning and no constraint."
+
+[vars_pt."18.0"]
+constraint_rule = "no Odoo 18, com `_sql_constraints = [('code_uniq', 'unique(code)', '…')]`"
+
+[vars_pt."19.0"]
+constraint_rule = "no Odoo 19, com um atributo da classe `_code_uniq = models.Constraint('UNIQUE(code)', '…')` (a antiga lista `_sql_constraints` já não é aceite: o Odoo avisa e ignora-a)"
+
+[vars_pt."20.0"]
+constraint_rule = "com um atributo da classe `_code_uniq = models.Constraint('UNIQUE(code)', '…')`, como no Odoo 19 (`_sql_constraints` é ignorado, com um aviso)"

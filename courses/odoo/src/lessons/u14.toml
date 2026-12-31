@@ -1,0 +1,385 @@
+[[unit.step]]
+kind = "concept"
+id = "od-u14-lesson"
+title = "One line after the other"
+points = 5
+difficulty = 4
+intro = '''
+Salary rules: a code, a sequence and an amount.
+'''
+[unit.step.pt]
+title = "Uma linha a seguir à outra"
+intro = '''
+Regras salariais: um código, uma sequência e um valor.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "slip"
+md.en = '''
+## Read a payslip from the top
+
+A payslip has lines: the gross, the INSS, the IRT, the net. You read it from the top, because each line needs the ones above it. Nobody can write the net first.
+
+Odoo calls each line a **salary rule**. It has a **code**, a **sequence** (its place in the line) and an **amount**, written in Python.
+'''
+md.pt = '''
+## Lê o recibo de cima para baixo
+
+Um recibo tem linhas: o bruto, o INSS, o IRT, o líquido. Lês de cima para baixo, porque cada linha precisa das que estão acima. Ninguém consegue escrever primeiro o líquido.
+
+O Odoo chama a cada linha uma **regra salarial**. Tem um **código**, uma **sequência** (o lugar dela na fila) e um **valor**, escrito em Python.
+'''
+
+[[unit.step.lesson]]
+kind = "note"
+id = "enterprise"
+tone = "warning"
+md.en = '''
+The app Payroll is part of Odoo **Enterprise**, which is paid. The programs of this lesson do not use it: they are a small engine of our own, and they run in the free Odoo. The last exercise of the unit needs your own Enterprise. Without it, dxtutor skips that one.
+'''
+md.pt = '''
+A aplicação de salários faz parte do Odoo **Enterprise**, que é pago. Os programas desta lição não a usam: são um pequeno motor nosso, e correm no Odoo gratuito. O último exercício da unidade precisa do teu próprio Enterprise. Sem ele, o dxtutor salta-o.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "rules"
+code = '''
+from odoo import fields, models
+from odoo.tools.safe_eval import safe_eval
+
+
+class Rule(models.Model):
+    _name = 'cantina.rule'
+    _description = 'Salary rule'
+    _order = 'sequence'
+
+    code = fields.Char(required=True)
+    sequence = fields.Integer()
+    amount = fields.Char(required=True)
+
+    def payslip(self, wage):
+        done = {'wage': wage}
+        for rule in self.search([]):
+            done[rule.code] = round(safe_eval(rule.amount, dict(done)), 2)
+        return done
+
+### data/cantina.rule.csv
+id,code,sequence,amount
+gross,GROSS,100,wage
+inss,INSS,110,-GROSS * 0.03
+net,NET,200,GROSS + INSS
+
+### try.py
+for code, amount in env['cantina.rule'].payslip(250000).items():
+    print(code, amount)
+'''
+output = '''
+wage 250000
+GROSS 250000
+INSS -7500.0
+NET 242500.0
+'''
+note.en = '''
+The rules are in the CSV. The engine takes them one by one, in the order of `sequence`, and writes each result in `done`. That is why `INSS` can say `GROSS`: it is already there. The INSS is negative, because it goes out, and so the net only adds.
+'''
+note.pt = '''
+As regras estão no CSV. O motor pega nelas uma a uma, pela ordem da `sequence`, e escreve cada resultado no `done`. Por isso o `INSS` pode dizer `GROSS`: já lá está. O INSS é negativo, porque sai, e assim o líquido só soma.
+'''
+
+[[unit.step.lesson]]
+kind = "trace"
+id = "order"
+code = '''
+def payslip(self, wage):
+    done = {'wage': wage}
+    for rule in self.search([]):
+        done[rule.code] = round(safe_eval(rule.amount, dict(done)), 2)
+    return done
+'''
+
+[[unit.step.lesson.frames]]
+line = 2
+stack = [
+  { name = "done", value = "{'wage': 250000}" },
+]
+[unit.step.lesson.frames.note]
+en = "In the beginning there is only the salary of the contract."
+pt = "No princípio só há o salário do contrato."
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "rule", value = "GROSS" },
+  { name = "amount", value = "'wage'" },
+  { name = "done", value = "{'wage': 250000, 'GROSS': 250000}" },
+]
+[unit.step.lesson.frames.note]
+en = "The rule with the smallest sequence, 100, is the first. Its text is `wage`, and it finds it in `done`."
+pt = "A regra com a menor sequência, 100, é a primeira. O texto dela é `wage`, e encontra-o no `done`."
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "rule", value = "INSS" },
+  { name = "amount", value = "'-GROSS * 0.03'" },
+  { name = "done", value = "{'wage': 250000, 'GROSS': 250000, 'INSS': -7500.0}" },
+]
+[unit.step.lesson.frames.note]
+en = "The next one asks for `GROSS`. The rule before it left it there."
+pt = "A seguinte pede o `GROSS`. A regra anterior deixou-o lá."
+
+[[unit.step.lesson.frames]]
+line = 4
+stack = [
+  { name = "rule", value = "NET" },
+  { name = "amount", value = "'GROSS + INSS'" },
+  { name = "done", value = "{'wage': 250000, 'GROSS': 250000, 'INSS': -7500.0, 'NET': 242500.0}" },
+]
+[unit.step.lesson.frames.note]
+en = "The last one adds the two that are ready."
+pt = "A última soma as duas que já estão prontas."
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "too-early"
+code = '''
+from odoo import fields, models
+from odoo.tools.safe_eval import safe_eval
+
+
+class Rule(models.Model):
+    _name = 'cantina.rule'
+    _description = 'Salary rule'
+    _order = 'sequence'
+
+    code = fields.Char(required=True)
+    sequence = fields.Integer()
+    amount = fields.Char(required=True)
+
+    def payslip(self, wage):
+        done = {'wage': wage}
+        for rule in self.search([]):
+            done[rule.code] = round(safe_eval(rule.amount, dict(done)), 2)
+        return done
+
+### data/cantina.rule.csv
+id,code,sequence,amount
+gross,GROSS,100,wage
+inss,INSS,110,-GROSS * 0.03
+net,NET,105,GROSS + INSS
+
+### try.py
+print(env['cantina.rule'].payslip(250000))
+'''
+error = "NameError"
+fixed = '''
+from odoo import fields, models
+from odoo.tools.safe_eval import safe_eval
+
+
+class Rule(models.Model):
+    _name = 'cantina.rule'
+    _description = 'Salary rule'
+    _order = 'sequence'
+
+    code = fields.Char(required=True)
+    sequence = fields.Integer()
+    amount = fields.Char(required=True)
+
+    def payslip(self, wage):
+        done = {'wage': wage}
+        for rule in self.search([]):
+            done[rule.code] = round(safe_eval(rule.amount, dict(done)), 2)
+        return done
+
+### data/cantina.rule.csv
+id,code,sequence,amount
+gross,GROSS,100,wage
+inss,INSS,110,-GROSS * 0.03
+net,NET,200,GROSS + INSS
+
+### try.py
+print(env['cantina.rule'].payslip(250000))
+'''
+note.en = '''
+`NET` has the sequence 105 and comes before `INSS`, which has 110. It asks for a number that does not exist yet. The formula is right, and the place is wrong. Leave gaps between the sequences, like 100, 110, 200, and a new rule always fits in the middle.
+'''
+note.pt = '''
+O `NET` tem a sequência 105 e vem antes do `INSS`, que tem 110. Pede um número que ainda não existe. A fórmula está certa, e o lugar está errado. Deixa espaços entre as sequências, como 100, 110, 200, e uma regra nova cabe sempre no meio.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "safe"
+md.en = '''
+## Python that comes from a record
+
+The amount is a text in the database, and somebody can change it on the screen. Then Python runs it. Is that not dangerous?
+
+It is, and that is why nobody uses the normal `eval` of Python. Odoo has `safe_eval`, which knows few words. It can do sums, and it cannot open files.
+'''
+md.pt = '''
+## Python que vem de um registo
+
+O valor é um texto na base de dados, e alguém o pode mudar no ecrã. Depois o Python corre-o. Isso não é perigoso?
+
+É, e por isso ninguém usa o `eval` normal do Python. O Odoo tem o `safe_eval`, que conhece poucas palavras. Sabe fazer contas, e não sabe abrir ficheiros.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "safe-eval"
+code = '''
+from odoo import fields, models
+from odoo.tools.safe_eval import safe_eval
+
+
+class Rule(models.Model):
+    _name = 'cantina.rule'
+    _description = 'Salary rule'
+    _order = 'sequence'
+
+    code = fields.Char(required=True)
+    sequence = fields.Integer()
+    amount = fields.Char(required=True)
+
+    def payslip(self, wage):
+        done = {'wage': wage}
+        for rule in self.search([]):
+            done[rule.code] = round(safe_eval(rule.amount, dict(done)), 2)
+        return done
+
+### data/cantina.rule.csv
+id,code,sequence,amount
+gross,GROSS,100,open('/etc/passwd').read()
+
+### try.py
+print(env['cantina.rule'].payslip(250000))
+'''
+error = "name 'open' is not defined"
+fixed = '''
+from odoo import fields, models
+from odoo.tools.safe_eval import safe_eval
+
+
+class Rule(models.Model):
+    _name = 'cantina.rule'
+    _description = 'Salary rule'
+    _order = 'sequence'
+
+    code = fields.Char(required=True)
+    sequence = fields.Integer()
+    amount = fields.Char(required=True)
+
+    def payslip(self, wage):
+        done = {'wage': wage}
+        for rule in self.search([]):
+            done[rule.code] = round(safe_eval(rule.amount, dict(done)), 2)
+        return done
+
+### data/cantina.rule.csv
+id,code,sequence,amount
+gross,GROSS,100,wage
+
+### try.py
+print(env['cantina.rule'].payslip(250000))
+'''
+note.en = '''
+In normal Python `open` always exists. In `safe_eval` it does not, and this rule reads nothing from the computer. A rule that only does sums works as always.
+'''
+note.pt = '''
+No Python normal o `open` existe sempre. No `safe_eval` não existe, e esta regra não lê nada do computador. Uma regra que só faz contas funciona como sempre.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "categories"
+md.en = '''
+## The big engine
+
+The payroll of Enterprise works in the same way, with more words. Each rule also has a **category**, which says what to do with it:
+
+- `BASIC` and `ALW`: what the worker gets;
+- `GROSS`: the sum of these;
+- `DED`: what goes out, with a negative number;
+- `NET`: what arrives in the bank;
+- `COMP`: what the **company** pays besides, like its 8% of INSS. It does not touch the net.
+'''
+md.pt = '''
+## O motor grande
+
+Os salários do Enterprise funcionam da mesma maneira, com mais palavras. Cada regra tem também uma **categoria**, que diz o que fazer com ela:
+
+- `BASIC` e `ALW`: o que o trabalhador recebe;
+- `GROSS`: a soma destes;
+- `DED`: o que sai, com um número negativo;
+- `NET`: o que chega ao banco;
+- `COMP`: o que a **empresa** paga além disso, como os seus 8% de INSS. Não mexe no líquido.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "company"
+question.en = "The company pays 20 000 of INSS for Ana. You give that rule the category `DED` by mistake, with -20 000. What happens?"
+question.pt = "A empresa paga 20 000 de INSS pela Ana. Por engano, dás a essa regra a categoria `DED`, com -20 000. O que acontece?"
+options = [
+  { en = "Nothing: it is only a name", pt = "Nada: é só um nome" },
+  { en = "Odoo refuses to save the rule", pt = "O Odoo recusa gravar a regra" },
+  { en = "Ana gets 20 000 less", pt = "A Ana recebe menos 20 000" },
+]
+answer = 2
+why.en = "The net adds everything that is in `DED`. No error appears: the payslip looks good, and the salary is wrong."
+why.pt = "O líquido soma tudo o que está em `DED`. Não aparece erro nenhum: o recibo parece bom, e o salário está errado."
+
+[[unit.step.lesson]]
+kind = "text"
+id = "no-rates"
+md.en = '''
+## No rate in a rule
+
+It is easy to write `GROSS * 0.03` in a rule, as we did. In a real module, do not. The 3% is already in a record of `l10n_ao_hr`, with its date, from the unit before. So the rule asks for it:
+
+`result = -payslip._l10n_ao_compute(categories['GROSS'])['inss_employee']`
+
+Then the law lives in one place only. Who changes it there changes all the payslips from that day on.
+'''
+md.pt = '''
+## Nenhuma taxa numa regra
+
+É fácil escrever `GROSS * 0.03` numa regra, como nós fizemos. Num módulo a sério, não o faças. Os 3% já estão num registo do `l10n_ao_hr`, com a data, desde a unidade anterior. Por isso a regra pergunta por eles:
+
+`result = -payslip._l10n_ao_compute(categories['GROSS'])['inss_employee']`
+
+Assim a lei vive num só lugar. Quem a muda lá, muda todos os recibos a partir desse dia.
+'''
+
+[[unit.step.lesson]]
+kind = "table"
+id = "versions"
+head = [
+  { en = "What", pt = "O quê" },
+  { en = "18, then 19", pt = "18, depois 19" },
+]
+rows = [
+  [
+    { en = "the salary inside a rule", pt = "o salário dentro de uma regra" },
+    { en = "`contract.wage`, then `version.wage`", pt = "`contract.wage`, depois `version.wage`" },
+  ],
+  [
+    { en = "where it comes from", pt = "de onde vem" },
+    { en = "`hr.contract`, then `hr.version`", pt = "`hr.contract`, depois `hr.version`" },
+  ],
+]
+
+[[unit.step.lesson]]
+kind = "note"
+id = "twenty"
+tone = "key"
+md.en = '''
+There is no exercise with the Enterprise of Odoo 20. It could not be tested when this course was written, and a course should not teach what nobody ran. The small engine above does run in Odoo 20.
+'''
+md.pt = '''
+Não há exercício com o Enterprise do Odoo 20. Não foi possível experimentá-lo quando este curso foi escrito, e um curso não deve ensinar o que ninguém correu. O pequeno motor de cima corre no Odoo 20.
+'''

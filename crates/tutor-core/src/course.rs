@@ -1708,6 +1708,12 @@ mod tool_course_tests {
         );
         let c = repo_course("delonix-basics").unwrap();
         assert!(c.overview.contains("Delonix 0.2.1") && c.overview.contains("0.1.x"));
+        // Cada unidade é uma lição e três desafios; todos os programas correm no Delonix.
+        for u in &c.units {
+            assert_eq!(u.steps.len(), 4, "{}", u.id);
+            assert!(!u.steps[0].lesson.is_empty(), "{}: lição", u.id);
+            assert!(u.steps[1..].iter().all(|s| s.kind == StepKind::Challenge));
+        }
     }
 
     /// Os cursos de contentores (Learn P3a): `dockerfile`, comandos no sandbox Podman, imagens
@@ -1815,6 +1821,22 @@ mod odoo_tests {
         assert_eq!(by_series["18.0"], by_series["19.0"]);
         assert_eq!(by_series["20.0"] + 1, by_series["18.0"]);
         assert_eq!(enterprise, 2);
+        // Todas em lições (ADR-0019 K10b a K10d): uma lição e três desafios por versão, nas duas línguas. A 7 tem dois, e o
+        // terceiro da 14 é o do Enterprise, que não existe no 20.
+        assert_eq!(c.units.len(), 15);
+        for u in &c.units {
+            let challenges = match u.id.as_str() {
+                "od-u7-localization" => 6,
+                "od-u14-payroll" => 8,
+                _ => 9,
+            };
+            assert_eq!(u.steps.len(), 1 + challenges, "{}", u.id);
+            assert!(!u.steps[0].lesson.is_empty(), "{}: lição", u.id);
+            assert!(u.steps[1..].iter().all(|s| s.kind == StepKind::Challenge
+                && !s.pt.instructions.is_empty()
+                && s.hints.len() >= 2));
+        }
         assert!(c.overview.contains("noupdate=\"1\""));
+        assert!(!c.pt.title.is_empty() && c.pt.overview.contains("noupdate=\"1\""));
     }
 }

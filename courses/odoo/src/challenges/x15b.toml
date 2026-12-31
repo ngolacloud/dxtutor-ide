@@ -1,0 +1,287 @@
+id = "the-next-version"
+task = "fix"
+title = "Bring the module to Odoo {major}"
+title_pt = "Passa o módulo para o Odoo {major}"
+points = 30
+difficulty = 4
+main = "{main}"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 3
+timeout_secs = 900
+message = "The module installs in this version without one warning, and still does the same."
+intro = "It worked in the version before."
+intro_pt = "Funcionava na versão anterior."
+instructions = '''
+The canteen has a new Odoo {major}, and a module written for Odoo {before}. **Fix** it so that it installs here without one warning, and does the same as before:
+
+- the list shows the name and the price of the dishes;
+- two dishes cannot have the same name;
+- every internal user can read, write, create and delete dishes.
+
+{how}
+'''
+instructions_pt = '''
+A cantina tem um Odoo {major} novo, e um módulo escrito para o Odoo {before}. **Corrige-o** para que se instale aqui sem um único aviso, e faça o mesmo que antes:
+
+- a lista mostra o nome e o preço dos pratos;
+- dois pratos não podem ter o mesmo nome;
+- todos os utilizadores internos podem ler, escrever, criar e apagar pratos.
+
+{how}
+'''
+hints = [
+  { en = "Read the log first. Odoo names what it no longer knows.", pt = "Lê primeiro o registo. O Odoo diz o nome do que já não conhece." },
+  { en = "A warning counts as an error: it is how Odoo tells you what changed.", pt = "Um aviso conta como erro: é assim que o Odoo te diz o que mudou." },
+]
+explanation = '''
+{expl}
+'''
+tests = '''
+from odoo.tools import mute_logger
+from psycopg2 import IntegrityError
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    def test_list(self):
+        views = self.env['cantina.dish'].get_views([(self.env.ref('cantina.dish_list').id, 'list')])
+        arch = views['views']['list']['arch']
+        self.assertIn('name="name"', arch)
+        self.assertIn('name="price"', arch)
+
+    @mute_logger('odoo.sql_db')
+    def test_same_name(self):
+        self.env['cantina.dish'].create({'name': 'Funge'})
+        with self.assertRaises(IntegrityError):
+            self.env['cantina.dish'].create({'name': 'Funge'})
+
+    def test_access(self):
+        user = self.env['res.users'].create({'name': 'Ana', 'login': 'ana'})
+        dish = self.env['cantina.dish'].with_user(user).create({'name': 'Muamba', 'price': 1})
+        dish.price = 2
+        self.assertEqual(dish.price, 2)
+        dish.unlink()
+'''
+
+[starter]
+"cantina/__init__.py" = '''
+from . import models
+'''
+
+[solution]
+
+[vars."18.0"]
+series_name = "18.0"
+main = """cantina/views/dish.xml"""
+before = """17"""
+how = """One thing changed for this module, and it is in the view."""
+expl = """Odoo 18 gave the view `<tree>` a new name: `<list>`. The fields inside it stay the same."""
+
+[vars_pt."18.0"]
+how = """Para este módulo mudou uma coisa, e está na vista."""
+
+[series."18.0".starter]
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'security/ir.model.access.csv',
+        'views/dish.xml',
+    ],
+}
+'''
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+cantina_dish,cantina.dish,model_cantina_dish,base.group_user,1,1,1,1
+'''
+"cantina/models.py" = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+    _sql_constraints = [('name_uniq', 'unique(name)', 'This dish exists.')]
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+'''
+"cantina/views/dish.xml" = '''
+<odoo>
+    <record id="dish_list" model="ir.ui.view">
+        <field name="name">cantina.dish.list</field>
+        <field name="model">cantina.dish</field>
+        <field name="arch" type="xml">
+            <tree>
+                <field name="name"/>
+                <field name="price"/>
+            </tree>
+        </field>
+    </record>
+</odoo>
+'''
+
+[series."18.0".solution]
+"cantina/views/dish.xml" = '''
+<odoo>
+    <record id="dish_list" model="ir.ui.view">
+        <field name="name">cantina.dish.list</field>
+        <field name="model">cantina.dish</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="price"/>
+            </list>
+        </field>
+    </record>
+</odoo>
+'''
+
+[vars."19.0"]
+series_name = "19.0"
+main = """cantina/models.py"""
+before = """18"""
+how = """One thing changed for this module, and it is in the model."""
+expl = """Odoo 19 does not read `_sql_constraints` any more. It warns, and the rule disappears from the database. `models.Constraint` takes its place, and the name of the attribute starts with `_`."""
+
+[vars_pt."19.0"]
+how = """Para este módulo mudou uma coisa, e está no modelo."""
+
+[series."19.0".starter]
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'security/ir.model.access.csv',
+        'views/dish.xml',
+    ],
+}
+'''
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+cantina_dish,cantina.dish,model_cantina_dish,base.group_user,1,1,1,1
+'''
+"cantina/models.py" = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+    _sql_constraints = [('name_uniq', 'unique(name)', 'This dish exists.')]
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+'''
+"cantina/views/dish.xml" = '''
+<odoo>
+    <record id="dish_list" model="ir.ui.view">
+        <field name="name">cantina.dish.list</field>
+        <field name="model">cantina.dish</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="price"/>
+            </list>
+        </field>
+    </record>
+</odoo>
+'''
+
+[series."19.0".solution]
+"cantina/models.py" = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+    _name_uniq = models.Constraint('unique(name)', 'This dish exists.')
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+'''
+
+[vars."20.0"]
+series_name = "20.0"
+main = """cantina/security/ir.access.csv"""
+before = """19"""
+how = """The access rights changed their file and their columns. The new file `security/ir.access.csv` is here, with only its header. The old one can stay in the folder, but not in the manifest."""
+expl = """Odoo 20 has one model for access, `ir.access`. The model is written by its name, and the four permissions became letters: `crud` is create, read, update and delete."""
+
+[vars_pt."20.0"]
+how = """Os direitos de acesso mudaram de ficheiro e de colunas. O ficheiro novo, `security/ir.access.csv`, já aqui está, só com o cabeçalho. O antigo pode ficar na pasta, mas não no manifesto."""
+
+[series."20.0".starter]
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'security/ir.model.access.csv',
+        'views/dish.xml',
+    ],
+}
+'''
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+cantina_dish,cantina.dish,model_cantina_dish,base.group_user,1,1,1,1
+'''
+"cantina/security/ir.access.csv" = '''
+id,name,model_id,group_id/id,operation,domain
+'''
+"cantina/models.py" = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+    _name_uniq = models.Constraint('unique(name)', 'This dish exists.')
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+'''
+"cantina/views/dish.xml" = '''
+<odoo>
+    <record id="dish_list" model="ir.ui.view">
+        <field name="name">cantina.dish.list</field>
+        <field name="model">cantina.dish</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="price"/>
+            </list>
+        </field>
+    </record>
+</odoo>
+'''
+
+[series."20.0".solution]
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'security/ir.access.csv',
+        'views/dish.xml',
+    ],
+}
+'''
+"cantina/security/ir.access.csv" = '''
+id,name,model_id,group_id/id,operation,domain
+cantina_dish,cantina.dish,cantina.dish,base.group_user,crud,
+'''

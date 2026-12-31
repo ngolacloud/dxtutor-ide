@@ -1,0 +1,622 @@
+[[unit.step]]
+kind = "concept"
+id = "od-u3-lesson"
+title = "Screens that are records"
+points = 5
+difficulty = 2
+intro = '''
+A list, an action, a menu, and a form that two modules share.
+'''
+[unit.step.pt]
+title = "Ecrãs que são registos"
+intro = '''
+Uma lista, uma acção, um menu, e um formulário que dois módulos partilham.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "three"
+md.en = '''
+## Three records for one screen
+
+To see your dishes on the screen, three things work together, like a shop:
+
+- the **view** is the shelf: what appears, and in which order;
+- the **action** is the way there: which model to open, and with which views;
+- the **menu** is the sign on the door: it points to the action.
+
+The three are records, like a dish. You write them in XML, and each one has an `id` that is unique in the module.
+'''
+md.pt = '''
+## Três registos para um ecrã
+
+Para veres os teus pratos no ecrã, três coisas trabalham juntas, como numa loja:
+
+- a **vista** é a prateleira: o que aparece, e por que ordem;
+- a **acção** é o caminho até lá: que modelo abrir, e com que vistas;
+- o **menu** é a placa na porta: aponta para a acção.
+
+As três são registos, como um prato. Escreve-las em XML, e cada uma tem um `id` único no módulo.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "list"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+    price = fields.Integer()
+
+### views.xml
+<odoo>
+    <record id="dish_view_list" model="ir.ui.view">
+        <field name="name">cantina.dish.list</field>
+        <field name="model">cantina.dish</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="price"/>
+            </list>
+        </field>
+    </record>
+</odoo>
+
+### try.py
+view = env.ref('cantina.dish_view_list')
+print(view.type, view.model)
+'''
+output = '''
+list cantina.dish
+'''
+note.en = '''
+A record has a `model` and a list of fields. In a view, the field `arch` holds the screen itself. `env.ref` finds a record by its full name: the module, a dot and the `id`.
+'''
+note.pt = '''
+Um registo tem um `model` e uma lista de campos. Numa vista, o campo `arch` guarda o próprio ecrã. O `env.ref` encontra um registo pelo nome completo: o módulo, um ponto e o `id`.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "checked"
+md.en = '''
+## Odoo reads the screen before the person does
+
+Every view is checked during the installation. A field that is not in the model, or a tag that Odoo does not know, stops everything. It is better to find the mistake now than in front of a client.
+'''
+md.pt = '''
+## O Odoo lê o ecrã antes da pessoa
+
+Todas as vistas são confirmadas durante a instalação. Um campo que não está no modelo, ou uma etiqueta que o Odoo não conhece, pára tudo. É melhor encontrar o erro agora do que à frente de um cliente.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-field"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+    price = fields.Integer()
+
+### views.xml
+<odoo>
+    <record id="dish_view_list" model="ir.ui.view">
+        <field name="name">cantina.dish.list</field>
+        <field name="model">cantina.dish</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="cost"/>
+            </list>
+        </field>
+    </record>
+</odoo>
+'''
+error = "Field \"cost\" does not exist in model \"cantina.dish\""
+fixed = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+    price = fields.Integer()
+
+### views.xml
+<odoo>
+    <record id="dish_view_list" model="ir.ui.view">
+        <field name="name">cantina.dish.list</field>
+        <field name="model">cantina.dish</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="price"/>
+            </list>
+        </field>
+    </record>
+</odoo>
+'''
+note.en = '''
+The error gives the file, the line where the record starts, the piece of the view, and the field. Here the model says `price` and the view said `cost`.
+'''
+note.pt = '''
+O erro dá o ficheiro, a linha onde o registo começa, o pedaço da vista, e o campo. Aqui o modelo diz `price` e a vista dizia `cost`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "tree"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+    price = fields.Integer()
+
+### views.xml
+<odoo>
+    <record id="dish_view_list" model="ir.ui.view">
+        <field name="name">cantina.dish.list</field>
+        <field name="model">cantina.dish</field>
+        <field name="arch" type="xml">
+            <tree>
+                <field name="name"/>
+                <field name="price"/>
+            </tree>
+        </field>
+    </record>
+</odoo>
+'''
+error = "Invalid view type: 'tree'"
+fixed = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+    price = fields.Integer()
+
+### views.xml
+<odoo>
+    <record id="dish_view_list" model="ir.ui.view">
+        <field name="name">cantina.dish.list</field>
+        <field name="model">cantina.dish</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="price"/>
+            </list>
+        </field>
+    </record>
+</odoo>
+'''
+note.en = '''
+Many examples on the internet still use `<tree>`. Since Odoo 18 the tag is `<list>`, and an action says `list,form` and not `tree,form`. The words `attrs` and `states` also disappeared, in Odoo 17.
+'''
+note.pt = '''
+Muitos exemplos na internet ainda usam `<tree>`. Desde o Odoo 18 a etiqueta é `<list>`, e uma acção diz `list,form` e não `tree,form`. As palavras `attrs` e `states` também desapareceram, no Odoo 17.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "menu"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+
+### views.xml
+<odoo>
+    <record id="dish_action" model="ir.actions.act_window">
+        <field name="name">Dishes</field>
+        <field name="res_model">cantina.dish</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="menu_root" name="Cantina"/>
+    <menuitem id="menu_dish" parent="menu_root" action="dish_action"/>
+</odoo>
+
+### try.py
+menu = env.ref('cantina.menu_dish')
+print(menu.complete_name)
+print(menu.action.res_model, menu.action.view_mode)
+'''
+output = '''
+Cantina/Dishes
+cantina.dish list,form
+'''
+note.en = '''
+`menuitem` is a short way to write a menu. The menu took the name from the action, because you did not give it one. A person clicks, and Odoo opens the list; a click on a row opens the form.
+'''
+note.pt = '''
+O `menuitem` é uma forma curta de escrever um menu. O menu ficou com o nome da acção, porque não lhe deste um. A pessoa clica, e o Odoo abre a lista; um clique numa linha abre o formulário.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "too-soon"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+
+### views.xml
+<odoo>
+    <menuitem id="menu_root" name="Cantina"/>
+    <menuitem id="menu_dish" parent="menu_root" action="dish_action"/>
+    <record id="dish_action" model="ir.actions.act_window">
+        <field name="name">Dishes</field>
+        <field name="res_model">cantina.dish</field>
+        <field name="view_mode">list,form</field>
+    </record>
+</odoo>
+'''
+error = "while parsing cantina/views.xml:3, somewhere inside"
+fixed = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+
+### views.xml
+<odoo>
+    <record id="dish_action" model="ir.actions.act_window">
+        <field name="name">Dishes</field>
+        <field name="res_model">cantina.dish</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="menu_root" name="Cantina"/>
+    <menuitem id="menu_dish" parent="menu_root" action="dish_action"/>
+</odoo>
+'''
+note.en = '''
+Odoo reads the file from top to bottom, and shows you the record that it could not load. When it got to the menu, `dish_action` did not exist yet. Write first what the others need: views, then actions, then menus.
+'''
+note.pt = '''
+O Odoo lê o ficheiro de cima para baixo, e mostra-te o registo que não conseguiu carregar. Quando chegou ao menu, `dish_action` ainda não existia. Escreve primeiro o que os outros precisam: vistas, depois acções, depois menus.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "extend"
+md.en = '''
+## Add to a view that is not yours
+
+You bought a jacket and want one more pocket. You do not sew a new jacket: you say where the pocket goes. `inherit_id` says which view you change, and `position` says where: `after`, `before`, `inside` or `replace`. The first view stays as it was.
+'''
+md.pt = '''
+## Acrescentar a uma vista que não é tua
+
+Compraste um casaco e queres mais um bolso. Não coses um casaco novo: dizes onde vai o bolso. O `inherit_id` diz que vista mudas, e o `position` diz onde: `after` (depois), `before` (antes), `inside` (dentro) ou `replace` (em vez de). A primeira vista fica como estava.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "inherit"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+    price = fields.Integer()
+    note = fields.Char()
+
+### views.xml
+<odoo>
+    <record id="dish_view_form" model="ir.ui.view">
+        <field name="name">cantina.dish.form</field>
+        <field name="model">cantina.dish</field>
+        <field name="arch" type="xml">
+            <form>
+                <field name="name"/>
+                <field name="price"/>
+            </form>
+        </field>
+    </record>
+    <record id="dish_view_form_note" model="ir.ui.view">
+        <field name="name">cantina.dish.form.note</field>
+        <field name="model">cantina.dish</field>
+        <field name="inherit_id" ref="dish_view_form"/>
+        <field name="arch" type="xml">
+            <field name="name" position="after">
+                <field name="note" invisible="price == 0"/>
+            </field>
+        </field>
+    </record>
+</odoo>
+
+### try.py
+import re
+
+view = env.ref('cantina.dish_view_form')
+arch = env['cantina.dish'].get_view(view.id, 'form')['arch']
+print(re.findall(r'<field name="(\w+)"', arch))
+'''
+output = '''
+['name', 'note', 'price']
+'''
+note.en = '''
+Odoo joined the two views, and `note` is after `name`. `invisible` takes a Python expression with the fields of the record: a dish without a price does not show the note.
+'''
+note.pt = '''
+O Odoo juntou as duas vistas, e o `note` está depois do `name`. O `invisible` recebe uma expressão de Python com os campos do registo: um prato sem preço não mostra a nota.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "no-anchor"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+    price = fields.Integer()
+    note = fields.Char()
+
+### views.xml
+<odoo>
+    <record id="dish_view_form" model="ir.ui.view">
+        <field name="name">cantina.dish.form</field>
+        <field name="model">cantina.dish</field>
+        <field name="arch" type="xml">
+            <form>
+                <field name="name"/>
+                <field name="price"/>
+            </form>
+        </field>
+    </record>
+    <record id="dish_view_form_note" model="ir.ui.view">
+        <field name="name">cantina.dish.form.note</field>
+        <field name="model">cantina.dish</field>
+        <field name="inherit_id" ref="dish_view_form"/>
+        <field name="arch" type="xml">
+            <field name="cost" position="after">
+                <field name="note" invisible="price == 0"/>
+            </field>
+        </field>
+    </record>
+</odoo>
+'''
+error = "Element '<field name=\"cost\">' cannot be located in parent view"
+fixed = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+    price = fields.Integer()
+    note = fields.Char()
+
+### views.xml
+<odoo>
+    <record id="dish_view_form" model="ir.ui.view">
+        <field name="name">cantina.dish.form</field>
+        <field name="model">cantina.dish</field>
+        <field name="arch" type="xml">
+            <form>
+                <field name="name"/>
+                <field name="price"/>
+            </form>
+        </field>
+    </record>
+    <record id="dish_view_form_note" model="ir.ui.view">
+        <field name="name">cantina.dish.form.note</field>
+        <field name="model">cantina.dish</field>
+        <field name="inherit_id" ref="dish_view_form"/>
+        <field name="arch" type="xml">
+            <field name="name" position="after">
+                <field name="note" invisible="price == 0"/>
+            </field>
+        </field>
+    </record>
+</odoo>
+'''
+note.en = '''
+`position` needs a place that exists in the first view. When Odoo changes a screen between versions, this is the error that you see. Choose an anchor that is in all the versions that you use.
+'''
+note.pt = '''
+O `position` precisa de um lugar que exista na primeira vista. Quando o Odoo muda um ecrã entre versões, é este o erro que vês. Escolhe um ponto que esteja em todas as versões que usas.
+'''
+
+[[unit.step.lesson]]
+kind = "text"
+id = "groups"
+md.en = '''
+## One name, two versions
+
+An action can be only for some groups of people. In Odoo 18 this field is `groups_id`. In 19 and 20 it is `group_ids`. The next program is for 19 and 20; for 18, change the two places.
+'''
+md.pt = '''
+## Um nome, duas versões
+
+Uma acção pode ser só para alguns grupos de pessoas. No Odoo 18 este campo é `groups_id`. No 19 e no 20 é `group_ids`. O programa seguinte é para o 19 e o 20; para o 18, muda os dois sítios.
+'''
+
+[[unit.step.lesson]]
+kind = "run"
+id = "group-ids"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+
+### views.xml
+<odoo>
+    <record id="dish_action" model="ir.actions.act_window">
+        <field name="name">Dishes</field>
+        <field name="res_model">cantina.dish</field>
+        <field name="group_ids" eval="[(4, ref('base.group_system'))]"/>
+    </record>
+</odoo>
+
+### try.py
+print(env.ref('cantina.dish_action').group_ids.mapped('name'))
+
+### $ odoo 19.0
+### $ odoo 20.0
+'''
+output = '''
+$ odoo 19.0
+['Role / Administrator']
+$ odoo 20.0
+['Role / Administrator']
+'''
+note.en = '''
+`(4, id)` adds one record to a list of records, here the group of the administrators. The name of the group also changed: Odoo 18 calls it `Settings`.
+'''
+note.pt = '''
+`(4, id)` acrescenta um registo a uma lista de registos, aqui o grupo dos administradores. O nome do grupo também mudou: o Odoo 18 chama-lhe `Settings`.
+'''
+
+[[unit.step.lesson]]
+kind = "fail"
+id = "groups-id"
+code = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+
+### views.xml
+<odoo>
+    <record id="dish_action" model="ir.actions.act_window">
+        <field name="name">Dishes</field>
+        <field name="res_model">cantina.dish</field>
+        <field name="groups_id" eval="[(4, ref('base.group_system'))]"/>
+    </record>
+</odoo>
+
+### try.py
+print(env.ref('cantina.dish_action').groups_id.mapped('name'))
+
+### $ odoo 19.0
+'''
+error = "while parsing cantina/views.xml:2, somewhere inside"
+fixed = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char()
+
+### views.xml
+<odoo>
+    <record id="dish_action" model="ir.actions.act_window">
+        <field name="name">Dishes</field>
+        <field name="res_model">cantina.dish</field>
+        <field name="groups_id" eval="[(4, ref('base.group_system'))]"/>
+    </record>
+</odoo>
+
+### try.py
+print(env.ref('cantina.dish_action').groups_id.mapped('name'))
+
+### $ odoo 18.0
+'''
+note.en = '''
+Odoo shows the whole record, so read its fields one by one and ask: does this name exist in my version? The code below is the same, and only the version changed. In Odoo 18 the name `groups_id` is right.
+'''
+note.pt = '''
+O Odoo mostra o registo inteiro, por isso lê os campos um a um e pergunta: este nome existe na minha versão? O código de baixo é igual, e só a versão mudou. No Odoo 18 o nome `groups_id` está certo.
+'''
+
+[[unit.step.lesson]]
+kind = "ask"
+id = "where"
+question.en = "You add a field to the model but not to any view. What does the person see?"
+question.pt = "Acrescentas um campo ao modelo mas a nenhuma vista. O que vê a pessoa?"
+options = [
+  { en = "Nothing new: the field is only in the table", pt = "Nada de novo: o campo está só na tabela" },
+  { en = "The field at the end of the form", pt = "O campo no fim do formulário" },
+  { en = "An error when the form opens", pt = "Um erro quando o formulário abre" },
+]
+answer = 0
+why.en = "The model says what exists, and the view says what appears. They are two separate decisions."
+why.pt = "O modelo diz o que existe, e a vista diz o que aparece. São duas decisões separadas."
+
+[[unit.step.lesson]]
+kind = "table"
+id = "summary"
+head = [
+  { en = "You want", pt = "Queres" },
+  { en = "You write", pt = "Escreves" },
+]
+rows = [
+  [
+    { en = "a list", pt = "uma lista" },
+    { en = "`<list>` with a `<field>` for each column", pt = "`<list>` com um `<field>` para cada coluna" },
+  ],
+  [
+    { en = "to hide a field", pt = "esconder um campo" },
+    { en = "`invisible=\"price == 0\"`", pt = "`invisible=\"price == 0\"`" },
+  ],
+  [
+    { en = "a ready-made filter", pt = "um filtro já feito" },
+    { en = "`<filter name=\"iva\" domain=\"[('tax_type', '=', 'iva')]\"/>` in a `<search>`", pt = "`<filter name=\"iva\" domain=\"[('tax_type', '=', 'iva')]\"/>` num `<search>`" },
+  ],
+  [
+    { en = "to group rows", pt = "agrupar linhas" },
+    { en = "`<filter name=\"by_type\" context=\"{'group_by': 'tax_type'}\"/>`", pt = "`<filter name=\"by_type\" context=\"{'group_by': 'tax_type'}\"/>`" },
+  ],
+  [
+    { en = "groups of an action", pt = "os grupos de uma acção" },
+    { en = "`groups_id` in 18, `group_ids` in 19 and 20", pt = "`groups_id` no 18, `group_ids` no 19 e no 20" },
+  ],
+]

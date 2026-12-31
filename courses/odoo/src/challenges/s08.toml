@@ -16,8 +16,36 @@ abstract model `account.chart.template` and declares its data with the `@templat
 
 The accounts are given in `data/template/account.account-ao.csv` — the PGC classes 1–8 —
 **except the IVA block 34.5** (Decreto Presidencial n.º 180/19, arts. 20.º–22.º): add its 26
-leaf accounts (34.5.1.1 … 34.5.9) {iva_rule}. The unit text has the list; the names follow the
-pattern `IVA liquidado – Operações gerais`.
+leaf accounts (34.5.1.1 … 34.5.9) {iva_rule}:
+
+| Account | Name | Type |
+|---|---|---|
+| 34.5.1.1 | IVA suportado – Existências | `asset_current` |
+| 34.5.1.2 | IVA suportado – Meios fixos e investimentos | `asset_current` |
+| 34.5.1.3 | IVA suportado – Outros bens e serviços | `asset_current` |
+| 34.5.2.1 | IVA dedutível – Existências | `asset_current` |
+| 34.5.2.2 | IVA dedutível – Meios fixos e investimentos | `asset_current` |
+| 34.5.2.3 | IVA dedutível – Outros bens e serviços | `asset_current` |
+| 34.5.3.1 | IVA liquidado – Operações gerais | `liability_current` |
+| 34.5.3.2 | IVA liquidado – Operações abrangidas pelo regime de IVA de caixa | `liability_current` |
+| 34.5.3.3 | IVA liquidado – Autoconsumo e operações gratuitas | `liability_current` |
+| 34.5.3.4 | IVA liquidado – Operações especiais | `liability_current` |
+| 34.5.4.1 | IVA regularizações – Mensais a favor do sujeito passivo | `asset_current` |
+| 34.5.4.2 | IVA regularizações – Mensais a favor do Estado | `liability_current` |
+| 34.5.4.3 | IVA regularizações – Anual por cálculo do pró rata definitivo | `liability_current` |
+| 34.5.4.4 | IVA regularizações – Outras regularizações anuais | `liability_current` |
+| 34.5.5.1 | Apuramento do regime de IVA normal | `liability_current` |
+| 34.5.5.2 | Apuramento do regime de IVA de caixa | `liability_current` |
+| 34.5.6.1 | IVA a pagar – de apuramento | `liability_current` |
+| 34.5.6.2 | IVA a pagar – de cativo | `liability_current` |
+| 34.5.6.3 | IVA a pagar – de liquidações oficiosas | `liability_current` |
+| 34.5.7.1 | IVA a recuperar – de apuramentos | `asset_current` |
+| 34.5.7.2 | IVA a recuperar – de cativo | `asset_current` |
+| 34.5.8.1 | IVA reembolsos – pedidos | `asset_current` |
+| 34.5.8.2 | IVA reembolsos – deferidos | `asset_current` |
+| 34.5.8.3 | IVA reembolsos – indeferidos | `asset_current` |
+| 34.5.8.4 | IVA reembolsos – reclamados, recorridos ou impugnados | `asset_current` |
+| 34.5.9 | IVA liquidações oficiosas | `liability_current` |
 
 Odoo account codes are the PGC codes **without dots, padded to `code_digits`**: with
 `code_digits` `'5'`, 31.1.2.1 is `31121` and 51 is `51000`. Ids are `pgc_<code without dots>`.
@@ -35,6 +63,66 @@ The grader creates an Angolan company and loads the template with
 `try_loading('ao', company)`, then checks the accounts, the hierarchy, the defaults and the
 journals.
 '''
+title_pt = "O plano de contas do PGC"
+intro_pt = "Os moldes de plano de contas do Odoo: um molde em Python e ficheiros CSV, carregados numa empresa."
+instructions_pt = '''
+Escreve o molde `ao` do plano de contas em `l10n_ao/models/template_ao.py`: uma classe que herda do
+modelo abstracto `account.chart.template` e declara os dados com o decorador `@template`
+(`from odoo.addons.account.models.chart_template import template`).
+
+As contas estão em `data/template/account.account-ao.csv` — as classes 1 a 8 do PGC — **menos o bloco do
+IVA, 34.5** (Decreto Presidencial n.º 180/19, arts. 20.º a 22.º): acrescenta as 26 contas folha dele
+{iva_rule}:
+
+| Conta | Nome | Tipo |
+|---|---|---|
+| 34.5.1.1 | IVA suportado – Existências | `asset_current` |
+| 34.5.1.2 | IVA suportado – Meios fixos e investimentos | `asset_current` |
+| 34.5.1.3 | IVA suportado – Outros bens e serviços | `asset_current` |
+| 34.5.2.1 | IVA dedutível – Existências | `asset_current` |
+| 34.5.2.2 | IVA dedutível – Meios fixos e investimentos | `asset_current` |
+| 34.5.2.3 | IVA dedutível – Outros bens e serviços | `asset_current` |
+| 34.5.3.1 | IVA liquidado – Operações gerais | `liability_current` |
+| 34.5.3.2 | IVA liquidado – Operações abrangidas pelo regime de IVA de caixa | `liability_current` |
+| 34.5.3.3 | IVA liquidado – Autoconsumo e operações gratuitas | `liability_current` |
+| 34.5.3.4 | IVA liquidado – Operações especiais | `liability_current` |
+| 34.5.4.1 | IVA regularizações – Mensais a favor do sujeito passivo | `asset_current` |
+| 34.5.4.2 | IVA regularizações – Mensais a favor do Estado | `liability_current` |
+| 34.5.4.3 | IVA regularizações – Anual por cálculo do pró rata definitivo | `liability_current` |
+| 34.5.4.4 | IVA regularizações – Outras regularizações anuais | `liability_current` |
+| 34.5.5.1 | Apuramento do regime de IVA normal | `liability_current` |
+| 34.5.5.2 | Apuramento do regime de IVA de caixa | `liability_current` |
+| 34.5.6.1 | IVA a pagar – de apuramento | `liability_current` |
+| 34.5.6.2 | IVA a pagar – de cativo | `liability_current` |
+| 34.5.6.3 | IVA a pagar – de liquidações oficiosas | `liability_current` |
+| 34.5.7.1 | IVA a recuperar – de apuramentos | `asset_current` |
+| 34.5.7.2 | IVA a recuperar – de cativo | `asset_current` |
+| 34.5.8.1 | IVA reembolsos – pedidos | `asset_current` |
+| 34.5.8.2 | IVA reembolsos – deferidos | `asset_current` |
+| 34.5.8.3 | IVA reembolsos – indeferidos | `asset_current` |
+| 34.5.8.4 | IVA reembolsos – reclamados, recorridos ou impugnados | `asset_current` |
+| 34.5.9 | IVA liquidações oficiosas | `liability_current` |
+
+Os códigos do Odoo são os do PGC **sem pontos, completados até ao `code_digits`**: com `code_digits`
+`'5'`, a 31.1.2.1 é `31121` e a 51 é `51000`. Os ids são `pgc_<código sem pontos>`.
+
+O molde:
+
+- `@template('ao')` → `code_digits` `'5'`{template_data_rule};
+- `@template('ao', 'res.company')` → para `self.env.company.id`: `account_fiscal_country_id` `base.ao`;
+  os prefixos do banco, da caixa e das transferências `4311`, `4511` e `48`; ganhos e perdas cambiais
+  `pgc_662`/`pgc_762`; ganhos e perdas do desconto de pronto pagamento `pgc_663`/`pgc_763`{company_rule};
+- `@template('ao', 'account.journal')` → o `default_account_id` do diário `bank` é `pgc_4311` (43.1.1
+  Banco) e o do diário `cash` é `pgc_4511` (45.1.1 Caixa).
+
+O avaliador cria uma empresa angolana e carrega o molde com `try_loading('ao', company)`. Depois
+verifica as contas, a hierarquia, as contas por omissão e os diários.
+'''
+hints = [
+  { en = "Three methods, three decorators: `@template('ao')`, `@template('ao', 'res.company')` and `@template('ao', 'account.journal')`.", pt = "Três métodos, três decoradores: `@template('ao')`, `@template('ao', 'res.company')` e `@template('ao', 'account.journal')`." },
+  { en = "The method of the company returns `{self.env.company.id: {…}}`, and the one of the journals returns `{'bank': {…}, 'cash': {…}}`.", pt = "O método da empresa devolve `{self.env.company.id: {…}}`, e o dos diários devolve `{'bank': {…}, 'cash': {…}}`." },
+  { en = "The id of 34.5.3.1 is `pgc_34531` and its code is `34531`, both without dots.", pt = "O id da 34.5.3.1 é `pgc_34531` e o código é `34531`, os dois sem pontos." },
+]
 explanation = '''
 Since Odoo 17 a chart is not data loaded at install: it is a *template*, read when a company
 chooses it. The module only teaches Odoo where the template is (`@template('ao')`, the code
@@ -64,3 +152,18 @@ iva_rule = "to the account CSV. Odoo 20 has **no account groups**: the hierarchy
 template_data_rule = " (nothing else: in Odoo 20 the default accounts are company fields)"
 company_rule = "; and the four defaults, all company fields in Odoo 20: `receivable_account_id` `pgc_31121`, `payable_account_id` `pgc_32121`, `expense_account_id` `pgc_212` and `income_account_id` `pgc_6131`"
 version_explanation = "Odoo 20 removed `account.group`: the hierarchy is built with `account.account.parent_id`, the intermediate levels being inactive accounts (they keep their short code; only active codes are padded). The receivable and payable defaults joined income and expense on `res.company` (`receivable_account_id`, `payable_account_id`)."
+
+[vars_pt."18.0"]
+iva_rule = "ao CSV das contas, e deixa ficar o `data/template/account.group-ao.csv`, que já tem a hierarquia (o grupo `345` IVA, o `3453` IVA liquidado…)"
+template_data_rule = " e as quatro contas por omissão: `property_account_receivable_id` `pgc_31121`, `property_account_payable_id` `pgc_32121`, `property_account_expense_categ_id` `pgc_212` (21.2 Compras – Mercadorias) e `property_account_income_categ_id` `pgc_6131` (61.3.1 Vendas – Mercadorias – Mercado nacional)"
+company_rule = ""
+
+[vars_pt."19.0"]
+iva_rule = "ao CSV das contas, e deixa ficar o `data/template/account.group-ao.csv`, que já tem a hierarquia (o grupo `345` IVA, o `3453` IVA liquidado…)"
+template_data_rule = ", `property_account_receivable_id` `pgc_31121` e `property_account_payable_id` `pgc_32121`"
+company_rule = "; e, novidade do Odoo 19, as contas de proveitos e custos dos produtos são campos da empresa: `expense_account_id` `pgc_212` (21.2 Compras – Mercadorias) e `income_account_id` `pgc_6131` (61.3.1 Vendas – Mercadorias – Mercado nacional)"
+
+[vars_pt."20.0"]
+iva_rule = "ao CSV das contas. O Odoo 20 **não tem grupos de contas**: a hierarquia é o `parent_id`. O cabeçalho do CSV é `id,parent_id,active,name,code,account_type,reconcile`; cada nível intermédio (34.5, 34.5.3…) é uma conta **inactiva** (`active` `False`) para onde as folhas apontam com o `parent_id` — acrescenta também os nove pais 34.5.x e o pai `34.5`, debaixo de `pgc_34`"
+template_data_rule = " (mais nada: no Odoo 20 as contas por omissão são campos da empresa)"
+company_rule = "; e as quatro contas por omissão, todas campos da empresa no Odoo 20: `receivable_account_id` `pgc_31121`, `payable_account_id` `pgc_32121`, `expense_account_id` `pgc_212` e `income_account_id` `pgc_6131`"

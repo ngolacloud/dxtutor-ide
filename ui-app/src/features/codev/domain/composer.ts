@@ -141,8 +141,9 @@ export const DICTATION_LANGS: Array<{ id: string; label?: string }> = [
   { id: "auto" },
 ];
 
-export const parseDictationLang = (s: string | null | undefined): string =>
-  DICTATION_LANGS.some((l) => l.id === s) ? (s as string) : "pt";
+/** A língua do ditado: a escolhida ou, por escolher, a da interface (`fallback`). */
+export const parseDictationLang = (s: string | null | undefined, fallback: "en" | "pt"): string =>
+  DICTATION_LANGS.some((l) => l.id === s) ? (s as string) : fallback;
 
 /* ───── anexos ───── */
 

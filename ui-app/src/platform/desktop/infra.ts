@@ -15,7 +15,7 @@ import { RP } from "../../app/store/registry";
 import { devcontainerClient } from "../tauri/devcontainer";
 import { parseClusterState, deploymentsIn, ANN_VER, ANN_AT } from "../../features/infra/domain/environments";
 import { parseDockerStats, parseKubectlTop, type ObsText } from "../../features/infra/domain/observability";
-import { socketPath, socketQuestions } from "../../features/infra/domain/runtime-socket";
+import { rowFormat, socketPath, socketQuestions } from "../../features/infra/domain/runtime-socket";
 import type { EnvState, ObsTarget } from "../../features/infra/domain/types";
 import type { DesktopContext } from "./context";
 import { translator } from "../../app/i18n";
@@ -101,8 +101,8 @@ async function drawContainers(): Promise<void> {
   if (!ENVS.rtOn) { host.innerHTML = `<div class="sec-empty">${tdk("noRuntime")}</div>`; imgs.innerHTML = ""; return; }
   host.innerHTML = '<div class="sec-empty">A ler os contentores…</div>';
   const [ps, im] = await Promise.all([
-    sh(rtBin(), ["ps", "-a", "--format", "json"], { env: envFor(), timeout: 20000 }).catch((e): ExecResult => ({ code: -1, stdout: "", stderr: String(e) })),
-    sh(rtBin(), ["images", "--format", "json"], { env: envFor(), timeout: 20000 }).catch((e): ExecResult => ({ code: -1, stdout: "", stderr: String(e) })),
+    sh(rtBin(), ["ps", "-a", "--format", rowFormat(rtBin())], { env: envFor(), timeout: 20000 }).catch((e): ExecResult => ({ code: -1, stdout: "", stderr: String(e) })),
+    sh(rtBin(), ["images", "--format", rowFormat(rtBin())], { env: envFor(), timeout: 20000 }).catch((e): ExecResult => ({ code: -1, stdout: "", stderr: String(e) })),
   ]);
   if (ps.code !== 0) { host.innerHTML = `<div class="sec-empty u-red">${escH(String(ps.stderr || "o runtime não respondeu").trim().split("\n")[0])}</div>`; imgs.innerHTML = ""; return; }
   const rows = containerRows(ps.stdout);
@@ -119,7 +119,7 @@ desktopPorts.runtime = {
   async list() {
     if (!ENVS.rtOn) return null;
     const ask = (args: string[]) => sh(rtBin(), args, { env: envFor(), timeout: 20000 }).catch(fail);
-    const [ps, vol] = await Promise.all([ask(["ps", "-a", "--format", "json"]), ask(["volume", "ls", "--format", "json"])]);
+    const [ps, vol] = await Promise.all([ask(["ps", "-a", "--format", rowFormat(rtBin())]), ask(["volume", "ls", "--format", rowFormat(rtBin())])]);
     for (const r of [ps, vol]) if (r.code !== 0) throw new Error(lastLine(r.stderr));
     return {
       containers: containerRows(ps.stdout).map((c) => ({ name: c.name, image: c.image, status: c.status, running: c.state === "running" })),
@@ -305,7 +305,7 @@ obs: {
       const ps = await sh(rtBin(), ["compose", "ps", "-q", t.n], { env: envFor(), timeout: 15000 }).catch(fail);
       const id = ps.stdout.trim().split("\n")[0];
       if (ps.code !== 0 || !id) return { error: ps.code !== 0 ? lastLine(ps.stderr) : tdk("notRunning", { name: t.n }) };
-      const r = await sh(rtBin(), ["stats", "--no-stream", "--format", "json", id], { env: envFor(), timeout: 15000 }).catch(fail);
+      const r = await sh(rtBin(), ["stats", "--no-stream", "--format", rowFormat(rtBin()), id], { env: envFor(), timeout: 15000 }).catch(fail);
       return r.code === 0 ? parseDockerStats(r.stdout, obsText()) : { error: lastLine(r.stderr) };
     }
     const r = await sh("kubectl", [...kns(t), "top", "pod", "-l", await selectorOf(t), "--no-headers"], { env: envFor(), timeout: 15000 }).catch(fail);

@@ -157,6 +157,8 @@
   #tgl-search{display:none}
   @media(max-width:1400px){body:not(.native-menus) .cmd-center{display:none}body:not(.native-menus) #tgl-search{display:grid}}
   @media(max-width:760px){.cmd-center{display:none}#tgl-search{display:grid}}
+  /* centrada na janela, a caixa não pode passar por cima dos menus da barra (em português acabam nos 507 px no Linux) */
+  body:not(.native-menus) .cmd-center{max-width:calc(100vw - 1060px)}
   .si.remote .rl{font-size:var(--fs-md);font-weight:600}
   .sec-t td{font-family:var(--font-mono);font-size:var(--fs-sm)}.sec-t td input{width:100%;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-ctl);padding:3px 6px;font-family:var(--font-mono);font-size:var(--fs-sm);outline:none}
   .sec-t code{color:var(--fg-muted)}.sec-empty-v{color:var(--red)}

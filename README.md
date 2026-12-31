@@ -1,238 +1,228 @@
 # dxtutor IDE — desktop (Tauri 2 + Rust)
 
-A aplicação desktop do protótipo dxtutor IDE (v7). A interface é a mesma do protótipo; aqui as partes que no browser eram simuladas passam a ser reais: pastas no disco, terminal, git, modelos de LLM, Docker/Podman e Kubernetes.
+**English** · [Português](README.pt-AO.md)
 
-**Documentação:** <https://ngolacloud.github.io/dxtutor-ide/> — guias, vídeo e referência (o código do site está em `docs/site/`).
+A development environment for macOS, Windows and Linux with an assistant, Co-Dev, that works in the editor where you can see it: from the requirement to the code, the tests, the review and the deploy.
 
-## Instalar
+**Documentation:** <https://ngolacloud.github.io/dxtutor-ide/> — guides, video and reference (the site's source is in `docs/site/`).
 
-Os instaladores estão na [página de versões](https://github.com/ngolacloud/dxtutor-ide/releases/latest): `.dmg` para macOS, `-setup.exe` ou `.msi` para Windows, `.deb` para Debian e Ubuntu, `.rpm` para Fedora e `.AppImage` para as outras distribuições. Os passos de cada sistema, incluindo o aviso da primeira abertura, estão no [guia de instalação](https://ngolacloud.github.io/dxtutor-ide/guia/instalar).
+## Install
 
-O resto deste ficheiro é para quem compila a partir do código.
+The installers are on the [releases page](https://github.com/ngolacloud/dxtutor-ide/releases/latest): `.dmg` for macOS, `-setup.exe` or `.msi` for Windows, `.deb` for Debian and Ubuntu, `.rpm` for Fedora and `.AppImage` for other distributions. The steps for each system, including the warning on first launch, are in the [installation guide](https://ngolacloud.github.io/dxtutor-ide/guide/install).
 
-## Pré-requisitos
+The rest of this file is for people who build from source.
 
-| Sistema | O que instalar |
+## Prerequisites
+
+| System | What to install |
 |---|---|
-| Todos | [Rust](https://rustup.rs) estável, Node.js 20+ e git |
+| All | Stable [Rust](https://rustup.rs), Node.js 20+ and git |
 | Linux (Debian/Ubuntu) | `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libssl-dev patchelf` |
 | macOS | Xcode Command Line Tools (`xcode-select --install`) |
-| Windows | Microsoft C++ Build Tools e WebView2 (já vem no Windows 11) |
+| Windows | Microsoft C++ Build Tools and WebView2 (already included in Windows 11) |
 
-Opcional, para as funções de infra: `docker` (ou `podman`) com compose, `kubectl`, e `kind`/`minikube`/`k3d` se o cluster for local.
+Optional, for the infra features: `docker` (or `podman`) with compose, `kubectl`, and `kind`/`minikube`/`k3d` if the cluster is local.
 
-## Correr
+## Run
 
 ```bash
 npm install
-npm run dev        # abre a aplicação em modo de desenvolvimento
-npm run build      # gera o instalador em target/release/bundle/
-npm test           # testes da UI (vitest) + backend Rust (cargo test --workspace)
-npm run ui:test    # só os testes da UI
-npm run lint       # ESLint: estrito nos domínios (features/*/domain), avisos no código legado
-npm run format     # Prettier no código novo
-npm run arch:check # fronteiras de arquitectura e matriz IPC
+npm run dev        # opens the application in development mode
+npm run build      # produces the installer in target/release/bundle/
+npm test           # UI tests (vitest) + Rust backend (cargo test --workspace)
+npm run ui:test    # only the UI tests
+npm run lint       # ESLint: strict on domains (features/*/domain), warnings on legacy code
+npm run format     # Prettier on new code
+npm run arch:check # architecture boundaries and IPC matrix
 ```
 
-Por ser um workspace Cargo, os artefactos saem em `<raiz>/target/` (um só
-`target/` para toda a app); ignora o `src-tauri/target/` órfão.
+Because this is a Cargo workspace, artifacts go to `<root>/target/` (a single
+`target/` for the whole app); ignore the orphaned `src-tauri/target/`.
 
-Para abrir logo uma pasta: `target/debug/dxtutor-ide /caminho/do/projecto`.
-A última pasta aberta é reaberta no arranque seguinte.
+To open a folder right away: `target/debug/dxtutor-ide /path/to/project`.
+The last folder opened is reopened on the next start.
 
-## Chaves dos modelos
+## Model keys
 
-Em **Definições → Modelos e provedores**, cola a chave no campo de cada provedor e usa **Test connection**.
-As chaves ficam em `keys.json` na pasta de configuração da aplicação (só legível pelo teu utilizador) e nunca passam pela interface depois de guardadas. Em alternativa, a aplicação lê as variáveis de ambiente:
+In **Settings → Models and providers**, paste the key into each provider's field and use **Test connection**.
+The keys are stored in `keys.json` in the application's configuration folder (readable only by your user) and never pass through the interface once saved. Alternatively, the application reads the environment variables:
 
-| Provedor | Variável | Formato da API |
+| Provider | Variable | API format |
 |---|---|---|
 | Claude | `ANTHROPIC_API_KEY` | Anthropic Messages |
 | Codex / OpenAI | `OPENAI_API_KEY` | OpenAI Chat Completions |
-| Gemini | `GEMINI_API_KEY` | endpoint compatível com OpenAI da Google |
+| Gemini | `GEMINI_API_KEY` | Google's OpenAI-compatible endpoint |
 | Ollama | — (local, `http://localhost:11434`) | OpenAI Chat Completions |
 
-O modelo e o endpoint de cada provedor editam-se nas Definições (por omissão: `claude-opus-5-5`, `gpt-4.1`, `gemini-2.5-flash`, `qwen3.5:9b`).
+You edit each provider's model and endpoint in Settings (defaults: `claude-opus-5-5`, `gpt-4.1`, `gemini-2.5-flash`, `qwen3.5:9b`).
 
-## O que é real e o que continua a ser protótipo
+## What the app does
 
-**Real no desktop**
-- **Pastas**: *File → Open Folder…* (Ctrl+O), pastas recentes, *Close Folder*. Ignora `.git`, `node_modules`, `target`, `dist`, etc.; carrega até 4000 ficheiros de texto até 768 KB.
-- **Auto Save** para o disco; criar, renomear e apagar ficheiros reflecte-se no disco. Os caminhos nunca saem da pasta aberta.
-- **Terminal**: shell real na pasta do projecto, saída em tempo real, `cd`, Ctrl+C para parar.
-- **Git**: o grafo, os ramos e as tags vêm do repositório; commit, checkout, merge e o gitflow (feature/release/hotfix, com tag na release) correm `git` de verdade. Num conflito, o merge é abortado e o IDE diz como resolver no terminal. Pastas sem git oferecem `git init`.
-- **Co-Dev ao vivo** com Claude, Codex, Gemini ou Ollama (o que estiver seleccionado e configurado), com ferramentas para ler e escrever ficheiros e uma ferramenta `run_command` que corre comandos na pasta. Nos modos Manual e Assistido cada comando pede aprovação; comandos destrutivos (`git push`, `rm -rf`, `--force`…) pedem sempre.
-- **Infra**: *Connect* testa o socket do Docker/Podman/Delonix e o `KUBECONFIG` com `docker info` e `kubectl`; os contextos vêm do kubeconfig real.
-- **RUN** (Ctrl+F5) corre `docker compose up --build -d` e mostra os serviços reais; **Stop** corre `compose down`.
-- **Deploy** constrói as imagens, carrega-as no cluster local (kind/minikube/k3d), aplica `deploy/k8s` e espera pelos rollouts.
-- **Logs**: na vista de observabilidade, *Stream in terminal* segue os logs reais (`compose logs -f` ou `kubectl logs -f`).
-- **Extensões VSIX**: o JSZip vem com a aplicação, por isso instalar um `.vsix` funciona offline.
+The editor, terminal, git, debugger, tests, infra and Co-Dev work with the real tools on your machine: there is no
+demo data. The full list is in
+[Everything dxtutor does](https://ngolacloud.github.io/dxtutor-ide/guide/features), and how the pieces work
+together in [Software engineering with AI](https://ngolacloud.github.io/dxtutor-ide/guide/ecosystem).
 
-**Continua a ser protótipo (modelado no browser)**
-- As missões guionadas, o conselho de modelos com juiz e as execuções de sprint. Com uma pasta real aberta ficam bloqueadas, para não escreverem código de demonstração no teu repositório; funcionam no workspace de exemplo (*Close Folder*).
-- As métricas e gráficos da observabilidade, a narração do Debug assistant, o modelo do *Visualize execution* e as verificações do Learning Track.
-- O indicador de testes da barra de estado e o `/test` e `/lint` do chat referem-se ao projecto de exemplo.
+## PairCode (XP pair programming)
 
-## PairCode (pair programming XP)
+*Pair → host a session* (Ctrl+Alt+P) generates a `dxp_…` token to send to the other developer; they choose *Pair → join with a token* and paste it.
 
-*Pair → host a session* (Ctrl+Alt+P) gera um token `dxp_…` para enviar ao outro developer; ele faz *Pair → join with a token* e cola-o.
+- **Remote workspace**: the guest sees the host's project in real time. The guest's own folder is kept aside and comes back when they leave the session.
+- **Driver and navigator**: one drives (types in the editor and in the shared terminal), the other follows the driver's open file, scroll and cursor, with the editor read-only. *Follow* turns following off so you can explore freely.
+- **Passing control**: the navigator presses *Request control*; the driver receives the request and chooses *Give control* or *Not now*. The driver can also hand over control on their own initiative, and the host can take it back (*Take back*), because the machine is theirs.
+- **The host is the source of truth**: the guest's edits are saved to the host's disk. The shared terminal runs on the host's machine. Git stays with the host: the guest uses it through the shared terminal when driving.
+- **Video call**: it opens on connect, in a small window you can drag, with the other person's camera, yours as a thumbnail, and buttons for mic, camera, control and leaving. It uses WebRTC when both sides have it (Windows, macOS). The WebKitGTK in most Linux distributions comes without WebRTC; there the call goes through PairCode's own channel (JPEG video at 8 fps and 16 kHz audio), which is enough on a local network or VPN but uses more network. The **relay** badge in the window indicates that mode.
+- **Security**: the token carries the host's addresses, the port (47821 by default) and a 256-bit key generated for the session. All traffic, including call signaling, is encrypted with ChaCha20-Poly1305 using that key; anyone without the token can neither join nor read anything. One guest at a time. Treat the token like a password.
+- **Network**: the two machines must be able to see each other, either on the same network or on a VPN such as Tailscale or WireGuard. Over the internet without a VPN, the host opens the TCP port on the router and the guest fills in the *via* field with `address:port`. There is no public relay server yet.
+- **Camera and microphone**: macOS asks for permission on the first call (text in `src-tauri/Info.plist`); on Linux the application enables the camera and microphone in WebKitGTK.
 
-- **Workspace remoto**: o convidado vê o projecto do anfitrião em tempo real. A pasta dele fica guardada à parte e volta quando sai da sessão.
-- **Driver e navigator**: um conduz (escreve no editor e no terminal partilhado), o outro segue o ficheiro aberto, o scroll e o cursor do driver, com o editor só de leitura. *Follow* desliga o seguimento para explorar à vontade.
-- **Passar o comando**: o navigator carrega em *Request control*; o driver recebe o pedido e escolhe *Give control* ou *Not now*. O driver também pode dar o controlo por iniciativa própria, e o anfitrião pode retomá-lo (*Take back*), porque a máquina é dele.
-- **O anfitrião é a fonte de verdade**: as edições do convidado são gravadas no disco do anfitrião. O terminal partilhado corre na máquina do anfitrião. O git fica com o anfitrião: o convidado usa-o pelo terminal partilhado quando conduz.
-- **Videochamada**: abre ao ligar, numa janela pequena que se arrasta, com a câmara do outro, a tua em miniatura, e botões para mic, câmara, controlo e sair. Usa WebRTC quando os dois lados o têm (Windows, macOS). O WebKitGTK da maioria das distribuições Linux vem sem WebRTC; aí a chamada passa pelo próprio canal do PairCode (vídeo JPEG a 8 fps e áudio de 16 kHz), o que chega numa rede local ou VPN mas gasta mais rede. O selo **relay** na janela indica esse modo.
-- **Segurança**: o token traz os endereços do anfitrião, a porta (47821 por omissão) e uma chave de 256 bits gerada para a sessão. Todo o tráfego, incluindo a sinalização da chamada, vai cifrado com ChaCha20-Poly1305 com essa chave; quem não tiver o token não entra nem lê nada. Um convidado de cada vez. Trata o token como uma palavra-passe.
-- **Rede**: as duas máquinas têm de se ver, seja na mesma rede ou numa VPN como Tailscale ou WireGuard. Pela internet sem VPN, o anfitrião abre a porta TCP no router e o convidado preenche o campo *via* com `endereço:porta`. Ainda não há um servidor de relay público.
-- **Câmara e microfone**: o macOS pede autorização na primeira chamada (texto em `src-tauri/Info.plist`); no Linux a aplicação liga a câmara e o microfone no WebKitGTK.
+## Structure
 
-## Estrutura
+The repository is a Cargo workspace: the dxtutor "brain" (`tutor-*` crates) +
+the Tauri desktop shell. **The official, active UI is `ui-app/`** (see
+`docs/architecture/ADR-0001-ui-app-oficial.md`) — the v7 prototype
+componentized into TypeScript modules (Vite): `npm run ui:build` compiles with
+`tsc` and bundles into `ui-app/dist`, which Tauri embeds (`frontendDist`).
 
-O repositório é um workspace Cargo: o «cérebro» dxtutor (crates `tutor-*`) +
-a casca desktop Tauri. **A UI oficial e activa é o `ui-app/`** (ver
-`docs/architecture/ADR-0001-ui-app-oficial.md`) — o protótipo v7
-componentizado em módulos TypeScript (Vite): `npm run ui:build` compila com
-`tsc` e empacota para `ui-app/dist`, que o Tauri embute (`frontendDist`).
-
-As pastas `ui/` e `ui-next/` são referências históricas/experimentais, fora do
-grafo de build activo; não as alterar como se fossem a UI de produção. As
-regras de manutenção estão em `AGENTS.md` e a arquitectura em
+The `ui/` and `ui-next/` folders are historical/experimental references, outside the
+active build graph; do not change them as if they were the production UI. The
+maintenance rules are in `AGENTS.md` and the architecture in
 `docs/architecture/`.
 
 ```
 crates/
-  tutor-core           modelo de domínio + currículo (competências/CS2023/labs)
-  tutor-eval           avaliador (testes isolados), sonda de complexidade, review,
-                       CodeMap, LSP, git (DAG + worktree isolada), arch (System Design)
-  tutor-llm            fornecedores de dica/plano/correcção, chat, policy do tutor
-  tutor-track          registo institucional de tentativas (SQLite)
-  tutor-board          Board kanban durável por workspace (SQLite)
-  tutor-tui            editor TUI (ratatui)
-  tutor-cli            prova ponta-a-ponta do cérebro (dxt demo)
-ui-app/index.html      interface que embarca (protótipo v7 componentizado)
-ui-app/src/boot.ts     arranque: globais no window que o resto consome por nome
-ui-app/src/app/        composição: estado (store), acções delegadas, comandos/menus, arranque, estilos (styles.ts)
-ui-app/src/features/   as features (cada uma com o seu CSS)
-ui-app/src/bridge.ts   liga a interface ao backend (só actua dentro da aplicação)
-ui-app/src/pair.ts     PairCode: sessão, sincronização, controlo, chamada
-ui-app/public/         estáticos servidos tal-e-qual (jszip.min.js)
+  tutor-core           domain model + curriculum (competencies/CS2023/labs)
+  tutor-eval           grader (isolated tests), complexity probe, review,
+                       CodeMap, LSP, git (DAG + isolated worktree), arch (System Design)
+  tutor-llm            hint/plan/fix providers, chat, tutor policy
+  tutor-track          institutional record of attempts (SQLite)
+  tutor-board          durable per-workspace kanban board (SQLite)
+  tutor-tui            TUI editor (ratatui)
+  tutor-cli            end-to-end proof of the brain (dxt demo)
+ui-app/index.html      shipped interface (componentized v7 prototype)
+ui-app/src/boot.ts     startup: globals on window that the rest consumes by name
+ui-app/src/app/        composition: state (store), delegated actions, commands/menus, startup, styles (styles.ts)
+ui-app/src/features/   the features (each with its own CSS)
+ui-app/src/bridge.ts   connects the interface to the backend (only acts inside the application)
+ui-app/src/pair.ts     PairCode: session, sync, control, call
+ui-app/public/         static files served as-is (jszip.min.js)
 src-tauri/src/
-  main.rs              entrada fina; lib.rs regista os 133 comandos IPC
-  lib.rs               comandos ricos do dxtutor (estudo, git, debug, LSP, agent,
+  main.rs              thin entry point; lib.rs registers the IPC commands
+  lib.rs               dxtutor's rich commands (study, git, debug, LSP, agent,
                        devcontainers, arch, board) + PairCode
-  bridge.rs            comandos genéricos da v7 (workspace/exec/llm/keys/vsix)
-  fsops.rs lsp.rs pty.rs debug.rs board.rs …  módulos por domínio
-  pair.rs              PairCode: token, canal WebSocket cifrado, um convidado de cada vez
-src-tauri/Info.plist   textos de autorização da câmara e do microfone (macOS)
-src-tauri/Entitlements.plist   o que a app assinada pode pedir ao macOS: a câmara e o microfone
-scripts/selftest.sh    teste de fumo ponta a ponta
-scripts/pairtest.sh    duas instâncias emparelhadas, com câmara e microfone falsos
-.github/workflows/     builds para Linux, Windows e macOS (instaladores numa release em rascunho)
+  bridge.rs            generic v7 commands (workspace/exec/llm/keys/vsix)
+  fsops.rs lsp.rs pty.rs debug.rs board.rs …  modules by domain
+  pair.rs              PairCode: token, encrypted WebSocket channel, one guest at a time
+src-tauri/Info.plist   camera and microphone permission texts (macOS)
+src-tauri/Entitlements.plist   what the signed app may ask macOS for: camera and microphone
+scripts/selftest.sh    end-to-end smoke test
+scripts/pairtest.sh    two paired instances, with fake camera and microphone
+.github/workflows/     builds for Linux, Windows and macOS (installers in a draft release)
 ```
 
-## Releases: assinatura, notarização e actualizações
+## Releases: signing, notarization and updates
 
-Uma tag `v*` corre o `build.yml` nos três sistemas e cria a release **em rascunho**. Cada peça só entra quando os
-segredos dela existem (`scripts/release-config.mjs` diz no log o que entrou e o que faltou; `scripts/release-tauri.sh`
-passa ao Tauri só os segredos com valor):
+A `v*` tag runs `build.yml` on all three systems and creates the release **as a draft**. Each piece is included only when its
+secrets exist (`scripts/release-config.mjs` says in the log what was included and what was missing; `scripts/release-tauri.sh`
+passes Tauri only the secrets that have a value):
 
-| Peça | Segredos (`Settings → Secrets → Actions`) | Variáveis (`… → Variables`) |
+| Piece | Secrets (`Settings → Secrets → Actions`) | Variables (`… → Variables`) |
 |---|---|---|
-| **Actualizações** (minisign do Tauri, `latest.json`) | `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | `TAURI_UPDATER_PUBKEY` |
-| **macOS**: Developer ID | `APPLE_CERTIFICATE` (o `.p12` em base64), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` (`Developer ID Application: Nome (TEAMID)`) | — |
-| **macOS**: notarização (API do App Store Connect) | `APPLE_API_ISSUER`, `APPLE_API_KEY` (o id), `APPLE_API_KEY_P8` (o conteúdo do `AuthKey_<id>.p8`) | — |
-| **Windows**: Authenticode pelo Azure Artifact Signing | `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID` (uma app registada com o papel *Artifact Signing Certificate Profile Signer*) | `AZURE_SIGNING_ENDPOINT` (`https://<região>.codesigning.azure.net`), `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE` |
-| **Exigir tudo** numa tag (falta de uma peça falha o build) | — | `REQUIRE_SIGNING=true` |
+| **Updates** (Tauri minisign, `latest.json`) | `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | `TAURI_UPDATER_PUBKEY` |
+| **macOS**: Developer ID | `APPLE_CERTIFICATE` (the `.p12` in base64), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` (`Developer ID Application: Name (TEAMID)`) | — |
+| **macOS**: notarization (App Store Connect API) | `APPLE_API_ISSUER`, `APPLE_API_KEY` (the id), `APPLE_API_KEY_P8` (the contents of `AuthKey_<id>.p8`) | — |
+| **Windows**: Authenticode via Azure Artifact Signing | `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID` (a registered app with the *Artifact Signing Certificate Profile Signer* role) | `AZURE_SIGNING_ENDPOINT` (`https://<region>.codesigning.azure.net`), `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE` |
+| **Require everything** on a tag (a missing piece fails the build) | — | `REQUIRE_SIGNING=true` |
 
-- **A chave das actualizações** gera-se uma vez, fora do repositório: `npx tauri signer generate -w ~/.tauri/dxtutor.key`.
-  O conteúdo do ficheiro vai para `TAURI_SIGNING_PRIVATE_KEY`, o do `.pub` para `TAURI_UPDATER_PUBKEY`. **Perder a chave
-  privada deixa as instalações existentes sem actualizações**: guarda-a num cofre.
-- **Publicar é a decisão:** a app pergunta pelo `latest.json` da última release **publicada**; um rascunho não chega a
-  ninguém. Cada download verifica-se pela assinatura e pela versão que ela assina (`requireSignedVersion`, sem
-  downgrades). No Linux só o AppImage se actualiza sozinho.
-- **Sem certificado da Apple**, a app do macOS leva uma assinatura local (`signingIdentity: "-"`): sem ela, uma app
-  descarregada aparece como «danificada». Com o segredo `APPLE_SIGNING_IDENTITY`, é esse que assina.
-- **Cada pacote é instalado no seu sistema** antes de alguém o publicar (`scripts/install-check.sh` e `.ps1`): instala, a
-  linha de comandos responde e a janela fica aberta. O `SHA256SUMS.txt` faz-se dos ficheiros que estão na release.
-- **Experimentar antes da tag:** o `build.yml` corrido à mão (`workflow_dispatch`) deixa os instaladores na corrida.
-- Depois de cada build assinada, o workflow prova-o: `codesign --verify`, `spctl --assess` e `stapler validate` no
-  macOS, `Get-AuthenticodeSignature` no Windows.
+- **The update key** is generated once, outside the repository: `npx tauri signer generate -w ~/.tauri/dxtutor.key`.
+  The file's contents go into `TAURI_SIGNING_PRIVATE_KEY`, those of the `.pub` into `TAURI_UPDATER_PUBKEY`. **Losing the private
+  key leaves existing installations without updates**: keep it in a vault.
+- **Publishing is the decision:** the app asks for the `latest.json` of the last **published** release; a draft reaches
+  no one. Each download is verified by its signature and by the version it signs (`requireSignedVersion`, no
+  downgrades). On Linux only the AppImage updates itself.
+- **Without an Apple certificate**, the macOS app gets a local signature (`signingIdentity: "-"`): without it, a downloaded
+  app appears as "damaged". With the `APPLE_SIGNING_IDENTITY` secret, that identity signs.
+- **Each package is installed on its system** before anyone publishes it (`scripts/install-check.sh` and `.ps1`): it installs, the
+  command line responds and the window stays open. `SHA256SUMS.txt` is made from the files that are in the release.
+- **Try before tagging:** `build.yml` run manually (`workflow_dispatch`) leaves the installers in the run.
+- After each signed build, the workflow proves it: `codesign --verify`, `spctl --assess` and `stapler validate` on
+  macOS, `Get-AuthenticodeSignature` on Windows.
 
-## Teste de fumo
+## Smoke test
 
-`sh scripts/selftest.sh` cria um repositório temporário, abre-o na aplicação e percorre os passos do auto-teste; no Linux corre sempre fora do ecrã (dentro do `xvfb-run`, sem `WAYLAND_DISPLAY`; `--on-screen` para usar o ecrã) e acaba com o veredicto lido do relatório JSON (0 passou, 1 falhou, 3 um passo pedido não correu). `--only passo,passo` corre só esses (`--list` mostra os nomes), `--report FICHEIRO` guarda o relatório, `--no-build` usa o binário que já existe.
+`sh scripts/selftest.sh` creates a temporary repository, opens it in the application and goes through the self-test steps; on Linux it always runs off-screen (inside `xvfb-run`, without `WAYLAND_DISPLAY`; `--on-screen` to use the screen) and ends with the verdict read from the JSON report (0 passed, 1 failed, 3 a requested step did not run). `--only step,step` runs only those (`--list` shows the names), `--report FILE` saves the report, `--no-build` uses the existing binary.
 
-`sh scripts/pairtest.sh` abre duas instâncias na mesma máquina. Testa a entrada com o token, o modo só-leitura, o seguimento, o pedido e a aceitação de controlo, a edição do convidado gravada no disco do anfitrião, o terminal partilhado e o vídeo e áudio nos dois sentidos.
+`sh scripts/pairtest.sh` opens two instances on the same machine. It tests joining with the token, read-only mode, following, requesting and accepting control, the guest's edit saved to the host's disk, the shared terminal and video and audio in both directions.
 
-## Segurança
+## Security
 
-A CSP só permite scripts e estilos da própria aplicação (`script-src 'self'`, `style-src 'self'`): nenhum script, handler ou estilo inline tem efeito. A interface não faz pedidos de rede: as chamadas aos modelos saem do backend Rust.
+The CSP only allows the application's own scripts and styles (`script-src 'self'`, `style-src 'self'`): no inline script, handler or style has any effect. The interface makes no network requests: calls to the models go out from the Rust backend.
 
-## Resolução de problemas
+## Troubleshooting
 
-- **A janela abre vazia (só o fundo escuro).** Em Linux, uma cache de tipos de letra
-  incompatível (`~/.cache/fontconfig`, escrita por um fontconfig mais novo, por exemplo de
-  uma app Flatpak/Snap) faz o WebKitGTK bloquear antes de desenhar a página. Regenera-a:
+- **The window opens empty (only the dark background).** On Linux, an incompatible font
+  cache (`~/.cache/fontconfig`, written by a newer fontconfig, for example from
+  a Flatpak/Snap app) makes WebKitGTK block before drawing the page. Rebuild it:
   `mv ~/.cache/fontconfig ~/.cache/fontconfig.bak && fc-cache -r`.
-- **Retomar uma conversa do Co-Dev.** Com uma pasta aberta e um provedor seleccionado,
-  escreve `/retomar` no painel do Co-Dev para escolher uma conversa anterior do projecto.
-  As conversas ficam em `~/.config/dxtutor/sessions/` (fora do repositório).
-- **Comandos do Co-Dev (agente v2).** `/plano <pedido>` — investiga só com leitura e
-  propõe um plano para aprovares antes de mexer em ficheiros; `/reverter` — repõe os
-  ficheiros como estavam antes de um pedido (só em repositórios git; a conversa fica);
-  `/retomar` — continua uma conversa anterior.
-- **Estender o Co-Dev por projecto** (`/comandos` mostra o que existe):
-  - `.dxtutor/commands/<nome>.md` — um comando `/nome`; o texto é o pedido, `$ARGUMENTS`
-    recebe o resto da linha;
-  - `.dxtutor/skills/<nome>/SKILL.md` — instruções especializadas (cabeçalho `name:` e
-    `description:`), lidas pelo agente quando se aplicam;
-  - `.dxtutor/memory/*.md` — memória do projecto, lida no início de cada conversa;
-  - `.dxtutor/hooks.json` — comandos antes/depois das ferramentas e no fim do turno;
-  - `.dxtutor/mcp.json` (e `~/.config/dxtutor/mcp.json`) — servidores MCP
-    (`{"mcpServers": {"nome": {"command": "...", "args": [...]}}}`).
-  Hooks e servidores MCP do projecto correm comandos definidos pelo repositório: só
-  arrancam depois de confiares neles em `/comandos`, e voltam a pedir confiança se o
-  ficheiro mudar.
-- **Compositor do Co-Dev** (como o chat do Claude): **＋** anexa ficheiros de texto do
-  computador ou menciona ficheiros do projecto (vão como chips por cima da caixa, com o
-  ficheiro activo); **/** (ou `/` numa caixa vazia) abre as acções — limpar, reverter,
-  retomar, exportar a conversa em Markdown, modelo e esforço, `/plano`, `/comandos`,
-  testes, lint; o chip do modelo escolhe modelo e esforço (o esforço vale para novas
-  conversas e só o Claude o usa); o botão do modo escolhe Manual, Assistido, Plano
-  (a próxima mensagem vai como `/plano`) ou Auto — **Shift+Tab** percorre-os; o chip
-  «agentes» mostra os sub-agentes da conversa. Enquanto o agente trabalha, Enter põe a
-  mensagem na fila (sai quando o turno acaba) e o botão de enviar passa a parar. O
-  microfone usa o whisper.cpp local (ver abaixo).
-- **O mesmo chat para todos os provedores.** O compositor do Claude é o padrão: trocar de
-  provedor muda só os modelos listados no chip do modelo (os desse provedor; no Ollama, os
-  instalados no servidor local) e o que ele suporta (o esforço é só do Claude). «Outros
-  provedores…» troca de provedor; «Definições de modelos» abre as chaves e endpoints.
-- **Ditado local (microfone) com whisper.cpp.** O áudio não sai da máquina: grava com o
-  gravador do sistema (`pw-record`, `parecord`, `arecord` ou `ffmpeg`) e transcreve com o
-  `whisper-cli`. Instala uma vez com `scripts/setup-whisper.sh` (compila o whisper.cpp e
-  descarrega o modelo `large-v3-turbo-q5_0` para `~/.local/share/dxtutor/whisper`;
-  `scripts/setup-whisper.sh small` para um 3× mais rápido em CPU mas com mais erros). No
-  compositor: clica no microfone para gravar, e outra vez (ou Enter) para transcrever; Esc cancela.
-  - **macOS:** `brew install whisper-cpp ffmpeg` e o modelo em `~/.local/share/dxtutor/whisper` (sem nada instalado, o
-    microfone mostra os comandos para copiar). Na primeira gravação o sistema pergunta se o dxtutor pode usar o microfone.
-  - **Língua:** português por omissão; muda em «/ → Língua do ditado» (Português, English,
-    Automática). Evita a automática: em frases curtas o whisper troca o português por
-    lixo («ande, ande, ande…»).
-  - **Velocidade:** em CPU, ~5–9 s por frase com o modelo turbo; com GPU, ~0,8 s (medido
-    numa RTX 4060). Para GPU: `sudo apt install libvulkan-dev glslc` e volta a correr
-    `scripts/setup-whisper.sh` — compila com Vulkan (NVIDIA, AMD e Intel), escolhe a GPU
-    dedicada (num portátil a integrada é mais lenta do que a CPU) e guarda-a em
-    `~/.local/share/dxtutor/whisper/gpu-device` (`DXTUTOR_WHISPER_DEVICE` sobrepõe-se).
-  - `DXTUTOR_WHISPER_BIN` e `DXTUTOR_WHISPER_MODEL` apontam para outro binário/modelo.
-- **Co-Dev com outros provedores.** O agente (ferramentas reais, permissões, checkpoints,
-  `/plano`, `/reverter`, `/retomar`, hooks, MCP, skills) funciona com Claude, Codex/OpenAI,
-  Gemini e Ollama — escolhe no seletor de modelo da conversa. Só o Claude tem raciocínio
-  visível, compactação automática de conversas longas e fallback do servidor; a primeira
-  resposta de outro provedor diz o que falta. Modelos do Ollama sem suporte a ferramentas
-  (ex.: `gemma2:2b`) passam sozinhos ao modo de texto; para o agente completo usa um com
-  chamadas de ferramentas nativas (`qwen3.5:9b`, o de omissão, `qwen3`, `llama3.1`). O `qwen2.5-coder` diz que as
-  tem, mas escreve a chamada como texto JSON e o agente não age.
-- **Board → agente.** Num cartão do Board, «⚡ Agente» entrega a issue ao Co-Dev: investiga,
-  propõe um plano para aprovares e implementa.
-- **Voltar ao harness antigo do Co-Dev.** Na consola da página:
-  `localStorage.setItem("dx2.codevLegacy", "true")` (e `removeItem` para voltar).
+- **Resume a Co-Dev conversation.** With a folder open and a provider selected,
+  type `/retomar` in the Co-Dev panel to pick an earlier conversation of the project.
+  Conversations are stored in `~/.config/dxtutor/sessions/` (outside the repository).
+- **Co-Dev commands (agent v2).** `/plano <request>` — investigates read-only and
+  proposes a plan for you to approve before touching files; `/reverter` — restores the
+  files to how they were before a request (git repositories only; the conversation stays);
+  `/retomar` — continues an earlier conversation.
+- **Extend Co-Dev per project** (`/comandos` shows what exists):
+  - `.dxtutor/commands/<name>.md` — a `/name` command; the text is the request, `$ARGUMENTS`
+    receives the rest of the line;
+  - `.dxtutor/skills/<name>/SKILL.md` — specialized instructions (`name:` and
+    `description:` header), read by the agent when they apply;
+  - `.dxtutor/memory/*.md` — project memory, read at the start of each conversation;
+  - `.dxtutor/hooks.json` — commands before/after tools and at the end of the turn;
+  - `.dxtutor/mcp.json` (and `~/.config/dxtutor/mcp.json`) — MCP servers
+    (`{"mcpServers": {"name": {"command": "...", "args": [...]}}}`).
+  The project's hooks and MCP servers run commands defined by the repository: they only
+  start after you trust them in `/comandos`, and they ask for trust again if the
+  file changes.
+- **Co-Dev composer** (like the Claude chat): **＋** attaches text files from your
+  computer or mentions project files (they appear as chips above the box, with the
+  active file); **/** (or `/` in an empty box) opens the actions — clear, rewind,
+  resume, export the conversation as Markdown, model and effort, `/plano`, `/comandos`,
+  tests, lint; the model chip picks model and effort (effort applies to new
+  conversations and only Claude uses it); the mode button picks Manual, Assisted, Plan
+  (the next message goes as `/plano`) or Auto — **Shift+Tab** cycles through them; the
+  "agents" chip shows the conversation's sub-agents. While the agent works, Enter queues the
+  message (it is sent when the turn ends) and the send button becomes stop. The
+  microphone uses local whisper.cpp (see below).
+- **The same chat for all providers.** The Claude composer is the standard: switching
+  provider only changes the models listed in the model chip (that provider's; on Ollama, the
+  ones installed on the local server) and what it supports (effort is Claude only). "Other
+  providers…" switches provider; "Model settings" opens the keys and endpoints.
+- **Local dictation (microphone) with whisper.cpp.** The audio does not leave your machine: it records with the
+  system recorder (`pw-record`, `parecord`, `arecord` or `ffmpeg`) and transcribes with
+  `whisper-cli`. Install once with `scripts/setup-whisper.sh` (builds whisper.cpp and
+  downloads the `large-v3-turbo-q5_0` model to `~/.local/share/dxtutor/whisper`;
+  `scripts/setup-whisper.sh small` for one that is 3× faster on CPU but makes more errors). In the
+  composer: click the microphone to record, and again (or Enter) to transcribe; Esc cancels.
+  - **macOS:** `brew install whisper-cpp ffmpeg` and the model in `~/.local/share/dxtutor/whisper` (with nothing installed, the
+    microphone shows the commands to copy). On the first recording the system asks whether dxtutor may use the microphone.
+  - **Language:** the language of the interface by default; change it in "/ → Dictation language…" (Português, English,
+    Automatic). Avoid automatic: on short phrases whisper turns Portuguese into
+    garbage ("ande, ande, ande…").
+  - **Speed:** on CPU, ~5–9 s per phrase with the turbo model; with a GPU, ~0.8 s (measured
+    on an RTX 4060). For GPU: `sudo apt install libvulkan-dev glslc` and run
+    `scripts/setup-whisper.sh` again — it builds with Vulkan (NVIDIA, AMD and Intel), picks the
+    dedicated GPU (on a laptop the integrated one is slower than the CPU) and saves it in
+    `~/.local/share/dxtutor/whisper/gpu-device` (`DXTUTOR_WHISPER_DEVICE` overrides it).
+  - `DXTUTOR_WHISPER_BIN` and `DXTUTOR_WHISPER_MODEL` point to another binary/model.
+- **Co-Dev with other providers.** The agent (real tools, permissions, checkpoints,
+  `/plano`, `/reverter`, `/retomar`, hooks, MCP, skills) works with Claude, Codex/OpenAI,
+  Gemini and Ollama — choose in the conversation's model selector. Only Claude has visible
+  reasoning, automatic compaction of long conversations and server fallback; the first
+  answer from another provider says what is missing. Ollama models without tool support
+  (e.g. `gemma2:2b`) switch to text mode on their own; for the full agent use one with
+  native tool calls (`qwen3.5:9b`, the default, `qwen3`, `llama3.1`). `qwen2.5-coder` says it has
+  them, but writes the call as JSON text and the agent does not act.
+- **Board → agent.** On a Board card, "⚡ Agent" hands the issue to Co-Dev: it investigates,
+  proposes a plan for you to approve and implements.
+- **Go back to the old Co-Dev harness.** In the page console:
+  `localStorage.setItem("dx2.codevLegacy", "true")` (and `removeItem` to return).

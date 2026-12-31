@@ -1235,7 +1235,7 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
 name = "dxtutor-ide"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "base64 0.23.1",
  "block2",
@@ -5842,7 +5842,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-agent"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.4",
@@ -5864,7 +5864,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-board"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "rusqlite",
  "serde",
@@ -5874,7 +5874,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-cli"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "tempfile",
@@ -5888,7 +5888,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-core"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "regex",
  "serde",
@@ -5898,7 +5898,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-course-env"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "libc",
  "serde",
@@ -5913,7 +5913,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-eval"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "dirs",
@@ -5942,7 +5942,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-grade"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "serde_json",
@@ -5954,7 +5954,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-llm"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "rustls",
@@ -5967,7 +5967,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-platform"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "regex",
  "rustls",
@@ -5986,7 +5986,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-plugins"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "dirs",
  "rustls",
@@ -6002,7 +6002,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-protect"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "keyring",
  "regex",
@@ -6013,7 +6013,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-scaffold"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.4",
@@ -6032,14 +6032,14 @@ dependencies = [
 
 [[package]]
 name = "tutor-testkit"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "tempfile",
 ]
 
 [[package]]
 name = "tutor-track"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "rusqlite",
  "serde",
@@ -6047,7 +6047,7 @@ dependencies = [
 
 [[package]]
 name = "tutor-tui"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "crossterm",

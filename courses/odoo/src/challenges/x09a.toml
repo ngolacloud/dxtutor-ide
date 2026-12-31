@@ -1,0 +1,239 @@
+id = "the-iva-in-its-box"
+task = "fix"
+title = "The IVA in its box"
+title_pt = "O IVA na sua caixa"
+points = 30
+difficulty = 4
+main = "cantina/data/template/account.tax-ao.csv"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 4
+timeout_secs = 900
+message = "An invoice of 1000 charges 140 of IVA to 34.5.3.1, and a credit note takes it back from there."
+intro = "The rate is wrong, and the credit notes send the IVA to the sales."
+intro_pt = "A taxa está errada, e as notas de crédito mandam o IVA para as vendas."
+instructions = '''
+The canteen has one tax, `iva_14`, and its invoices are wrong. **Fix** `account.tax-ao.csv`:
+
+- the general rate of the IVA is 14%;
+- in an invoice **and** in a credit note, the tax goes to the account `pgc_34531` (IVA liquidado);
+- each `tax` line has 100% of the tax.
+
+The accounts and the template are right.
+'''
+instructions_pt = '''
+A cantina tem um imposto, `iva_14`, e as facturas dela estão erradas. **Corrige** o `account.tax-ao.csv`:
+
+- a taxa geral do IVA é 14%;
+- numa factura **e** numa nota de crédito, o imposto vai para a conta `pgc_34531` (IVA liquidado);
+- cada linha `tax` tem 100% do imposto.
+
+As contas e o molde estão certos.
+'''
+hints = [
+  { en = "There are four rows: base and tax for `invoice`, and base and tax for `refund`.", pt = "Há quatro linhas: base e tax para `invoice`, e base e tax para `refund`." },
+  { en = "The account is the last cell of each `tax` row. A `base` row has none.", pt = "A conta é a última célula de cada linha `tax`. Uma linha `base` não tem nenhuma." },
+]
+explanation = '''
+The two sides of a tax must match: what an invoice puts in 34.5.3.1, a credit note takes out of the same account. If not, the IVA of the month is wrong and the sales too.
+'''
+tests = '''
+from odoo import Command
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company = cls.env['res.company'].create({
+            'name': 'Check', 'country_id': cls.env.ref('base.ao').id})
+        cls.env['account.chart.template'].try_loading('ao', cls.company, install_demo=False)
+        cls.env = cls.env(context=dict(cls.env.context, allowed_company_ids=cls.company.ids))
+
+    def _ref(self, name):
+        return self.env.ref('account.%s_%s' % (self.company.id, name))
+
+    def _move(self, kind, price, taxes):
+        partner = self.env['res.partner'].create({'name': 'Kilamba', 'country_id': self.env.ref('base.ao').id})
+        move = self.env['account.move'].create({
+            'move_type': kind, 'partner_id': partner.id, 'invoice_date': '2026-03-02',
+            'invoice_line_ids': [Command.create({
+                'name': 'Funge', 'price_unit': price, 'tax_ids': [Command.set(taxes.ids)]})],
+        })
+        move.action_post()
+        return move
+
+    def _entry(self, move):
+        return {line.account_id.code: (line.debit, line.credit) for line in move.line_ids}
+
+    def test_rate(self):
+        self.assertEqual(self._ref('iva_14').amount, 14)
+
+    def test_lines(self):
+        tax = self._ref('iva_14')
+        for lines in (tax.invoice_repartition_line_ids, tax.refund_repartition_line_ids):
+            self.assertEqual(lines.mapped('repartition_type'), ['base', 'tax'])
+            self.assertEqual(lines.mapped('factor_percent'), [100, 100])
+
+    def test_invoice(self):
+        entry = self._entry(self._move('out_invoice', 1000, self._ref('iva_14')))
+        self.assertEqual(entry, {'31121': (1140, 0), '61310': (0, 1000), '34531': (0, 140)})
+
+    def test_credit_note(self):
+        entry = self._entry(self._move('out_refund', 1000, self._ref('iva_14')))
+        self.assertEqual(entry, {'31121': (0, 1140), '61310': (1000, 0), '34531': (140, 0)})
+'''
+
+[starter]
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'countries': ['ao'],
+    'depends': ['account'],
+}
+'''
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/models/__init__.py" = '''
+from . import template_ao
+'''
+"cantina/data/template/account.account-ao.csv" = '''
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_4311,Banco,4311,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+pgc_212,Compras,212,expense,False
+pgc_34531,IVA liquidado,34531,liability_current,False
+pgc_34523,IVA dedutível,34523,asset_current,False
+pgc_3491,Retenções a pagar,3491,liability_current,False
+'''
+"cantina/data/template/account.tax.group-ao.csv" = '''
+id,name,country_id
+group_14,IVA 14%,base.ao
+'''
+"cantina/data/template/account.tax-ao.csv" = '''
+id,name,amount,amount_type,type_tax_use,tax_group_id,repartition_line_ids/factor_percent,repartition_line_ids/repartition_type,repartition_line_ids/document_type,repartition_line_ids/account_id
+iva_14,IVA 14%,4,percent,sale,group_14,100,base,invoice,
+,,,,,,100,tax,invoice,pgc_34531
+,,,,,,100,base,refund,
+,,,,,,100,tax,refund,pgc_6131
+'''
+
+[solution]
+"cantina/data/template/account.tax-ao.csv" = '''
+id,name,amount,amount_type,type_tax_use,tax_group_id,repartition_line_ids/factor_percent,repartition_line_ids/repartition_type,repartition_line_ids/document_type,repartition_line_ids/account_id
+iva_14,IVA 14%,14,percent,sale,group_14,100,base,invoice,
+,,,,,,100,tax,invoice,pgc_34531
+,,,,,,100,base,refund,
+,,,,,,100,tax,refund,pgc_34531
+'''
+
+[vars."18.0"]
+series_name = "18.0"
+
+[vars_pt."18.0"]
+
+[series."18.0".starter]
+"cantina/models/template_ao.py" = '''
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {
+            'code_digits': '5',
+            'property_account_receivable_id': 'pgc_31121',
+            'property_account_payable_id': 'pgc_32121',
+            'property_account_income_categ_id': 'pgc_6131',
+            'property_account_expense_categ_id': 'pgc_212',
+        }
+
+    @template('ao', 'res.company')
+    def _get_ao_res_company(self):
+        return {self.env.company.id: {
+            'account_fiscal_country_id': 'base.ao',
+            'bank_account_code_prefix': '4311',
+        }}
+'''
+
+[series."18.0".solution]
+
+[vars."19.0"]
+series_name = "19.0"
+
+[vars_pt."19.0"]
+
+[series."19.0".starter]
+"cantina/models/template_ao.py" = '''
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {
+            'code_digits': '5',
+            'property_account_receivable_id': 'pgc_31121',
+            'property_account_payable_id': 'pgc_32121',
+        }
+
+    @template('ao', 'res.company')
+    def _get_ao_res_company(self):
+        return {self.env.company.id: {
+            'account_fiscal_country_id': 'base.ao',
+            'bank_account_code_prefix': '4311',
+            'income_account_id': 'pgc_6131',
+            'expense_account_id': 'pgc_212',
+        }}
+'''
+
+[series."19.0".solution]
+
+[vars."20.0"]
+series_name = "20.0"
+
+[vars_pt."20.0"]
+
+[series."20.0".starter]
+"cantina/models/template_ao.py" = '''
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {
+            'code_digits': '5',
+        }
+
+    @template('ao', 'res.company')
+    def _get_ao_res_company(self):
+        return {self.env.company.id: {
+            'account_fiscal_country_id': 'base.ao',
+            'bank_account_code_prefix': '4311',
+            'receivable_account_id': 'pgc_31121',
+            'payable_account_id': 'pgc_32121',
+            'income_account_id': 'pgc_6131',
+            'expense_account_id': 'pgc_212',
+        }}
+'''
+
+[series."20.0".solution]

@@ -1,0 +1,155 @@
+id = "too-many-rights"
+task = "fix"
+title = "Everybody can delete the menu"
+title_pt = "Toda a gente pode apagar a ementa"
+points = 25
+difficulty = 2
+main = "cantina/security/{access}"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 3
+message = "Users read the dishes, and only the administrators change them."
+intro = "The two lines have the wrong rights."
+intro_pt = "As duas linhas têm os direitos errados."
+instructions = '''
+Any user can delete a dish, and the administrators can only read. **Fix** `cantina/security/{access}`:
+
+- the internal users (`base.group_user`) only **read**;
+- the administrators (`base.group_system`) read, write, create and delete.
+
+In Odoo {series} the rights are in {fmt}.
+'''
+instructions_pt = '''
+Qualquer utilizador pode apagar um prato, e os administradores só podem ler. **Corrige** o `cantina/security/{access}`:
+
+- os utilizadores internos (`base.group_user`) só **lêem**;
+- os administradores (`base.group_system`) lêem, escrevem, criam e apagam.
+
+No Odoo {series} os direitos estão em {fmt}.
+'''
+hints = [
+  { en = "Rights add up: an administrator is also an internal user.", pt = "Os direitos somam-se: um administrador também é um utilizador interno." },
+  { en = "Do not change the first line of the file. It names the columns.", pt = "Não mudes a primeira linha do ficheiro. Ela diz o nome das colunas." },
+]
+explanation = '''
+Rights only add up. No line takes away what another one gave, so the line of the biggest group has to give little. Odoo 18 and 19 use `ir.model.access`; Odoo 20 replaced it with `ir.access`.
+'''
+tests = '''
+from odoo.exceptions import AccessError
+from odoo.tests import TransactionCase, new_test_user, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    def setUp(self):
+        super().setUp()
+        self.dish = self.env['cantina.dish'].create({'name': 'Funge'})
+        self.ana = new_test_user(self.env, 'cantina_ana', groups='base.group_user')
+        self.boss = new_test_user(self.env, 'cantina_boss', groups='base.group_user,base.group_system')
+
+    def test_users_read(self):
+        self.assertEqual(self.dish.with_user(self.ana).name, 'Funge')
+
+    def test_users_do_not_change(self):
+        dish = self.dish.with_user(self.ana)
+        for operation in ('write', 'create', 'unlink'):
+            self.assertFalse(dish.has_access(operation), operation)
+
+    def test_administrators_do_everything(self):
+        dish = self.dish.with_user(self.boss)
+        for operation in ('read', 'write', 'create', 'unlink'):
+            self.assertTrue(dish.has_access(operation), operation)
+'''
+
+[starter]
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'security/@@access@@',
+    ],
+}
+'''
+"cantina/models.py" = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+'''
+
+[solution]
+
+[vars."18.0"]
+access = "ir.model.access.csv"
+fmt = "one column per operation, with `1` or `0`"
+
+[vars_pt."18.0"]
+fmt = "uma coluna por operação, com `1` ou `0`"
+
+[series."18.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish_user,model_cantina_dish,base.group_user,1,1,1,1
+dish_boss,dish_boss,model_cantina_dish,base.group_system,1,0,0,0
+'''
+
+[series."18.0".solution]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish_user,model_cantina_dish,base.group_user,1,0,0,0
+dish_boss,dish_boss,model_cantina_dish,base.group_system,1,1,1,1
+'''
+
+[vars."19.0"]
+access = "ir.model.access.csv"
+fmt = "one column per operation, with `1` or `0`"
+
+[vars_pt."19.0"]
+fmt = "uma coluna por operação, com `1` ou `0`"
+
+[series."19.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish_user,model_cantina_dish,base.group_user,1,1,1,1
+dish_boss,dish_boss,model_cantina_dish,base.group_system,1,0,0,0
+'''
+
+[series."19.0".solution]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish_user,model_cantina_dish,base.group_user,1,0,0,0
+dish_boss,dish_boss,model_cantina_dish,base.group_system,1,1,1,1
+'''
+
+[vars."20.0"]
+access = "ir.access.csv"
+fmt = "the column `operation`, with the letters of `crud`"
+
+[vars_pt."20.0"]
+fmt = "a coluna `operation`, com as letras de `crud`"
+
+[series."20.0".starter]
+"cantina/security/ir.access.csv" = '''
+id,name,model_id,group_id/id,operation,domain
+dish_user,dish_user,cantina.dish,base.group_user,crud,
+dish_boss,dish_boss,cantina.dish,base.group_system,r,
+'''
+
+[series."20.0".solution]
+"cantina/security/ir.access.csv" = '''
+id,name,model_id,group_id/id,operation,domain
+dish_user,dish_user,cantina.dish,base.group_user,r,
+dish_boss,dish_boss,cantina.dish,base.group_system,crud,
+'''

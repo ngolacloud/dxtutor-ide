@@ -26,13 +26,16 @@ type Exec<'a> = &'a mut dyn FnMut(
 
 /// Corre um programa de uma lição de `step`: num curso de contentores, constrói e corre; no de Kubernetes, junta os
 /// manifestos ou aplica-os no cluster de prática ([`crate::kube_lesson`]); no do Delonix, mostra o
-/// que ele lê ([`crate::delonix_lesson`]); nos outros, como um exercício.
+/// que ele lê ([`crate::delonix_lesson`]); no de Odoo, instala o módulo ([`crate::odoo_lesson`]); nos outros, como um exercício.
 pub fn run_lesson_program(course: &Course, step: &Step, code: &str) -> Result<RunOutput> {
     if tutor_core::kubelesson::applies(course) {
         return crate::kube_lesson::run_program(step, code);
     }
     if tutor_core::delonixlesson::applies(course) {
         return crate::delonix_lesson::run_program(code);
+    }
+    if tutor_core::odoolesson::applies(course) {
+        return crate::odoo_lesson::run_program(course, code);
     }
     if !tutor_core::toolcheck::containerfile_language(&course.language) {
         return crate::run_course_program(

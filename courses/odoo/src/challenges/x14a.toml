@@ -1,0 +1,148 @@
+id = "rules-in-order"
+task = "fix"
+title = "The net before the discount"
+title_pt = "O líquido antes do desconto"
+points = 30
+difficulty = 3
+main = "cantina/models.py"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 3
+timeout_secs = 900
+message = "The rules run by their sequence, and each one sees the ones before it."
+intro = "A rule asks for a number that does not exist yet."
+intro_pt = "Uma regra pede um número que ainda não existe."
+instructions = '''
+This is a small payroll of our own, to see how the big one thinks. It works in every Odoo, without Enterprise. The rules are right, and the engine runs them in the wrong way. **Fix** `cantina/models.py`:
+
+- the rules run by `sequence`, from the smallest to the biggest;
+- each rule can use the result of the ones before it, by their code;
+- each result is rounded to 2 places.
+'''
+instructions_pt = '''
+Isto é um pequeno processamento de salários nosso, para veres como pensa o grande. Corre em qualquer Odoo, sem o Enterprise. As regras estão certas, e o motor corre-as mal. **Corrige** o `cantina/models.py`:
+
+- as regras correm pela `sequence`, da menor para a maior;
+- cada regra pode usar o resultado das anteriores, pelo código delas;
+- cada resultado é arredondado a 2 casas.
+'''
+hints = [
+  { en = "`_order = 'sequence'` in the model puts every `search` in order.", pt = "`_order = 'sequence'` no modelo põe todos os `search` por ordem." },
+  { en = "What does the rule receive? Give it `done`, with all the results until now.", pt = "O que recebe a regra? Dá-lhe o `done`, com todos os resultados até agora." },
+]
+explanation = '''
+The sequence is part of the calculation: NET can only add what is already done. The payroll of Odoo Enterprise works in the same way, with GROSS at 100 and NET at 200.
+'''
+tests = '''
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    def test_payslip(self):
+        slip = self.env['cantina.rule'].payslip(250000)
+        self.assertEqual((slip['GROSS'], slip['INSS'], slip['NET']), (250000, -7500, 242500))
+
+    def test_a_rule_in_the_middle(self):
+        self.env['cantina.rule'].create({'code': 'MEAL', 'sequence': 50, 'amount': '30000'})
+        self.env['cantina.rule'].search([('code', '=', 'GROSS')]).amount = 'wage + MEAL'
+        self.assertEqual(self.env['cantina.rule'].payslip(100000)['NET'], 126100)
+
+    def test_rounded(self):
+        self.assertEqual(self.env['cantina.rule'].payslip(100000.55)['INSS'], -3000.02)
+'''
+
+[starter]
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'security/@@access@@',
+        'data/cantina.rule.csv',
+    ],
+}
+'''
+"cantina/data/cantina.rule.csv" = '''
+id,code,sequence,amount
+net,NET,200,GROSS + INSS
+gross,GROSS,100,wage
+inss,INSS,110,-GROSS * 0.03
+'''
+"cantina/models.py" = '''
+from odoo import fields, models
+from odoo.tools.safe_eval import safe_eval
+
+
+class Rule(models.Model):
+    _name = 'cantina.rule'
+    _description = 'Salary rule'
+
+    code = fields.Char(required=True)
+    sequence = fields.Integer()
+    amount = fields.Char(required=True)
+
+    def payslip(self, wage):
+        done = {'wage': wage}
+        for rule in self.search([]):
+            done[rule.code] = safe_eval(rule.amount, {'wage': wage})
+        return done
+'''
+
+[solution]
+"cantina/models.py" = '''
+from odoo import fields, models
+from odoo.tools.safe_eval import safe_eval
+
+
+class Rule(models.Model):
+    _name = 'cantina.rule'
+    _description = 'Salary rule'
+    _order = 'sequence'
+
+    code = fields.Char(required=True)
+    sequence = fields.Integer()
+    amount = fields.Char(required=True)
+
+    def payslip(self, wage):
+        done = {'wage': wage}
+        for rule in self.search([]):
+            done[rule.code] = round(safe_eval(rule.amount, dict(done)), 2)
+        return done
+'''
+
+[vars."18.0"]
+series_name = "18.0"
+access = """ir.model.access.csv"""
+
+[series."18.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+cantina_rule,cantina.rule,model_cantina_rule,base.group_user,1,1,1,1
+'''
+
+[vars."19.0"]
+series_name = "19.0"
+access = """ir.model.access.csv"""
+
+[series."19.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+cantina_rule,cantina.rule,model_cantina_rule,base.group_user,1,1,1,1
+'''
+
+[vars."20.0"]
+series_name = "20.0"
+access = """ir.access.csv"""
+
+[series."20.0".starter]
+"cantina/security/ir.access.csv" = '''
+id,name,model_id,group_id/id,operation,domain
+cantina_rule,cantina.rule,cantina.rule,base.group_user,crud,
+'''

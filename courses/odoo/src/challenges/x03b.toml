@@ -1,0 +1,165 @@
+id = "add-to-a-form"
+task = "complete"
+title = "A field in the form of another"
+title_pt = "Um campo no formulário de outro"
+points = 30
+difficulty = 2
+main = "cantina/views/dish_note.xml"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 4
+message = "The note appears after the name, only in dishes with a price."
+intro = "You do not touch the first view: you extend it."
+intro_pt = "Não tocas na primeira vista: acrescentas-lhe."
+instructions = '''
+`cantina/views/dish.xml` has the form of a dish, and you cannot change it. **Complete** the record in `cantina/views/dish_note.xml`:
+
+- it extends the view `dish_view_form`;
+- it puts the field `note` right **after** `name`;
+- `note` is hidden when `price` is 0.
+'''
+instructions_pt = '''
+O `cantina/views/dish.xml` tem o formulário de um prato, e não o podes mudar. **Completa** o registo em `cantina/views/dish_note.xml`:
+
+- acrescenta à vista `dish_view_form`;
+- põe o campo `note` logo **depois** de `name`;
+- o `note` esconde-se quando `price` é 0.
+'''
+hints = [
+  { en = "`inherit_id` says which view you extend: `<field name=\"inherit_id\" ref=\"…\"/>`.", pt = "O `inherit_id` diz a que vista acrescentas: `<field name=\"inherit_id\" ref=\"…\"/>`." },
+  { en = "`invisible` takes a Python expression between quotes.", pt = "O `invisible` recebe uma expressão de Python entre aspas." },
+]
+explanation = '''
+The two views stay apart in the database, and Odoo joins them when it draws the form. This is how a module changes a screen of another one without copying it.
+'''
+tests = '''
+from lxml import etree
+
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    def setUp(self):
+        super().setUp()
+        view = self.env.ref('cantina.dish_view_form')
+        self.form = etree.fromstring(self.env['cantina.dish'].get_view(view.id, 'form')['arch'])
+
+    def test_extends_the_form(self):
+        self.assertEqual(self.env.ref('cantina.dish_view_form_note').inherit_id,
+                         self.env.ref('cantina.dish_view_form'))
+
+    def test_note_comes_after_the_name(self):
+        self.assertEqual(self.form.xpath('//field/@name'), ['name', 'note', 'price'])
+
+    def _hidden(self, price):
+        rule = self.form.xpath("//field[@name='note']")[0].get('invisible')
+        self.assertTrue(rule, "note has no invisible")
+        return bool(eval(rule, {'price': price}))  # the rule of the student, in the test container
+
+    def test_hidden_without_price(self):
+        self.assertTrue(self._hidden(0))
+
+    def test_shown_with_price(self):
+        self.assertFalse(self._hidden(2500))
+'''
+
+[starter]
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'security/@@access@@',
+        'views/dish.xml',
+        'views/dish_note.xml',
+    ],
+}
+'''
+"cantina/models.py" = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+    note = fields.Char()
+'''
+"cantina/views/dish.xml" = '''
+<odoo>
+    <record id="dish_view_form" model="ir.ui.view">
+        <field name="name">cantina.dish.form</field>
+        <field name="model">cantina.dish</field>
+        <field name="arch" type="xml">
+            <form>
+                <field name="name"/>
+                <field name="price"/>
+            </form>
+        </field>
+    </record>
+</odoo>
+'''
+"cantina/views/dish_note.xml" = '''
+<odoo>
+    <record id="dish_view_form_note" model="ir.ui.view">
+        <field name="name">cantina.dish.form.note</field>
+        <field name="model">cantina.dish</field>
+        <!-- the view that it extends, and what it adds -->
+        <field name="arch" type="xml">
+            <form/>
+        </field>
+    </record>
+</odoo>
+'''
+
+[solution]
+"cantina/views/dish_note.xml" = '''
+<odoo>
+    <record id="dish_view_form_note" model="ir.ui.view">
+        <field name="name">cantina.dish.form.note</field>
+        <field name="model">cantina.dish</field>
+        <field name="inherit_id" ref="dish_view_form"/>
+        <field name="arch" type="xml">
+            <field name="name" position="after">
+                <field name="note" invisible="price == 0"/>
+            </field>
+        </field>
+    </record>
+</odoo>
+'''
+
+[vars."18.0"]
+access = "ir.model.access.csv"
+
+[series."18.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish_user,model_cantina_dish,base.group_user,1,1,1,1
+'''
+
+[vars."19.0"]
+access = "ir.model.access.csv"
+
+[series."19.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish_user,model_cantina_dish,base.group_user,1,1,1,1
+'''
+
+[vars."20.0"]
+access = "ir.access.csv"
+
+[series."20.0".starter]
+"cantina/security/ir.access.csv" = '''
+id,name,model_id,group_id/id,operation,domain
+dish_user,dish_user,cantina.dish,base.group_user,crud,
+'''

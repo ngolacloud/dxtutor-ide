@@ -28,6 +28,31 @@ A supplier in the regime de exclusão or simplificado charges no IVA, so its bil
 tax with the AGT mention (M04, M00). Cabinda is applied by hand: the CIVA gives the 1% to
 operations in the Cabinda fiscal space, which an address alone does not prove.
 '''
+title_pt = "Posições fiscais: regimes, cativação, Cabinda e estrangeiro"
+intro_pt = "Uma posição fiscal troca os impostos para um tipo de parceiro — e o Odoo 19 virou o mapa ao contrário."
+instructions_pt = '''
+Completa o `data/template/account.fiscal.position-ao.csv` (a posição doméstica, `fp_regime_geral`, já lá
+está) com:
+
+| id | nome | auto_apply | sequence | troca |
+|---|---|---|---|---|
+| `fp_cativo_50` | Cativo 50% (bancos, seguradoras, telecomunicações) | não | 20 | `iva_sale_14` → `iva_sale_14_cativo50` |
+| `fp_cativo_100` | Cativo 100% (Estado, petrolíferas) | não | 21 | `iva_sale_14` → `iva_sale_14_cativo100` |
+| `fp_fornecedor_exclusao` | Fornecedor em regime de exclusão | não | 30 | os cinco impostos de IVA das compras `iva_purch_14_inv`, `iva_purch_14_fixed`, `iva_purch_14_other`, `iva_purch_7`, `iva_purch_5` → `iva_purch_0_m04` |
+| `fp_fornecedor_simplificado` | Fornecedor em regime simplificado | não | 31 | os mesmos cinco → `iva_purch_0_m00` |
+| `fp_cabinda` | Cabinda (regime especial, 1%) | não | 40 | `iva_sale_14` → `iva_sale_1_cab`; os três impostos de 14% das compras → `iva_purch_1_cab` |
+| `fp_estrangeiro` | Estrangeiro (exportação e serviços de não residentes) | sim (sem país) | 50 | `iva_sale_14` e `iva_sale_5` → `iva_sale_0_m30`; `iva_purch_14_other` → `iva_purch_14_reverse` |
+
+{mapping_rule}
+
+Um fornecedor no regime de exclusão ou no simplificado não cobra IVA, por isso as facturas dele levam o
+imposto de 0% com a menção da AGT (M04, M00). Cabinda aplica-se à mão: o CIVA dá o 1% às operações no
+espaço fiscal de Cabinda, e uma morada, só por si, não o prova.
+'''
+hints = [
+  { en = "Write the positions first and install. Only then do the replacements, one position at a time.", pt = "Escreve primeiro as posições e instala. Só depois faz as trocas, uma posição de cada vez." },
+  { en = "`fp_estrangeiro` has `auto_apply` 1 and an empty `country_id`: it is for every country that no other position names.", pt = "O `fp_estrangeiro` tem `auto_apply` 1 e o `country_id` vazio: serve para todos os países que nenhuma outra posição nomeia." },
+]
 explanation = '''
 `_get_fiscal_position(partner)` picks the first automatic position (by sequence) whose country
 matches the partner: an Angolan customer gets the domestic one, a Portuguese customer the
@@ -46,3 +71,12 @@ mapping_explanation = "Odoo 19 dropped `account.fiscal.position.tax`: a tax list
 [vars."20.0"]
 mapping_rule = "As in Odoo 19, the mapping is **on the taxes**: the position file only has `id,name,auto_apply,country_id,sequence`. In `data/template/account.tax-ao.csv` (with the columns `fiscal_position_ids` and `original_tax_ids`) every tax that some position replaces already lists the positions where it **stays** (`fiscal_position_ids`), and taxes nobody replaces (withholdings, Imposto do Selo, exemptions) list none — valid everywhere; fill the replacement taxes: `fiscal_position_ids` is the position and `original_tax_ids` the comma-separated taxes it replaces (e.g. `iva_purch_0_m04` → `fp_fornecedor_exclusao` / `iva_purch_14_inv,iva_purch_14_fixed,iva_purch_14_other,iva_purch_7,iva_purch_5`)."
 mapping_explanation = "Odoo 20 keeps 19's inverted mapping and makes it strict, as read in `account/models/partner.py`: in a position, a tax that nothing replaces stays only if that position is in its `fiscal_position_ids` or it has none — so a domestic tax must list every position where it stays, or the 5% IVA would vanish for a bank customer."
+
+[vars_pt."18.0"]
+mapping_rule = "No Odoo 18 o mapa vive na posição fiscal: as colunas `tax_ids/tax_src_id` e `tax_ids/tax_dest_id`, um par por linha. Os pares a mais vão em linhas com as outras colunas vazias."
+
+[vars_pt."19.0"]
+mapping_rule = "O Odoo 19 **virou o mapa ao contrário**: o ficheiro das posições só tem `id,name,auto_apply,country_id,sequence`, e os impostos dizem onde pertencem. No `data/template/account.tax-ao.csv` (agora com as colunas `fiscal_position_ids` e `original_tax_ids`), cada imposto que alguma posição troca já tem as posições onde **fica** (`fiscal_position_ids`), e os que ninguém troca (retenções, Imposto do Selo, isenções) não têm nenhuma: valem em todo o lado. Preenche os impostos de substituição: `fiscal_position_ids` é a posição e `original_tax_ids` são os impostos que ele substitui, separados por vírgulas (ex.: `iva_purch_0_m04` → `fp_fornecedor_exclusao` / `iva_purch_14_inv,iva_purch_14_fixed,iva_purch_14_other,iva_purch_7,iva_purch_5`)."
+
+[vars_pt."20.0"]
+mapping_rule = "Como no Odoo 19, o mapa está **nos impostos**: o ficheiro das posições só tem `id,name,auto_apply,country_id,sequence`, e os impostos dizem onde pertencem. No `data/template/account.tax-ao.csv` (agora com as colunas `fiscal_position_ids` e `original_tax_ids`), cada imposto que alguma posição troca já tem as posições onde **fica** (`fiscal_position_ids`), e os que ninguém troca (retenções, Imposto do Selo, isenções) não têm nenhuma: valem em todo o lado. Preenche os impostos de substituição: `fiscal_position_ids` é a posição e `original_tax_ids` são os impostos que ele substitui, separados por vírgulas (ex.: `iva_purch_0_m04` → `fp_fornecedor_exclusao` / `iva_purch_14_inv,iva_purch_14_fixed,iva_purch_14_other,iva_purch_7,iva_purch_5`)."

@@ -1,0 +1,227 @@
+id = "silent-constraint"
+task = "fix"
+title = "Two dishes with the same code"
+title_pt = "Dois pratos com o mesmo código"
+points = 25
+difficulty = 2
+main = "cantina/models.py"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 3
+message = "The code of a dish is unique, and every dish has its label."
+intro = "A rule that does nothing, and a label that breaks with two dishes."
+intro_pt = "Uma regra que não faz nada, e um nome que falha com dois pratos."
+instructions = '''
+The model `cantina.dish` has two mistakes. **Fix** `cantina/models.py`:
+
+- the code must be unique, but the rule is written in a way that Odoo {series} does not use. Here it is {form};
+- `_compute_display_name` has to work when Odoo asks for the label of many dishes at once. The label is `D01 - Funge`.
+'''
+instructions_pt = '''
+O modelo `cantina.dish` tem dois erros. **Corrige** o `cantina/models.py`:
+
+- o código tem de ser único, mas a regra está escrita de uma forma que o Odoo {series} não usa. Aqui é {form};
+- o `_compute_display_name` tem de funcionar quando o Odoo pede o nome de vários pratos de uma vez. O nome é `D01 - Funge`.
+'''
+hints = [
+  { en = "The database refuses the second dish only if the rule reaches it.", pt = "A base de dados só recusa o segundo prato se a regra lá chegar." },
+  { en = "`self` can hold many records: use `for dish in self:`.", pt = "`self` pode ter vários registos: usa `for dish in self:`." },
+]
+explanation = '''
+Odoo 18 reads the list `_sql_constraints`. Odoo 19 and 20 read `models.Constraint` and only warn about the old list, so the rule disappears without stopping the installation. In a compute method, always loop over `self`.
+'''
+tests = '''
+from psycopg2 import IntegrityError
+
+from odoo.tests import TransactionCase, tagged
+from odoo.tools import mute_logger
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    def test_code_is_unique(self):
+        self.env['cantina.dish'].create({'code': 'D01', 'name': 'Funge'})
+        with self.assertRaises(IntegrityError), mute_logger('odoo.sql_db'), self.cr.savepoint():
+            self.env['cantina.dish'].create({'code': 'D01', 'name': 'Muamba'})
+
+    def test_label_of_one(self):
+        dish = self.env['cantina.dish'].create({'code': 'D01', 'name': 'Funge'})
+        self.assertEqual(dish.display_name, 'D01 - Funge')
+
+    def test_label_of_many(self):
+        dishes = self.env['cantina.dish'].create([
+            {'code': 'D01', 'name': 'Funge'}, {'code': 'D02', 'name': 'Muamba'}])
+        self.assertEqual(dishes.mapped('display_name'), ['D01 - Funge', 'D02 - Muamba'])
+'''
+
+[starter]
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'security/@@access@@',
+    ],
+}
+'''
+
+[solution]
+
+[vars."18.0"]
+access = "ir.model.access.csv"
+form = "`_sql_constraints = [('code_uniq', 'UNIQUE(code)', 'a message')]`"
+
+[vars_pt."18.0"]
+form = "`_sql_constraints = [('code_uniq', 'UNIQUE(code)', 'uma mensagem')]`"
+
+[series."18.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish_user,model_cantina_dish,base.group_user,1,1,1,1
+'''
+"cantina/models.py" = '''
+from odoo import api, fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    code = fields.Char(required=True)
+    name = fields.Char(required=True)
+
+    _code_uniq = 'UNIQUE(code)'
+
+    @api.depends('code', 'name')
+    def _compute_display_name(self):
+        self.display_name = f'{self.code} - {self.name}'
+'''
+
+[series."18.0".solution]
+"cantina/models.py" = '''
+from odoo import api, fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+    _sql_constraints = [
+        ('code_uniq', 'UNIQUE(code)', 'This code already exists.'),
+    ]
+
+    code = fields.Char(required=True)
+    name = fields.Char(required=True)
+
+    @api.depends('code', 'name')
+    def _compute_display_name(self):
+        for dish in self:
+            dish.display_name = f'{dish.code} - {dish.name}'
+'''
+
+[vars."19.0"]
+access = "ir.model.access.csv"
+form = "`_code_uniq = models.Constraint('UNIQUE(code)', 'a message')`"
+
+[vars_pt."19.0"]
+form = "`_code_uniq = models.Constraint('UNIQUE(code)', 'uma mensagem')`"
+
+[series."19.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish_user,model_cantina_dish,base.group_user,1,1,1,1
+'''
+"cantina/models.py" = '''
+from odoo import api, fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+    _sql_constraints = [
+        ('code_uniq', 'UNIQUE(code)', 'This code already exists.'),
+    ]
+
+    code = fields.Char(required=True)
+    name = fields.Char(required=True)
+
+    @api.depends('code', 'name')
+    def _compute_display_name(self):
+        self.display_name = f'{self.code} - {self.name}'
+'''
+
+[series."19.0".solution]
+"cantina/models.py" = '''
+from odoo import api, fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    code = fields.Char(required=True)
+    name = fields.Char(required=True)
+
+    _code_uniq = models.Constraint('UNIQUE(code)', 'This code already exists.')
+
+    @api.depends('code', 'name')
+    def _compute_display_name(self):
+        for dish in self:
+            dish.display_name = f'{dish.code} - {dish.name}'
+'''
+
+[vars."20.0"]
+access = "ir.access.csv"
+form = "`_code_uniq = models.Constraint('UNIQUE(code)', 'a message')`"
+
+[vars_pt."20.0"]
+form = "`_code_uniq = models.Constraint('UNIQUE(code)', 'uma mensagem')`"
+
+[series."20.0".starter]
+"cantina/security/ir.access.csv" = '''
+id,name,model_id,group_id/id,operation,domain
+dish_user,dish_user,cantina.dish,base.group_user,crud,
+'''
+"cantina/models.py" = '''
+from odoo import api, fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+    _sql_constraints = [
+        ('code_uniq', 'UNIQUE(code)', 'This code already exists.'),
+    ]
+
+    code = fields.Char(required=True)
+    name = fields.Char(required=True)
+
+    @api.depends('code', 'name')
+    def _compute_display_name(self):
+        self.display_name = f'{self.code} - {self.name}'
+'''
+
+[series."20.0".solution]
+"cantina/models.py" = '''
+from odoo import api, fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    code = fields.Char(required=True)
+    name = fields.Char(required=True)
+
+    _code_uniq = models.Constraint('UNIQUE(code)', 'This code already exists.')
+
+    @api.depends('code', 'name')
+    def _compute_display_name(self):
+        for dish in self:
+            dish.display_name = f'{dish.code} - {dish.name}'
+'''

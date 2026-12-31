@@ -1,0 +1,248 @@
+id = "withheld-at-source"
+task = "complete"
+title = "Withheld from the supplier"
+title_pt = "Retido ao fornecedor"
+points = 30
+difficulty = 4
+main = "cantina/data/template/account.tax-ao.csv"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 4
+timeout_secs = 900
+message = "A service of 100 000 costs 107 500 to pay now, and 6500 wait for the State."
+intro = "A negative tax, in a group of its own."
+intro_pt = "Um imposto negativo, num grupo só dele."
+instructions = '''
+The canteen pays a company for a service. It keeps 6.5% (Imposto Industrial) and gives it to the State. **Complete** the module:
+
+- in `account.tax.group-ao.csv`, a group `group_withheld` with the name `Retenções na fonte`, for Angola;
+- in `account.tax-ao.csv`, a tax `ret_ii` with the name `Retenção II 6.5%`: rate **−6.5**, for purchases, in the group `group_withheld`;
+- its `tax` lines go to `pgc_3491`, in the bills and in the credit notes.
+
+The tax `iva_purch_14` is an example with the four rows.
+'''
+instructions_pt = '''
+A cantina paga um serviço a uma empresa. Guarda 6,5% (Imposto Industrial) e entrega-os ao Estado. **Completa** o módulo:
+
+- no `account.tax.group-ao.csv`, um grupo `group_withheld` com o nome `Retenções na fonte`, para Angola;
+- no `account.tax-ao.csv`, um imposto `ret_ii` com o nome `Retenção II 6.5%`: taxa **−6.5**, para compras, no grupo `group_withheld`;
+- as linhas `tax` dele vão para a `pgc_3491`, nas facturas e nas notas de crédito.
+
+O imposto `iva_purch_14` é um exemplo com as quatro linhas.
+'''
+hints = [
+  { en = "Copy the four rows of `iva_purch_14` and change the first cells and the account.", pt = "Copia as quatro linhas do `iva_purch_14` e muda as primeiras células e a conta." },
+  { en = "The minus sign is in the rate, `-6.5`. The lines stay at 100.", pt = "O sinal menos está na taxa, `-6.5`. As linhas ficam a 100." },
+]
+explanation = '''
+The supplier receives 107 500, and 6500 are now a debt to the State in 34.9.1. The minus goes in the rate, and the repartition lines are the same as in any tax.
+'''
+tests = '''
+from odoo import Command
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company = cls.env['res.company'].create({
+            'name': 'Check', 'country_id': cls.env.ref('base.ao').id})
+        cls.env['account.chart.template'].try_loading('ao', cls.company, install_demo=False)
+        cls.env = cls.env(context=dict(cls.env.context, allowed_company_ids=cls.company.ids))
+
+    def _ref(self, name):
+        return self.env.ref('account.%s_%s' % (self.company.id, name))
+
+    def _move(self, kind, price, taxes):
+        partner = self.env['res.partner'].create({'name': 'Kilamba', 'country_id': self.env.ref('base.ao').id})
+        move = self.env['account.move'].create({
+            'move_type': kind, 'partner_id': partner.id, 'invoice_date': '2026-03-02',
+            'invoice_line_ids': [Command.create({
+                'name': 'Funge', 'price_unit': price, 'tax_ids': [Command.set(taxes.ids)]})],
+        })
+        move.action_post()
+        return move
+
+    def _entry(self, move):
+        return {line.account_id.code: (line.debit, line.credit) for line in move.line_ids}
+
+    def test_group(self):
+        group = self._ref('group_withheld')
+        self.assertEqual((group.name, group.country_id.code), ('Retenções na fonte', 'AO'))
+
+    def test_tax(self):
+        tax = self._ref('ret_ii')
+        self.assertEqual((tax.amount, tax.type_tax_use, tax.tax_group_id), (-6.5, 'purchase', self._ref('group_withheld')))
+
+    def test_bill(self):
+        entry = self._entry(self._move('in_invoice', 100000, self._ref('iva_purch_14') + self._ref('ret_ii')))
+        self.assertEqual(entry, {
+            '32121': (0, 107500), '21200': (100000, 0), '34523': (14000, 0), '34910': (0, 6500)})
+
+    def test_credit_note(self):
+        entry = self._entry(self._move('in_refund', 100000, self._ref('ret_ii')))
+        self.assertEqual(entry, {'32121': (93500, 0), '21200': (0, 100000), '34910': (6500, 0)})
+'''
+
+[starter]
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'category': 'Accounting/Localizations/Account Charts',
+    'countries': ['ao'],
+    'depends': ['account'],
+}
+'''
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/models/__init__.py" = '''
+from . import template_ao
+'''
+"cantina/data/template/account.account-ao.csv" = '''
+id,name,code,account_type,reconcile
+pgc_31121,Clientes,31121,asset_receivable,True
+pgc_32121,Fornecedores,32121,liability_payable,True
+pgc_4311,Banco,4311,asset_cash,False
+pgc_6131,Vendas,6131,income,False
+pgc_212,Compras,212,expense,False
+pgc_34531,IVA liquidado,34531,liability_current,False
+pgc_34523,IVA dedutível,34523,asset_current,False
+pgc_3491,Retenções a pagar,3491,liability_current,False
+'''
+"cantina/data/template/account.tax.group-ao.csv" = '''
+id,name,country_id
+group_14,IVA 14%,base.ao
+'''
+"cantina/data/template/account.tax-ao.csv" = '''
+id,name,amount,amount_type,type_tax_use,tax_group_id,repartition_line_ids/factor_percent,repartition_line_ids/repartition_type,repartition_line_ids/document_type,repartition_line_ids/account_id
+iva_purch_14,IVA 14% (compras),14,percent,purchase,group_14,100,base,invoice,
+,,,,,,100,tax,invoice,pgc_34523
+,,,,,,100,base,refund,
+,,,,,,100,tax,refund,pgc_34523
+'''
+
+[solution]
+"cantina/data/template/account.tax.group-ao.csv" = '''
+id,name,country_id
+group_14,IVA 14%,base.ao
+group_withheld,Retenções na fonte,base.ao
+'''
+"cantina/data/template/account.tax-ao.csv" = '''
+id,name,amount,amount_type,type_tax_use,tax_group_id,repartition_line_ids/factor_percent,repartition_line_ids/repartition_type,repartition_line_ids/document_type,repartition_line_ids/account_id
+iva_purch_14,IVA 14% (compras),14,percent,purchase,group_14,100,base,invoice,
+,,,,,,100,tax,invoice,pgc_34523
+,,,,,,100,base,refund,
+,,,,,,100,tax,refund,pgc_34523
+ret_ii,Retenção II 6.5%,-6.5,percent,purchase,group_withheld,100,base,invoice,
+,,,,,,100,tax,invoice,pgc_3491
+,,,,,,100,base,refund,
+,,,,,,100,tax,refund,pgc_3491
+'''
+
+[vars."18.0"]
+series_name = "18.0"
+
+[vars_pt."18.0"]
+
+[series."18.0".starter]
+"cantina/models/template_ao.py" = '''
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {
+            'code_digits': '5',
+            'property_account_receivable_id': 'pgc_31121',
+            'property_account_payable_id': 'pgc_32121',
+            'property_account_income_categ_id': 'pgc_6131',
+            'property_account_expense_categ_id': 'pgc_212',
+        }
+
+    @template('ao', 'res.company')
+    def _get_ao_res_company(self):
+        return {self.env.company.id: {
+            'account_fiscal_country_id': 'base.ao',
+            'bank_account_code_prefix': '4311',
+        }}
+'''
+
+[series."18.0".solution]
+
+[vars."19.0"]
+series_name = "19.0"
+
+[vars_pt."19.0"]
+
+[series."19.0".starter]
+"cantina/models/template_ao.py" = '''
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {
+            'code_digits': '5',
+            'property_account_receivable_id': 'pgc_31121',
+            'property_account_payable_id': 'pgc_32121',
+        }
+
+    @template('ao', 'res.company')
+    def _get_ao_res_company(self):
+        return {self.env.company.id: {
+            'account_fiscal_country_id': 'base.ao',
+            'bank_account_code_prefix': '4311',
+            'income_account_id': 'pgc_6131',
+            'expense_account_id': 'pgc_212',
+        }}
+'''
+
+[series."19.0".solution]
+
+[vars."20.0"]
+series_name = "20.0"
+
+[vars_pt."20.0"]
+
+[series."20.0".starter]
+"cantina/models/template_ao.py" = '''
+from odoo import models
+from odoo.addons.account.models.chart_template import template
+
+
+class AccountChartTemplate(models.AbstractModel):
+    _inherit = 'account.chart.template'
+
+    @template('ao')
+    def _get_ao_template_data(self):
+        return {
+            'code_digits': '5',
+        }
+
+    @template('ao', 'res.company')
+    def _get_ao_res_company(self):
+        return {self.env.company.id: {
+            'account_fiscal_country_id': 'base.ao',
+            'bank_account_code_prefix': '4311',
+            'receivable_account_id': 'pgc_31121',
+            'payable_account_id': 'pgc_32121',
+            'income_account_id': 'pgc_6131',
+            'expense_account_id': 'pgc_212',
+        }}
+'''
+
+[series."20.0".solution]

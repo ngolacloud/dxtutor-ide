@@ -1,0 +1,159 @@
+id = "shelves-in-order"
+task = "fix"
+title = "Shelves in the right order"
+title_pt = "Prateleiras pela ordem certa"
+points = 30
+difficulty = 2
+main = "cantina/__manifest__.py"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 3
+message = "The module installs with its two kinds and its three dishes."
+intro = "The records are all there, and the module does not install."
+intro_pt = "Os registos estão todos lá, e o módulo não se instala."
+instructions = '''
+The canteen brings two kinds and three dishes in CSV files, and the installation stops. **Fix** the module:
+
+- the files must be loaded in the right order;
+- every dish must point to a kind that exists: the Funge and the Muamba are main dishes, the Kissangua is a drink.
+
+Do not change the names, the prices or the external ids of the dishes.
+'''
+instructions_pt = '''
+A cantina traz dois tipos e três pratos em ficheiros CSV, e a instalação pára. **Corrige** o módulo:
+
+- os ficheiros têm de ser carregados pela ordem certa;
+- cada prato tem de apontar para um tipo que existe: o Funge e a Muamba são pratos principais, a Kissangua é uma bebida.
+
+Não mudes os nomes, os preços nem os ids externos dos pratos.
+'''
+hints = [
+  { en = "The error names one problem at a time. Fix it, run again, and read the next one.", pt = "O erro diz um problema de cada vez. Corrige-o, corre outra vez, e lê o seguinte." },
+  { en = "The kinds must exist before the dishes use them, and `kind_drinks` is not the id that is in the file.", pt = "Os tipos têm de existir antes de os pratos os usarem, e `kind_drinks` não é o id que está no ficheiro." },
+]
+explanation = '''
+Odoo loads the files in the order of `data`. A reference must point to a record that is already loaded, with exactly the same id.
+'''
+tests = '''
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    def test_kinds(self):
+        self.assertEqual(self.env.ref('cantina.kind_main').name, 'Main dish')
+        self.assertEqual(self.env.ref('cantina.kind_drink').name, 'Drink')
+        self.assertEqual(self.env['cantina.kind'].search_count([]), 2)
+
+    def test_dishes(self):
+        found = {d: self.env.ref('cantina.' + d) for d in ('funge', 'muamba', 'kissangua')}
+        self.assertEqual({k: (d.name, d.price) for k, d in found.items()}, {
+            'funge': ('Funge', 2500), 'muamba': ('Muamba', 3500), 'kissangua': ('Kissangua', 600)})
+        self.assertEqual(self.env['cantina.dish'].search_count([]), 3)
+
+    def test_kind_of_each_dish(self):
+        main, drink = self.env.ref('cantina.kind_main'), self.env.ref('cantina.kind_drink')
+        self.assertEqual(self.env.ref('cantina.funge').kind_id, main)
+        self.assertEqual(self.env.ref('cantina.muamba').kind_id, main)
+        self.assertEqual(self.env.ref('cantina.kissangua').kind_id, drink)
+'''
+
+[starter]
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'data/cantina.dish.csv',
+        'data/cantina.kind.csv',
+        'security/@@access@@',
+    ],
+}
+'''
+"cantina/models.py" = '''
+from odoo import fields, models
+
+
+class Dish(models.Model):
+    _name = 'cantina.dish'
+    _description = 'Dish'
+
+    name = fields.Char(required=True)
+    price = fields.Integer()
+    kind_id = fields.Many2one('cantina.kind')
+
+
+class Kind(models.Model):
+    _name = 'cantina.kind'
+    _description = 'Kind'
+
+    name = fields.Char(required=True)
+'''
+"cantina/data/cantina.dish.csv" = '''
+id,name,price,kind_id:id
+funge,Funge,2500,kind_main
+muamba,Muamba,3500,kind_main
+kissangua,Kissangua,600,kind_drinks
+'''
+"cantina/data/cantina.kind.csv" = '''
+id,name
+kind_main,Main dish
+kind_drink,Drink
+'''
+
+[solution]
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'data/cantina.kind.csv',
+        'data/cantina.dish.csv',
+        'security/@@access@@',
+    ],
+}
+'''
+"cantina/data/cantina.dish.csv" = '''
+id,name,price,kind_id:id
+funge,Funge,2500,kind_main
+muamba,Muamba,3500,kind_main
+kissangua,Kissangua,600,kind_drink
+'''
+
+[vars."18.0"]
+access = "ir.model.access.csv"
+
+[series."18.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish_user,model_cantina_dish,base.group_user,1,1,1,1
+kind_user,kind_user,model_cantina_kind,base.group_user,1,1,1,1
+'''
+
+[vars."19.0"]
+access = "ir.model.access.csv"
+
+[series."19.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+dish_user,dish_user,model_cantina_dish,base.group_user,1,1,1,1
+kind_user,kind_user,model_cantina_kind,base.group_user,1,1,1,1
+'''
+
+[vars."20.0"]
+access = "ir.access.csv"
+
+[series."20.0".starter]
+"cantina/security/ir.access.csv" = '''
+id,name,model_id,group_id/id,operation,domain
+dish_user,dish_user,cantina.dish,base.group_user,crud,
+kind_user,kind_user,cantina.kind,base.group_user,crud,
+'''

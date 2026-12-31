@@ -13,6 +13,7 @@ pub mod lesson;
 pub mod livecheck;
 pub mod manifest;
 pub mod model;
+pub mod odoolesson;
 pub mod odootest;
 pub mod podcmd;
 pub mod podlesson;

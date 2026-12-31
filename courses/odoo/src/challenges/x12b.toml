@@ -1,0 +1,153 @@
+id = "the-rate-of-that-day"
+task = "complete"
+title = "The rate of that day"
+title_pt = "A taxa daquele dia"
+points = 30
+difficulty = 3
+main = "cantina/models.py"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 4
+timeout_secs = 900
+message = "A payslip of the past uses the rate of the past, and a missing rate stops the work."
+intro = "The law changes in January, and December is still to pay."
+intro_pt = "A lei muda em Janeiro, e Dezembro ainda está por pagar."
+instructions = '''
+Each rate has a code and the day it starts: `since`. **Complete** `value_at(self, code, day)`:
+
+- it returns the `value` of the newest record of that code that had already started on that day;
+- the day `since` already counts;
+- when there is none, it raises a `UserError`, and the message has the code in it. Never return 0.
+'''
+instructions_pt = '''
+Cada taxa tem um código e o dia em que começa: `since`. **Completa** o `value_at(self, code, day)`:
+
+- devolve o `value` do registo mais novo desse código que já tinha começado nesse dia;
+- o próprio dia `since` já conta;
+- quando não há nenhum, lança um `UserError`, e a mensagem traz o código. Nunca devolvas 0.
+'''
+hints = [
+  { en = "Two conditions in `search`: the same code, and `since` not after the day.", pt = "Duas condições no `search`: o mesmo código, e o `since` não depois do dia." },
+  { en = "Order by `since desc` and keep one. An empty result is false: `if not found:`.", pt = "Ordena por `since desc` e fica com um. Um resultado vazio é falso: `if not found:`." },
+]
+explanation = '''
+A new rate is a new record, and the old one stays. That is why the payslip of December gives the same number when somebody prints it in March. And a missing rate stops with its name, because a silent 0 becomes a wrong salary.
+'''
+tests = '''
+from datetime import date
+
+from odoo.exceptions import UserError
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    def _at(self, *day):
+        return self.env['cantina.rate'].value_at('inss_worker', date(*day))
+
+    def test_each_date(self):
+        self.assertEqual([self._at(2026, 12, 31), self._at(2027, 1, 1), self._at(2030, 5, 5)], [3, 4, 4])
+
+    def test_the_order_does_not_matter(self):
+        self.env['cantina.rate'].create({'code': 'inss_worker', 'since': '2023-01-01', 'value': 2})
+        self.assertEqual([self._at(2022, 1, 1), self._at(2024, 1, 1), self._at(2028, 1, 1)], [3, 2, 4])
+
+    def test_missing(self):
+        with self.assertRaisesRegex(UserError, 'inss_ceiling'):
+            self.env['cantina.rate'].value_at('inss_ceiling', date(2026, 1, 1))
+
+    def test_too_early(self):
+        with self.assertRaises(UserError):
+            self._at(2000, 1, 1)
+'''
+
+[starter]
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'security/@@access@@',
+        'data/cantina.rate.csv',
+    ],
+}
+'''
+"cantina/data/cantina.rate.csv" = '''
+id,code,since,value
+inss_2019,inss_worker,2019-01-01,3
+inss_2027,inss_worker,2027-01-01,4
+boss_2019,inss_company,2019-01-01,8
+'''
+"cantina/models.py" = '''
+from odoo import fields, models
+from odoo.exceptions import UserError
+
+
+class Rate(models.Model):
+    _name = 'cantina.rate'
+    _description = 'Rate'
+
+    code = fields.Char(required=True)
+    since = fields.Date(required=True)
+    value = fields.Float()
+
+    def value_at(self, code, day):
+        return 0
+'''
+
+[solution]
+"cantina/models.py" = '''
+from odoo import fields, models
+from odoo.exceptions import UserError
+
+
+class Rate(models.Model):
+    _name = 'cantina.rate'
+    _description = 'Rate'
+
+    code = fields.Char(required=True)
+    since = fields.Date(required=True)
+    value = fields.Float()
+
+    def value_at(self, code, day):
+        found = self.search([('code', '=', code), ('since', '<=', day)], order='since desc', limit=1)
+        if not found:
+            raise UserError(self.env._('There is no %(code)s for %(day)s.', code=code, day=day))
+        return found.value
+'''
+
+[vars."18.0"]
+series_name = "18.0"
+access = """ir.model.access.csv"""
+
+[series."18.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+cantina_rate,cantina.rate,model_cantina_rate,base.group_user,1,1,1,1
+'''
+
+[vars."19.0"]
+series_name = "19.0"
+access = """ir.model.access.csv"""
+
+[series."19.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+cantina_rate,cantina.rate,model_cantina_rate,base.group_user,1,1,1,1
+'''
+
+[vars."20.0"]
+series_name = "20.0"
+access = """ir.access.csv"""
+
+[series."20.0".starter]
+"cantina/security/ir.access.csv" = '''
+id,name,model_id,group_id/id,operation,domain
+cantina_rate,cantina.rate,cantina.rate,base.group_user,crud,
+'''

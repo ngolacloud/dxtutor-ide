@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { NOTES, PENDING } from "../src/app/notes/registry";
 import { renderNotes } from "../src/app/notes/render";
+import type { FeatureText } from "../src/app/notes/types";
 import { bootApp } from "./harness";
 
 /* As notas para a documentação oficial (`docs/notes/NOTAS.md`) mantêm-se em dia sozinhas:
@@ -35,6 +36,18 @@ describe("notas para a documentação oficial", () => {
         expect(a.flow.length, `${f.id} › ${a.title}: flow`).toBeGreaterThan(0);
         expect(a.covers.length, `${f.id} › ${a.title}: covers`).toBeGreaterThan(0);
       }
+    }
+  });
+
+  it("cada nota tem o par em inglês (`notes.en.ts`), com as mesmas acções, passos e data", () => {
+    const en = Object.values(import.meta.glob<Record<string, FeatureText>>("../src/features/*/notes.en.ts", { eager: true })).flatMap((m) => Object.values(m));
+    const shape = (key: string, a: Pick<FeatureText["actions"][number], "where" | "howTo" | "flow" | "tips" | "limits">): string =>
+      `${key}: where ${a.where.length}, howTo ${a.howTo.length}, flow ${a.flow.length}, tips ${a.tips?.length ?? 0}, limits ${a.limits?.length ?? 0}`;
+    expect(en.map((f) => f.id).sort()).toEqual(NOTES.map((f) => f.id).sort());
+    for (const f of NOTES) {
+      const t = en.find((x) => x.id === f.id)!;
+      expect(t.updated, `${f.id}: muda o texto e a data das duas línguas`).toBe(f.updated);
+      expect(t.actions.map((a) => shape(a.key, a)), f.id).toEqual(f.actions.map((a) => shape(a.covers[0], a)));
     }
   });
 

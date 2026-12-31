@@ -326,6 +326,11 @@ fn check_course(
                             e(r, format!("{at}: {why}"));
                         }
                     }
+                    if tutor_core::odoolesson::applies(c) {
+                        for why in tutor_core::odoolesson::problems(c, s) {
+                            e(r, format!("{at}: {why}"));
+                        }
+                    }
                     if tutor_core::toolcheck::containerfile_language(&c.language) {
                         for why in tutor_core::podlesson::problems(c, s) {
                             e(r, format!("{at}: {why}"));

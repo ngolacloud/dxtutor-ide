@@ -1,0 +1,148 @@
+id = "the-right-bracket"
+task = "fix"
+title = "Everybody pays the first bracket"
+title_pt = "Toda a gente paga o primeiro escalão"
+points = 30
+difficulty = 3
+main = "cantina/models.py"
+install = ["cantina", "dxt_check"]
+test_tags = ["/dxt_check"]
+min_tests = 4
+timeout_secs = 900
+message = "Each salary pays the tax of its own bracket, with the numbers of the records."
+intro = "The director pays as little as the cook."
+intro_pt = "O director paga tão pouco como o cozinheiro."
+instructions = '''
+The table of the IRT is in records, and `tax` reads the wrong one. **Fix** `tax(self, taxable)`:
+
+- it uses the bracket with the **highest** `above` that is still **less than** `taxable`;
+- the tax is `fixed` + `rate`% of what goes over `above`, rounded to 2 places;
+- a salary that is not over any bracket pays 0;
+- no number of the law is written in the Python.
+'''
+instructions_pt = '''
+A tabela do IRT está em registos, e o `tax` lê o errado. **Corrige** o `tax(self, taxable)`:
+
+- usa o escalão com o **maior** `above` que ainda seja **menor do que** o `taxable`;
+- o imposto é o `fixed` + `rate`% do que passa do `above`, arredondado a 2 casas;
+- um salário que não passa de nenhum escalão paga 0;
+- nenhum número da lei fica escrito no Python.
+'''
+hints = [
+  { en = "`search` can filter, order and stop at the first one: `search([...], order='above desc', limit=1)`.", pt = "O `search` pode filtrar, ordenar e parar no primeiro: `search([...], order='above desc', limit=1)`." },
+  { en = "Exactly 150 000 is still exempt: compare with `<`, not `<=`.", pt = "150 000 certos ainda estão isentos: compara com `<`, e não com `<=`." },
+]
+explanation = '''
+The database finds the bracket, and the Python only does the sum. Next year the law changes, somebody edits the records, and this method stays the same.
+'''
+tests = '''
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestCheck(TransactionCase):
+
+    def test_each_bracket(self):
+        tax = self.env['cantina.bracket'].tax
+        self.assertEqual([tax(x) for x in (242500, 200000, 400000)], [38900.0, 20500.0, 68250.0])
+
+    def test_the_limits(self):
+        tax = self.env['cantina.bracket'].tax
+        self.assertEqual([tax(x) for x in (0, 100000, 150000)], [0, 0, 0])
+        self.assertEqual(tax(150001), 12500.16)
+
+    def test_records_rule(self):
+        self.env.ref('cantina.irt_4').rate = 50
+        self.assertEqual(self.env['cantina.bracket'].tax(400000), 99250.0)
+
+    def test_a_new_bracket(self):
+        self.env['cantina.bracket'].create({'above': 500000, 'fixed': 87250, 'rate': 20})
+        self.assertEqual(self.env['cantina.bracket'].tax(600000), 107250.0)
+'''
+
+[starter]
+"cantina/__init__.py" = '''
+from . import models
+'''
+"cantina/__manifest__.py" = '''
+{
+    'name': 'Cantina',
+    'author': 'dxtutor',
+    'license': 'LGPL-3',
+    'depends': ['base'],
+    'data': [
+        'security/@@access@@',
+        'data/cantina.bracket.csv',
+    ],
+}
+'''
+"cantina/data/cantina.bracket.csv" = '''
+id,above,fixed,rate
+irt_2,150000,12500,16
+irt_3,200000,31250,18
+irt_4,300000,49250,19
+'''
+"cantina/models.py" = '''
+from odoo import fields, models
+
+
+class Bracket(models.Model):
+    _name = 'cantina.bracket'
+    _description = 'IRT bracket'
+
+    above = fields.Float()
+    fixed = fields.Float()
+    rate = fields.Float()
+
+    def tax(self, taxable):
+        bracket = self.search([('above', '<=', taxable)], limit=1)
+        return round(bracket.fixed + taxable * bracket.rate / 100, 2)
+'''
+
+[solution]
+"cantina/models.py" = '''
+from odoo import fields, models
+
+
+class Bracket(models.Model):
+    _name = 'cantina.bracket'
+    _description = 'IRT bracket'
+
+    above = fields.Float()
+    fixed = fields.Float()
+    rate = fields.Float()
+
+    def tax(self, taxable):
+        bracket = self.search([('above', '<', taxable)], order='above desc', limit=1)
+        return round(bracket.fixed + (taxable - bracket.above) * bracket.rate / 100, 2)
+'''
+
+[vars."18.0"]
+series_name = "18.0"
+access = """ir.model.access.csv"""
+
+[series."18.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+cantina_bracket,cantina.bracket,model_cantina_bracket,base.group_user,1,1,1,1
+'''
+
+[vars."19.0"]
+series_name = "19.0"
+access = """ir.model.access.csv"""
+
+[series."19.0".starter]
+"cantina/security/ir.model.access.csv" = '''
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+cantina_bracket,cantina.bracket,model_cantina_bracket,base.group_user,1,1,1,1
+'''
+
+[vars."20.0"]
+series_name = "20.0"
+access = """ir.access.csv"""
+
+[series."20.0".starter]
+"cantina/security/ir.access.csv" = '''
+id,name,model_id,group_id/id,operation,domain
+cantina_bracket,cantina.bracket,cantina.bracket,base.group_user,crud,
+'''

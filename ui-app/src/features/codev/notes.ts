@@ -645,7 +645,7 @@ export const CODEV_NOTES: FeatureNotes = {
         "`dictation_start` arranca o gravador encontrado (`pw-record`, `parecord`, `arecord` ou `ffmpeg`) para um ficheiro temporário; `dictation_stop` pára-o, transcreve com o `whisper-cli` e apaga o ficheiro.",
         "Os programas procuram-se no `PATH` da tua shell de login, e no macOS também nas pastas do Homebrew.",
       ],
-      tips: ["Escolhe a língua em vez de «Automática»: em frases curtas a detecção falha.", "O microfone é o escolhido nas Definições do Sistema."],
+      tips: ["Por omissão o ditado é na língua da interface. Para falares noutra, escolhe-a em vez de «Automática»: em frases curtas a detecção falha.", "O microfone é o escolhido nas Definições do Sistema."],
       limits: [
         "Uma gravação com mais de 10 minutos é descartada.",
         "No macOS, sem permissão o microfone só dá silêncio: a caixa diz onde se permite, e é preciso voltar a abrir a app.",

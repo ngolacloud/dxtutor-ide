@@ -880,7 +880,7 @@ Falas e o texto aparece na caixa, no sítio do cursor, por enviar. Na app a grav
 
 **Dicas**
 
-- Escolhe a língua em vez de «Automática»: em frases curtas a detecção falha.
+- Por omissão o ditado é na língua da interface. Para falares noutra, escolhe-a em vez de «Automática»: em frases curtas a detecção falha.
 - O microfone é o escolhido nas Definições do Sistema.
 
 **Limites**
@@ -3641,12 +3641,12 @@ O curso oficial de Django 5.2 LTS: 9 unidades — vistas e URLs, modelos e migra
 
 **Onde:** Learning Track › «Choose what to learn» › «Frameworks & tools» › Kubernetes ou Delonix Engine
 
-Dois cursos de ferramentas em que se escreve YAML: o de Kubernetes (11 unidades, dos objectos e Pods ao Kustomize) e o do Delonix Engine 0.2.1 (9 unidades, dos manifestos e Pods aos ficheiros compose e a um projecto inteiro num Stack). Cada desafio é avaliado na tua máquina, sem cluster e sem tocar no motor de contentores.
+Dois cursos de ferramentas em que se escreve YAML: o de Kubernetes (18 unidades, das quais as 11 primeiras, dos objectos e Pods ao Kustomize, são sem cluster) e o do Delonix Engine 0.2.1 (9 unidades, dos manifestos e Pods aos ficheiros compose e a um projecto inteiro num Stack). Cada desafio é avaliado na tua máquina, sem cluster e sem tocar no motor de contentores.
 
 **Como usar**
 
 1. Escolhe o cartão Kubernetes ou Delonix Engine na secção «Frameworks & tools» e os níveis que queres.
-2. Lê os conceitos, escreve os drills linha a linha (o drill de YAML só confirma que o ficheiro se lê) e resolve os desafios: cada um é um pequeno projecto de ficheiros YAML.
+2. Abre a lição da unidade: muda os ficheiros e carrega em «Correr» para veres o que a ferramenta lê ou recusa. Depois resolve os desafios: cada um é um pequeno projecto de ficheiros YAML.
 3. Carrega em «Submit»: o resultado lista cada verificação, ✓ ou ✗, com o que se esperava e o que se encontrou.
 
 **Fluxo (por dentro)**

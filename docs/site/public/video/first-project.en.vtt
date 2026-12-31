@@ -1,0 +1,37 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:11.433
+Write a single request: what the app does and what each file contains.
+
+00:00:11.433 --> 00:00:14.510
+With no folder open, Co-Dev creates the project folder and opens it.
+
+00:00:14.510 --> 00:00:17.530
+The model runs on this machine. The waits are sped up.
+
+00:00:17.530 --> 00:00:26.580
+First it writes the requirement, with criteria you can check. Read it and accept.
+
+00:00:26.580 --> 00:00:34.830
+You let it link the work to the requirement, and only then comes the code.
+
+00:00:34.830 --> 00:00:42.497
+The tests for the function, written in front of you in the editor.
+
+00:00:42.497 --> 00:00:54.035
+Page, styles, screen and package.json: you accept each file.
+
+00:00:54.035 --> 00:01:02.313
+It runs the tests. One fails, because of rounding.
+
+00:01:02.313 --> 00:01:11.936
+It reads the error, fixes it and runs them again.
+
+00:01:11.936 --> 00:01:20.565
+Tests passing: seven files, ready to review in View diff.
+
+00:01:20.565 --> 00:01:27.065
+In the terminal, npm start.
+
+00:01:27.065 --> 00:01:40.365
+The finished app, running in dxtutor's own preview.
