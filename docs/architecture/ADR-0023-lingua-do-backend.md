@@ -1,0 +1,84 @@
+# ADR-0023 — O texto que nasce no Rust sai na língua da interface
+
+- **Estado:** proposto (2026-12-31); à espera do acordo do dono
+- **Data:** 2026-12-31
+- **Decisor:** responsável do projecto
+- **Relacionado:** ADR-0011 (os textos da página em catálogos), `docs/areas/ui-shell.md` («Textos por chave»),
+  `ui-app/src/app/i18n.ts`, `crates/tutor-agent/src/context.rs` (`ReplyLang`)
+
+## Contexto
+
+O dono pediu o inglês por omissão na IDE e na documentação, com o português de Angola completo. A página já o faz: os textos vêm
+de catálogos `en`/`ptAO`. O que nasce no Rust não: com a interface em inglês, um erro, um aviso do turno ou a razão de uma
+aprovação aparecem em português.
+
+Contagem de 2026-12-31 na `develop` (`76975646`): 1114 literais fora de testes têm acentos, «» ou palavras portuguesas. A
+separação foi feita por ficheiro e serve para dimensionar o trabalho; cada fatia confirma a sua lista.
+
+| O que são | Literais (aprox.) | O que se faz |
+|---|---|---|
+| Lidos pela pessoa: turno e sessão | 220 | tratar |
+| Lidos pela pessoa: Project, worktrees, autonomia, papéis | 215 | tratar |
+| Lidos pela pessoa: correr, testes, cursos, git, LSP | 100 | tratar |
+| Lidos pela pessoa: razões das permissões | 50 | tratar |
+| Lidos pela pessoa: `tutor-tui` e `tutor-cli` | 45 | fora (não é a IDE) |
+| Só para o modelo: prompts, descrições e respostas das ferramentas | 260 | não mudar |
+| Já em inglês (só têm «»), endereços, dados, pânicos | 230 | não mudar |
+
+Três factos condicionam a solução:
+
+- **Há código que lê o texto português.** O relatório do Project conta uma falha dos testes quando a nota da actividade começa por
+  «os testes falharam» (`tutor-board`, `project/reports.rs`), e a avaliação dos cursos procura «sem sandbox» num aviso
+  (`src-tauri/src/eval.rs`). A página já traduz três razões por expressão regular
+  (`reviewReason`, em `agent-chat.ts`). Traduzir sem tratar isto estraga as métricas sem erro nenhum.
+- **O registo de actividade fica gravado** e viaja no ficheiro do quadro, que a equipa partilha. Se for gravado como frase, fica
+  para sempre na língua de quem a escreveu.
+- **Quase todos os comandos devolvem o erro como `String`**, e a mesma frase vai para a página, a auditoria, o agente sem janela e,
+  às vezes, o modelo.
+
+## Decisão proposta
+
+A regra: **o que se diz no momento traduz-se no Rust; o que fica gravado guarda-se como código e parâmetros.**
+
+1. **O que se diz no momento** (erros, avisos do turno, razões das aprovações): catálogos no Rust, um por área, com `en` e `ptAO`
+   lado a lado. Um crate pequeno, `tutor-text`, dá a macro do catálogo e a língua actual, que nasce `en`. A página diz a língua ao
+   arrancar, num comando novo (`ui_language_set`); mudar de língua já recarrega a interface. Os erros continuam a ser `String`, por isso
+   nenhum comando muda de assinatura.
+2. **O que fica gravado** (a actividade do Project): a nota passa a guardar um código e os parâmetros, e o texto vive nos catálogos
+   da página. Uma nota antiga, sem código, mostra-se como foi escrita. Os relatórios passam a ler o código e continuam a
+   reconhecer as notas antigas.
+3. **O que só o modelo lê** não muda: alterar um prompt ou a resposta de uma ferramenta muda o comportamento do agente e pede uma medição.
+   Quando a mesma frase vai aos dois, segue a língua da interface.
+4. **Código nenhum decide pelo texto.** Onde hoje se compara uma frase, passa a haver um código.
+
+### Porque não código e parâmetros em tudo
+
+É o mais puro e foi a primeira ideia. Obriga a mudar o tipo do erro em centenas de comandos, e o agente sem janela, a auditoria e o
+modelo continuam a precisar de uma frase no Rust: ficavam duas cópias de cada texto, uma em cada lado. Só compensa onde o texto
+sobrevive ao momento.
+
+## Fatias
+
+Uma por PR. Cada uma leva um teste que falha se um texto do catálogo não tiver as duas línguas ou os mesmos parâmetros, e outro que corre
+o fluxo em inglês e não encontra português.
+
+| Id | O quê | Estado |
+|---|---|---|
+| T1 | `/plan`, `/revert`, `/resume` e `/commands`; não depende desta decisão | em PR #703 |
+| T2 | O `tutor-text`, a língua dada pela página, e a primeira área: as razões das permissões (`permissions/`, `hunk_gate.rs`), com o fim do `reviewReason` | por fazer |
+| T3 | Os avisos e os erros da sessão e do turno (`codev_agent*`, `agent.rs`, `checkpoint.rs`) | por fazer |
+| T4 | A actividade do Project em código e parâmetros, e os relatórios a lerem o código | por fazer |
+| T5 | Os erros e o que falta para Ready (`tutor-board`, `board*.rs`, `roles.rs`) | por fazer |
+| T6 | Worktrees, autonomia, revisão, MCP, hooks e agentes da conta | por fazer |
+| T7 | Git, correr, testes, cursos, LSP e PairCode | por fazer |
+| T8 | Uma porta no `arch:check`: um literal português novo no Rust fora dos catálogos e da lista do modelo reprova; a lista só encolhe | por fazer |
+
+## Âmbito
+
+Fora: os prompts do modelo, a `tutor-tui` e a `tutor-cli`, os registos internos e as notas de actividade já gravadas.
+
+## Riscos
+
+- **Testes que comparam frases portuguesas.** Passam a comparar o inglês, a língua por omissão, na fatia que muda o texto.
+- **A língua actual é uma só por processo.** Chega, porque a IDE tem uma interface; os testes recebem a língua por argumento.
+- **Uma versão antiga da app lê um quadro com notas em código.** A nota leva também a frase em inglês, que a versão antiga mostra.
