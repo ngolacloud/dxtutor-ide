@@ -115,6 +115,13 @@ verificações ou dos critérios torna a revisão velha (`stale_*`); sem verific
   correu) e o `overall` tem de bater com os critérios; o que falha volta-lhe. Sem veredicto depois de lhe pedir duas
   vezes = `failed`. Provedor e modelo: os do Co-Dev (`services.codevReview`). Tudo em `integration_reviews`
   (migração 19) com as pontas, o commit e a árvore.
+- **O revisor procura defeitos (ADR-0021 R1).** O `review_verdict` exige também `findings` (`[]` quando nada; ≤ 30):
+  gravidade, tipo (`bug`, `gap`, `test`, `design`), ficheiro e linhas verificados no candidato, o que está errado, o
+  cenário. `high` só num `bug` ou `gap` e com cenário (`integration::review_findings`); fecha a porta (código `defects`),
+  pára a autonomia, e o «Process» da issue di-lo (`DEFECT_HIGH`). Os outros só se mostram, no painel e no corpo do PR. Um
+  veredicto de antes tem `findings: None`: não bloqueia e o painel diz que ninguém procurou. Esforço alto e 40 passos.
+  Testes: `cargo test -p tutor-board integration`, `cargo test -p dxtutor-ide codev_review codev_autonomy`,
+  `tests/integration.test.ts` e o passo `reviewFindings` do auto-teste (o `gemini` falso a rever).
 - **O revisor num agente da conta (ADR-0010 G2c, `codev_review/account.rs`):** com `account`, o plano aprovado ganha a
   linha do comando exacto do agente e só o `request_on_account` o corre; o agente corre na worktree temporária SÓ de
   leitura (`acp_host::start_reviewer`, `Wires.read_only`: escritas e permissões recusadas pelo anfitrião, auditadas)

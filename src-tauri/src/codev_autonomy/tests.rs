@@ -422,6 +422,35 @@ fn a_high_security_finding_stops_before_the_integration() {
     assert_eq!(head(&w), before);
 }
 
+/// R1 (ADR-0021): so does a high bug.
+#[test]
+fn a_high_bug_stops_before_the_integration() {
+    let w = World::new();
+    w.approve();
+    delegate(&w, &["review", "integrate"]);
+    let mut v = all_met();
+    v["findings"] = json!([{"severity": "high", "kind": "gap", "file": "src/pay.rs", "lines": "1",
+        "issue": "a refused card is not handled", "scenario": "the bank refuses: the cart shows as paid"}]);
+    let r = rig(&w, Some(vec![verdict_call("v1", v), say("done")]));
+    let before = head(&w);
+    let s = review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished).unwrap();
+    assert_eq!(
+        (s.code.as_str(), s.detail.as_str()),
+        ("defects", "gap src/pay.rs:1")
+    );
+    assert_eq!(
+        events(&w),
+        vec![
+            ev("review", "started", "requested"),
+            ev("review", "stopped", "defects")
+        ]
+    );
+    // even asked directly, the gate refuses
+    let s = integrate_now(&r.rt, &w.at(), &w.key, Trigger::FunctionalApproved).unwrap();
+    assert_eq!(s.code, "defects");
+    assert_eq!(head(&w), before);
+}
+
 /// S4a: a high finding of the enforced analysis stops it before the reviewer (it never accepts a risk); once a
 /// person accepts the risk and asks the review again, the integration goes on.
 #[test]

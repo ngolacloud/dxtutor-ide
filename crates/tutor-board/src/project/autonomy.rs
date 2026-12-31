@@ -333,6 +333,22 @@ pub fn pr_body(i: &BodyInput) -> String {
                 ));
             }
             s.push('\n');
+            // R1: what the reviewer found that does not stop the integration, for whoever merges
+            let notes = v.findings.as_deref().unwrap_or_default();
+            if !notes.is_empty() {
+                s.push_str("Findings that do not block:\n\n");
+                for f in notes {
+                    s.push_str(&format!(
+                        "- **{} {}** `{}:{}` — {}\n",
+                        f.severity,
+                        f.kind,
+                        cell(&f.file),
+                        f.lines,
+                        cell(&f.issue)
+                    ));
+                }
+                s.push('\n');
+            }
         }
         None => s.push_str("### 2. Co-Dev reviewer — no verdict\n\n"),
     }

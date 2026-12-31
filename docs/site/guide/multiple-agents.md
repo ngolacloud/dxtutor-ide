@@ -11,7 +11,7 @@ In a git repository, each additional Co-Dev works in a worktree: a copy of the p
 At the end, **Review & integrate** lets you merge the work into the main branch only when:
 
 1. the required checks passed on that code;
-2. the reviewer confirmed each acceptance criterion;
+2. the reviewer confirmed each acceptance criterion and found no serious defect;
 3. someone approved the result.
 
 See [Review and integrate](/reference/actions/integration).
