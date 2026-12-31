@@ -585,8 +585,22 @@ const MIGRATIONS: &[&str] = &[
         at     INTEGER NOT NULL
     );
     CREATE INDEX idx_finding_issues ON finding_issues(root, kind, file);",
-    // 29 — what each turn of an agent cost and how it ended (`project::turns`, «Cost & quality»): the Co-Dev's and
-    // the ones of the agents of the person's account. The earlier turns are not here: nothing recorded their outcome. `IF NOT EXISTS`: see [`finish_early_27`].
+    // 29 — ADR-0021 R3: the switch of the Co-Dev reviewer (`scope`: `project`, with an empty target, or `sprint`;
+    // no row: on, or as the project), and the review a person gave of a candidate in its place (`null`: none).
+    "CREATE TABLE reviewer_switch (
+        root   TEXT NOT NULL,
+        scope  TEXT NOT NULL,
+        target TEXT NOT NULL,
+        on_    INTEGER NOT NULL,
+        by     TEXT NOT NULL,
+        at     INTEGER NOT NULL,
+        reason TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (root, scope, target)
+    );
+    ALTER TABLE integration_reviews ADD COLUMN person TEXT NOT NULL DEFAULT 'null';",
+    // 30 — what each turn of an agent cost and how it ended (`project::turns`, «Cost & quality»): the Co-Dev's and
+    // the ones of the agents of the person's account. The earlier turns are not here: nothing recorded their outcome.
+    // `IF NOT EXISTS`: see [`finish_early_turns`].
     "CREATE TABLE IF NOT EXISTS agent_turns (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,
         root        TEXT NOT NULL,
@@ -653,7 +667,7 @@ pub fn migrate(conn: &mut Connection) -> Result<(), String> {
         if v == 1 {
             set_legacy_aside(&tx).map_err(|e| format!("migration 1 (legacy board): {e}"))?;
         }
-        finish_early_27(&tx, from).map_err(|e| format!("migration 27: {e}"))?;
+        finish_early_turns(&tx, from).map_err(|e| format!("migration {from}: {e}"))?;
         tx.execute_batch(sql)
             .map_err(|e| format!("migration {v}: {e}"))?;
         if v == 1 {
@@ -669,10 +683,10 @@ pub fn migrate(conn: &mut Connection) -> Result<(), String> {
     Ok(())
 }
 
-/// A store opened on 2026-12-31 by a build from before the merge has `agent_turns` as its version 27, and not the column
-/// the real 27 adds: it gets the column here, and keeps its turns.
-fn finish_early_27(tx: &rusqlite::Transaction, from: u32) -> rusqlite::Result<()> {
-    if !(27..29).contains(&from) || !has_table(tx, "agent_turns")? {
+/// The builds of the branch that brought `agent_turns` had it as version 27, then 29, before the merge moved it to the
+/// end. A store one of them opened counts versions it does not have: it gets those here, and keeps its turns.
+fn finish_early_turns(tx: &rusqlite::Transaction, from: u32) -> rusqlite::Result<()> {
+    if !(27..30).contains(&from) || !has_table(tx, "agent_turns")? {
         return Ok(());
     }
     let said: bool = tx.query_row(
@@ -680,10 +694,16 @@ fn finish_early_27(tx: &rusqlite::Transaction, from: u32) -> rusqlite::Result<()
         [],
         |r| r.get(0),
     )?;
-    if said {
-        return Ok(());
+    for (v, there) in [
+        (27, said),
+        (28, has_table(tx, "review_returns")?),
+        (29, has_table(tx, "reviewer_switch")?),
+    ] {
+        if v <= from && !there {
+            tx.execute_batch(MIGRATIONS[v as usize - 1])?;
+        }
     }
-    tx.execute_batch(MIGRATIONS[26])
+    Ok(())
 }
 
 fn has_table(tx: &rusqlite::Transaction, name: &str) -> rusqlite::Result<bool> {
@@ -806,39 +826,48 @@ mod tests {
     /// A base at schema 15 (before the sprint history) gains it without back-filling: the
     /// project records from the migration on, its sprints have no start or close recorded.
     #[test]
-    fn a_store_whose_27_was_the_turns_gets_the_column_and_keeps_them() {
-        for opened_by_develop in [false, true] {
+    fn a_store_that_had_the_turns_early_gets_what_it_misses_and_keeps_them() {
+        let undo = [
+            "ALTER TABLE activity DROP COLUMN said;",
+            "DROP TABLE review_returns; DROP TABLE finding_issues;",
+            "DROP TABLE reviewer_switch; ALTER TABLE integration_reviews DROP COLUMN person;",
+        ];
+        // (the version the store says, the ones it misses): the branch's 27, the same after a `develop` ran 28 or 28
+        // and 29 on it, and the branch's 29
+        for (says, misses) in [
+            (27, vec![0, 1, 2]),
+            (28, vec![0, 2]),
+            (29, vec![0]),
+            (29, vec![2]),
+        ] {
             let mut c = Connection::open_in_memory().unwrap();
             migrate(&mut c).unwrap();
             let shape = |c: &Connection| -> Vec<String> {
-                c.prepare("SELECT name FROM pragma_table_info('activity') UNION ALL SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY 1")
-                    .unwrap()
-                    .query_map([], |r| r.get(0))
-                    .unwrap()
-                    .map(Result::unwrap)
-                    .collect()
+                c.prepare(
+                    "SELECT m.name || '.' || i.name FROM sqlite_master m, pragma_table_info(m.name) i
+                     WHERE m.type = 'table' ORDER BY 1",
+                )
+                .unwrap()
+                .query_map([], |r| r.get(0))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect()
             };
             let whole = shape(&c);
-            // as that build left it; then, perhaps, a `develop` that saw a 27 and only ran the 28
             c.execute_batch(
-                "ALTER TABLE activity DROP COLUMN said;
-                 INSERT INTO agent_turns (root, at, session, agent, model, effort, mode, outcome, tokens_in, tokens_out,
+                "INSERT INTO agent_turns (root, at, session, agent, model, effort, mode, outcome, tokens_in, tokens_out,
                      cache_read, cache_write, cost_source, accepted, rejected, checks, repairs)
                  VALUES ('/p', 1, 's', 'a', 'm', '', '', 'done', 1, 1, 0, 0, '', 0, 0, '', 0);",
             )
             .unwrap();
-            let left = if opened_by_develop {
-                28
-            } else {
-                c.execute_batch("DROP TABLE review_returns; DROP TABLE finding_issues;")
-                    .unwrap();
-                27
-            };
-            c.execute("DELETE FROM schema_version WHERE version > ?1", [left])
+            for m in misses {
+                c.execute_batch(undo[m]).unwrap();
+            }
+            c.execute("DELETE FROM schema_version WHERE version > ?1", [says])
                 .unwrap();
             migrate(&mut c).unwrap();
             assert_eq!(current(&c).unwrap(), SCHEMA_VERSION);
-            assert_eq!(shape(&c), whole);
+            assert_eq!(shape(&c), whole, "from {says}");
             let turns: u32 = c
                 .query_row("SELECT count(*) FROM agent_turns", [], |r| r.get(0))
                 .unwrap();
@@ -1045,7 +1074,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(r, "[]");
-        assert_eq!(SCHEMA_VERSION, 29);
+        assert_eq!(SCHEMA_VERSION, 30);
     }
 
     #[test]

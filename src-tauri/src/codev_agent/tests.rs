@@ -1885,7 +1885,7 @@ for line in sys.stdin:
         "{notices:?}"
     );
     assert!(
-        notices.iter().any(|n| n.contains("precisa de «pr»")),
+        notices.iter().any(|n| n.contains("needs \"pr\"")),
         "{notices:?}"
     );
     assert!(

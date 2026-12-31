@@ -84,6 +84,7 @@ fn reviewed() -> Review {
             security: vec![],
             findings: None,
         }),
+        person: None,
         reviewer: Some("m".into()),
         tokens_in: 1,
         tokens_out: 1,
@@ -113,6 +114,7 @@ struct World {
     functional: Option<FunctionalApproval>,
     functional_criteria: Option<Vec<String>>,
     accepted: Vec<String>,
+    reviewer_on: bool,
 }
 
 impl World {
@@ -127,6 +129,7 @@ impl World {
             functional: Some(approval()),
             functional_criteria: Some(criteria()),
             accepted: vec![],
+            reviewer_on: true,
         }
     }
     fn gate(&self) -> Gate {
@@ -140,6 +143,7 @@ impl World {
             functional: self.functional.as_ref(),
             functional_criteria: self.functional_criteria.as_deref(),
             accepted: &self.accepted,
+            reviewer_on: self.reviewer_on,
         })
     }
 }
@@ -217,6 +221,7 @@ fn a_tip_that_moved_after_a_green_run_makes_the_review_stale() {
             functional: w.functional.as_ref(),
             functional_criteria: w.functional_criteria.as_deref(),
             accepted: &w.accepted,
+            reviewer_on: true,
         }
     });
     assert_eq!(g.checks.code, "tips");
@@ -902,4 +907,69 @@ fn an_integration_walks_the_issue_towards_done_by_the_normal_rules() {
         .links
         .iter()
         .any(|l| l.kind == "commit" && l.reference == "c1"));
+}
+
+/* ───── ADR-0021 R3: with the reviewer off, a person's review ───── */
+
+fn by_person(approved: Option<bool>) -> World {
+    let mut w = World::good();
+    w.reviewer_on = false;
+    let r = w.review.as_mut().unwrap();
+    r.verdict = None;
+    r.reviewer = None;
+    r.state = if approved.is_some() {
+        "reviewed"
+    } else {
+        "awaiting_person"
+    }
+    .into();
+    r.person = approved.map(|approved| crate::project::reviewer::PersonReview {
+        by: "Rui".into(),
+        at: 6,
+        approved,
+        note: "why".into(),
+    });
+    w
+}
+
+#[test]
+fn with_the_reviewer_off_only_a_persons_approval_opens_the_gate() {
+    let g = by_person(None).gate();
+    assert!(g.checks.ok && !g.ok);
+    assert_eq!(g.reviewer.code, "awaiting_person");
+    let g = by_person(Some(false)).gate();
+    assert!(!g.ok);
+    assert_eq!(g.reviewer.code, "person_refused");
+    assert_eq!(g.reviewer.items, ["Rui", "why"]);
+    let g = by_person(Some(true)).gate();
+    assert!(g.ok);
+    assert_eq!(g.reviewer.items, ["Rui"]);
+}
+
+#[test]
+fn a_persons_review_is_of_that_commit_and_those_criteria() {
+    let mut w = by_person(Some(true));
+    w.now.head = "h2".into();
+    assert_eq!(w.gate().reviewer.code, "stale");
+    let mut w = by_person(Some(true));
+    w.criteria[0].push('!');
+    assert_eq!(w.gate().reviewer.code, "stale_criteria");
+    let mut w = by_person(Some(true));
+    w.review.as_mut().unwrap().checks[0].exit = Some(1);
+    assert!(!w.gate().ok, "a person never replaces the checks");
+}
+
+#[test]
+fn a_review_counts_only_for_the_switch_it_was_made_with() {
+    let mut w = by_person(Some(true));
+    w.reviewer_on = true;
+    assert_eq!(w.gate().reviewer.code, "turned_on");
+    assert!(!w.gate().ok);
+    let mut w = World::good();
+    w.reviewer_on = false;
+    assert_eq!(w.gate().reviewer.code, "turned_off");
+    assert!(!w.gate().ok);
+    // what was integrated stays as it was
+    w.review.as_mut().unwrap().state = "integrated".into();
+    assert_eq!(w.gate().reviewer.code, "ok");
 }

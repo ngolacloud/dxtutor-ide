@@ -404,7 +404,7 @@ Fase 10a (Orca/Cursor/T3 só como referência): o painel dos agentes agendados d
 ## O custo e a qualidade dos agentes (`ui-app/src/features/costs/`, `src-tauri/src/agent_turns.rs`, 2026-12-31)
 
 O separador «Agents: cost and quality» diz, por agente e modelo, os turnos, os tokens, o custo, os turnos certos à primeira
-e o retrabalho. Os dados são os do projecto aberto, na tabela `agent_turns` (migração 29), nos últimos 7, 30 ou 90 dias.
+e o retrabalho. Os dados são os do projecto aberto, na tabela `agent_turns` (migração 30), nos últimos 7, 30 ou 90 dias.
 - **Um turno conta-se uma vez**, com os sub-agentes dele dentro. Escreve-o o `codev_agent/turn.rs` (o Co-Dev) e o
   `acp_host.rs::keep_turn` (os agentes da conta da pessoa).
 - **Certo à primeira** é o turno que escreveu código sem blocos recusados, reparações, verificações a falhar nem reposição.

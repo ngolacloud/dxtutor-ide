@@ -71,16 +71,14 @@ pub fn integrate_as(
     let gate = gate_of(&f, is_running(at, key));
     let review = match (&f.review, gate.ok) {
         (Some(r), true) => r.clone(),
-        _ => return Err(format!("the gate does not hold: {}", gate_text(&gate))),
+        _ => return Err(crate::codev_review::text::gate_shut(gate_text(&gate))),
     };
     let tips = f.tips.clone()?;
     at.learn();
     let session = session_of(&at.board, key);
     let plan = integrate_plan(db, wbase, at, key, &review, &session);
     if plan != command.trim() {
-        return Err(format!(
-            "the integration changed since the approval: it is now\n{plan}"
-        ));
+        return Err(crate::codev_review::text::integration_changed(&plan));
     }
     let scope = format!(
         "integrate {key} · {} into {} ({})",
@@ -97,7 +95,7 @@ pub fn integrate_as(
         "sent",
         None,
     )
-    .map_err(|e| format!("not done: the audit log did not record it ({e})"))?;
+    .map_err(|e| crate::board::text::audit_failed(&e))?;
     let fail = |e: String| {
         let _ = audit_as(
             db,
@@ -116,7 +114,7 @@ pub fn integrate_as(
     let dir = top.as_path();
     let snap =
         tutor_eval::gitwork::undo_snapshot(dir, &format!("integrate {key} into {}", tips.target))
-            .map_err(|e| fail(format!("no undo snapshot, nothing done: {e}")))?;
+            .map_err(|e| fail(crate::codev_review::text::no_undo(&e)))?;
     let scan_scope = tutor_protect::scan::Scope::Between(&review.tips.base, &review.candidate);
     match &by {
         By::Human { .. } => {
@@ -146,7 +144,7 @@ pub fn integrate_as(
     let who = match &by {
         By::Human { .. } => actor(&at.board),
         By::Delegation { id, granted_by, .. } => {
-            format!("{AUTONOMY_ACTOR} — delegação #{id} de {granted_by}")
+            format!("{AUTONOMY_ACTOR} — delegation #{id} from {granted_by}")
         }
     };
     let state = store(db)?
@@ -159,12 +157,7 @@ pub fn integrate_as(
             &commit,
             &tips.target,
         )
-        .map_err(|e| {
-            format!(
-                "integrated as {commit}, but the Project did not record it: {}",
-                e.message
-            )
-        })?;
+        .map_err(|e| crate::codev_review::text::integrated_unrecorded(&commit, &e.message))?;
     // phase 3: the issue's Co-Dev worktree goes if it is clean (an open session closes it itself)
     let (mut removed, mut kept) = (false, vec![]);
     if session.is_none() {

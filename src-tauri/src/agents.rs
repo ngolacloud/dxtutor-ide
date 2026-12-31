@@ -10,6 +10,8 @@
 //!   (apart from the Co-Devs'), on a NEW branch `agent/<key>`: [`next_key`] never reuses a key whose
 //!   worktree or branch exists, so two agents never share a branch and an old branch is never taken over.
 
+pub(crate) mod text;
+
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -300,7 +302,7 @@ pub const OWN_PREFIX: &str = "own-";
 pub fn spec(id: &str) -> Result<&'static AgentSpec, String> {
     all()
         .find(|s| s.id == id)
-        .ok_or_else(|| format!("unknown agent: {id:?}"))
+        .ok_or_else(|| crate::agents::text::unknown_agent(format_args!("{id:?}")))
 }
 
 /// An agent of the catalogue and where it was found.
@@ -455,9 +457,9 @@ pub fn login_command(agent: &str, path: &str) -> Result<(PathBuf, Vec<String>, S
     let s = spec(agent)?;
     let args = s
         .login
-        .ok_or_else(|| format!("{} has no sign-in that dxtutor can open", s.label))?;
+        .ok_or_else(|| crate::agents::text::no_login(s.label))?;
     let program = find_on(path, s.program)
-        .ok_or_else(|| format!("{} is not installed: {}", s.label, s.install))?;
+        .ok_or_else(|| crate::agents::text::not_installed(s.label, s.install))?;
     let args: Vec<String> = args.iter().map(|x| x.to_string()).collect();
     let shown = std::iter::once(program.display().to_string())
         .chain(args.iter().cloned())
@@ -522,7 +524,9 @@ pub fn check_agent_key(key: &str) -> Result<(), String> {
     if ok {
         Ok(())
     } else {
-        Err(format!("not an agent worktree: {key:?}"))
+        Err(crate::agents::text::not_agent_worktree(format_args!(
+            "{key:?}"
+        )))
     }
 }
 

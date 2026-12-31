@@ -130,8 +130,8 @@ use commands::codev_autonomy::{
 };
 use commands::codev_review::{
     codev_review_accept_risk, codev_review_cancel, codev_review_integrate,
-    codev_review_open_issues, codev_review_request, codev_review_return, codev_review_revoke_risk,
-    codev_review_state, project_issue_process,
+    codev_review_open_issues, codev_review_person, codev_review_request, codev_review_return,
+    codev_review_revoke_risk, codev_review_state, codev_reviewer_set, project_issue_process,
 };
 use commands::codev_worktree::{
     codev_claims, codev_worktree_commit, codev_worktree_create, codev_worktree_file,
@@ -632,6 +632,8 @@ pub fn run() {
             codev_review_request,
             codev_review_cancel,
             codev_review_integrate,
+            codev_reviewer_set,
+            codev_review_person,
             codev_review_accept_risk,
             codev_review_revoke_risk,
             codev_review_return,

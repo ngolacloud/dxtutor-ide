@@ -103,7 +103,7 @@ impl Verifier {
         if by_tool.is_empty() {
             if !self.told_none.swap(true, Ordering::SeqCst) {
                 host.engine(&AgentEvent::Notice {
-                    text: "Sem testes nem lint detectados neste projecto: as alterações ficaram por verificar.".into(),
+                    text: crate::codev_agent::text::no_checks(),
                 });
             }
             return Next::Done;
@@ -123,7 +123,7 @@ impl Verifier {
             let checks: Vec<Check> = by_tool
                 .iter()
                 .filter(|(c, _)| last.get(c) == Some(&false))
-                .map(|(c, _)| not_run(c, "falhou na última verificação", false))
+                .map(|(c, _)| not_run(c, &crate::agents::text::failed_before(), false))
                 .collect();
             host.note(verify::left_failing(&checks));
             status(ValidationStatus::Failed, checks);

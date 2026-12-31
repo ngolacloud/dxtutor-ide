@@ -130,6 +130,12 @@ fn decision(stdout: &str) -> Option<(String, String)> {
     Some((d, v["reason"].as_str().unwrap_or_default().to_string()))
 }
 
+/// The notice of a hook that failed.
+fn failed(event: &str, h: &Compiled, code: Option<i32>, err: &str) -> String {
+    let code = code.map_or_else(crate::text::hook_no_code, |c| c.to_string());
+    crate::text::hook_failed(event, &h.command, code, err.trim())
+}
+
 fn compile(defs: Vec<HookDef>) -> Result<Vec<Compiled>, String> {
     defs.into_iter()
         .map(|d| {
@@ -138,7 +144,7 @@ fn compile(defs: Vec<HookDef>) -> Result<Vec<Compiled>, String> {
             } else {
                 Some(
                     Regex::new(&format!("^(?:{})$", d.matcher))
-                        .map_err(|e| format!("match inválido «{}»: {e}", d.matcher))?,
+                        .map_err(|e| crate::text::hook_bad_match(&d.matcher, &e))?,
                 )
             };
             Ok(Compiled {
@@ -253,11 +259,7 @@ impl Hooks {
                     _ => {}
                 },
                 Some(2) => return (PreOutcome::Block(err.trim().to_string()), notes),
-                c => notes.push(format!(
-                    "hook pre_tool «{}» terminou com {c:?}: {}",
-                    h.command,
-                    err.trim()
-                )),
+                c => notes.push(failed("pre_tool", h, c, &err)),
             }
         }
         (verdict, notes)
@@ -273,11 +275,7 @@ impl Hooks {
             match code {
                 Some(0) if !out.trim().is_empty() => context.push(out.trim().to_string()),
                 Some(0) => {}
-                c => notes.push(format!(
-                    "hook session_start «{}» terminou com {c:?}: {}",
-                    h.command,
-                    err.trim()
-                )),
+                c => notes.push(failed("session_start", h, c, &err)),
             }
         }
         ((!context.is_empty()).then(|| context.join("\n\n")), notes)
@@ -293,11 +291,7 @@ impl Hooks {
                 Some(2) => return (PromptOutcome::Block(err.trim().to_string()), notes),
                 Some(0) if !out.trim().is_empty() => context.push(out.trim().to_string()),
                 Some(0) => {}
-                c => notes.push(format!(
-                    "hook prompt_submit «{}» terminou com {c:?}: {}",
-                    h.command,
-                    err.trim()
-                )),
+                c => notes.push(failed("prompt_submit", h, c, &err)),
             }
         }
         (
@@ -321,11 +315,7 @@ impl Hooks {
             match code {
                 Some(0) => {}
                 Some(2) => feedback.push(err.trim().to_string()),
-                c => notes.push(format!(
-                    "hook post_tool «{}» terminou com {c:?}: {}",
-                    h.command,
-                    err.trim()
-                )),
+                c => notes.push(failed("post_tool", h, c, &err)),
             }
         }
         ((!feedback.is_empty()).then(|| feedback.join("\n")), notes)
@@ -345,11 +335,7 @@ impl Hooks {
             match code {
                 Some(0) => {}
                 Some(2) => feedback.push(err.trim().to_string()),
-                c => notes.push(format!(
-                    "hook subagent_stop «{}» terminou com {c:?}: {}",
-                    h.command,
-                    err.trim()
-                )),
+                c => notes.push(failed("subagent_stop", h, c, &err)),
             }
         }
         ((!feedback.is_empty()).then(|| feedback.join("\n")), notes)
@@ -366,11 +352,7 @@ impl Hooks {
                 Some(2) => return (PromptOutcome::Block(err.trim().to_string()), notes),
                 Some(0) if !out.trim().is_empty() => keep.push(out.trim().to_string()),
                 Some(0) => {}
-                c => notes.push(format!(
-                    "hook pre_compact «{}» terminou com {c:?}: {}",
-                    h.command,
-                    err.trim()
-                )),
+                c => notes.push(failed("pre_compact", h, c, &err)),
             }
         }
         (
@@ -401,13 +383,7 @@ impl Hooks {
         list.iter()
             .filter_map(|h| {
                 let (code, _out, err) = self.run(h, payload, None);
-                (code != Some(0)).then(|| {
-                    format!(
-                        "hook {event} «{}» terminou com {code:?}: {}",
-                        h.command,
-                        err.trim()
-                    )
-                })
+                (code != Some(0)).then(|| failed(event, h, code, &err))
             })
             .collect()
     }
@@ -441,6 +417,27 @@ mod tests {
         std::fs::write(d.path().join(HOOKS_FILE), json).unwrap();
         let h = Hooks::load(d.path()).unwrap().unwrap();
         (d, h)
+    }
+
+    /// ADR-0023: a hook that fails is said in the interface's language, with its exit code.
+    #[test]
+    fn a_failed_hook_is_said_in_the_interfaces_language() {
+        use tutor_text::{with, Lang};
+        let (_d, h) = hooks(
+            r#"{"session_start":[{"command":"echo broke >&2; exit 3"}],"notification":[{"command":"exit 4"}]}"#,
+        );
+        let said = |lang| with(lang, || (h.session_start("new").1, h.notification("x")));
+        let (start, notification) = said(Lang::En);
+        assert_eq!(
+            start,
+            ["the session_start hook \"echo broke >&2; exit 3\" ended with 3: broke"]
+        );
+        assert!(notification[0].starts_with("the notification hook"));
+        let (start, _) = said(Lang::PtAo);
+        assert_eq!(
+            start,
+            ["o hook session_start «echo broke >&2; exit 3» terminou com 3: broke"]
+        );
     }
 
     #[cfg(unix)]

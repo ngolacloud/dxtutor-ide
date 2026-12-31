@@ -298,12 +298,14 @@ fn format_ok(format: &str, s: &str) -> bool {
 /// The content the person accepted, checked against the form: only its fields, each of its type and within its
 /// limits, every required one present. An empty text of an optional field is left out.
 pub fn validate(req: &Request, content: &Value) -> Result<Map<String, Value>, String> {
-    let given = content.as_object().ok_or("the answer must be an object")?;
+    let given = content
+        .as_object()
+        .ok_or_else(crate::text::form_not_object)?;
     if let Some(k) = given
         .keys()
         .find(|k| !req.fields.iter().any(|f| &f.name == *k))
     {
-        return Err(format!("{k} is not a field of the form"));
+        return Err(crate::text::form_no_field(k));
     }
     let mut out = Map::new();
     for f in &req.fields {
@@ -319,7 +321,7 @@ pub fn validate(req: &Request, content: &Value) -> Result<Map<String, Value>, St
         };
         let Some(v) = v else {
             if f.required {
-                return Err(format!("{} is required", f.title));
+                return Err(crate::text::form_required(&f.title));
             }
             continue;
         };
@@ -329,17 +331,17 @@ pub fn validate(req: &Request, content: &Value) -> Result<Map<String, Value>, St
                 min_length,
                 max_length,
             } => {
-                let s = v.as_str().ok_or_else(|| format!("{}: a text", f.title))?;
+                let s = v.as_str().ok_or_else(|| crate::text::form_text(&f.title))?;
                 let n = s.chars().count() as u64;
                 if n > MAX_TEXT as u64 || max_length.is_some_and(|m| n > m) {
-                    return Err(format!("{}: too long", f.title));
+                    return Err(crate::text::form_too_long(&f.title));
                 }
                 if min_length.is_some_and(|m| n < m) {
-                    return Err(format!("{}: too short", f.title));
+                    return Err(crate::text::form_too_short(&f.title));
                 }
                 if let Some(fm) = format {
                     if !format_ok(fm, s.trim()) {
-                        return Err(format!("{}: not a valid {fm}", f.title));
+                        return Err(crate::text::form_bad_format(&f.title, fm));
                     }
                 }
                 Value::String(s.to_string())
@@ -349,12 +351,14 @@ pub fn validate(req: &Request, content: &Value) -> Result<Map<String, Value>, St
                 minimum,
                 maximum,
             } => {
-                let x = v.as_f64().ok_or_else(|| format!("{}: a number", f.title))?;
+                let x = v
+                    .as_f64()
+                    .ok_or_else(|| crate::text::form_number(&f.title))?;
                 if *integer && x.fract() != 0.0 {
-                    return Err(format!("{}: a whole number", f.title));
+                    return Err(crate::text::form_whole(&f.title));
                 }
                 if minimum.is_some_and(|m| x < m) || maximum.is_some_and(|m| x > m) {
-                    return Err(format!("{}: out of range", f.title));
+                    return Err(crate::text::form_range(&f.title));
                 }
                 if *integer {
                     json!(x as i64)
@@ -364,14 +368,14 @@ pub fn validate(req: &Request, content: &Value) -> Result<Map<String, Value>, St
             }
             Kind::Boolean => Value::Bool(
                 v.as_bool()
-                    .ok_or_else(|| format!("{}: yes or no", f.title))?,
+                    .ok_or_else(|| crate::text::form_bool(&f.title))?,
             ),
             Kind::Choice { options } => {
                 let s = v
                     .as_str()
-                    .ok_or_else(|| format!("{}: one of the choices", f.title))?;
+                    .ok_or_else(|| crate::text::form_choice(&f.title))?;
                 if !options.iter().any(|(o, _)| o == s) {
-                    return Err(format!("{}: not one of the choices", f.title));
+                    return Err(crate::text::form_not_choice(&f.title));
                 }
                 Value::String(s.to_string())
             }
@@ -382,24 +386,24 @@ pub fn validate(req: &Request, content: &Value) -> Result<Map<String, Value>, St
             } => {
                 let a = v
                     .as_array()
-                    .ok_or_else(|| format!("{}: a list of the choices", f.title))?;
+                    .ok_or_else(|| crate::text::form_list(&f.title))?;
                 let mut picked: Vec<String> = vec![];
                 for x in a {
                     let s = x
                         .as_str()
                         .filter(|s| options.iter().any(|(o, _)| o == s))
-                        .ok_or_else(|| format!("{}: not one of the choices", f.title))?;
+                        .ok_or_else(|| crate::text::form_not_choice(&f.title))?;
                     if picked.iter().any(|p| p == s) {
-                        return Err(format!("{}: a choice twice", f.title));
+                        return Err(crate::text::form_twice(&f.title));
                     }
                     picked.push(s.to_string());
                 }
                 let n = picked.len() as u64;
                 if min_items.is_some_and(|m| n < m) {
-                    return Err(format!("{}: too few choices", f.title));
+                    return Err(crate::text::form_too_few(&f.title));
                 }
                 if max_items.is_some_and(|m| n > m) {
-                    return Err(format!("{}: too many choices", f.title));
+                    return Err(crate::text::form_too_many(&f.title));
                 }
                 json!(picked)
             }

@@ -925,7 +925,7 @@ fn a_subagent_stop_hook_adds_to_the_report_of_its_role() {
     let mut t = Transcript::new();
     run(&h, &mut t, Some("faz"), &mut allow).0.unwrap();
     let res = results_of(&t.messages()[2]);
-    assert_eq!(res[0].1, "task:1\n\n[hook do projecto] confirma no código");
+    assert_eq!(res[0].1, "task:1\n\n[project hook] confirma no código");
 }
 
 #[cfg(unix)]

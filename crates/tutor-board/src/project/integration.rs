@@ -287,12 +287,16 @@ pub struct Review {
     /// the secret scan of what the candidate brings (masked report), when it ran
     pub scan: Option<Value>,
     pub verdict: Option<Verdict>,
+    /// ADR-0021 R3: the review a person gave of the candidate, with the reviewer off
+    #[serde(default)]
+    pub person: Option<super::reviewer::PersonReview>,
     /// the reviewer's model
     pub reviewer: Option<String>,
     pub tokens_in: u64,
     pub tokens_out: u64,
     /// `checking` → `reviewing` → `reviewed`; or `checked` (a check failed or a rule broke: the
-    /// reviewer does not run), `conflict`, `failed` (with `error`), `cancelled`; `integrated` at the end
+    /// reviewer does not run), `awaiting_person` (the reviewer is off: a person's review makes it
+    /// `reviewed`), `conflict`, `failed` (with `error`), `cancelled`; `integrated` at the end
     pub state: String,
     pub error: Option<String>,
     pub actor: String,
@@ -300,8 +304,8 @@ pub struct Review {
     pub updated: i64,
 }
 
-const INSERT_COLS: &str = "key, target, base, branch, head, candidate, tree, criteria, required, checks, arch_rules, arch, conflicts, scan, verdict, reviewer, tokens_in, tokens_out, state, error, actor, created, updated, spec, security";
-const COLS: &str = "id, key, target, base, branch, head, candidate, tree, criteria, required, checks, arch_rules, arch, conflicts, scan, verdict, reviewer, tokens_in, tokens_out, state, error, actor, created, updated, spec, security";
+const INSERT_COLS: &str = "key, target, base, branch, head, candidate, tree, criteria, required, checks, arch_rules, arch, conflicts, scan, verdict, reviewer, tokens_in, tokens_out, state, error, actor, created, updated, spec, security, person";
+const COLS: &str = "id, key, target, base, branch, head, candidate, tree, criteria, required, checks, arch_rules, arch, conflicts, scan, verdict, reviewer, tokens_in, tokens_out, state, error, actor, created, updated, spec, security, person";
 
 fn j<T: Serialize>(v: &T) -> String {
     serde_json::to_string(v).unwrap_or_else(|_| "null".into())
@@ -343,6 +347,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Review> {
         updated: r.get(23)?,
         spec: serde_json::from_str(&parse(24)?).unwrap_or_default(),
         security: serde_json::from_str(&parse(25)?).unwrap_or_default(),
+        person: serde_json::from_str(&parse(26)?).unwrap_or_default(),
     })
 }
 
@@ -350,7 +355,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Review> {
 pub fn insert(c: &Connection, root: &str, v: &Review) -> Result<i64, ProjectError> {
     c.execute(
         &format!(
-            "INSERT INTO integration_reviews (root, {INSERT_COLS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)"
+            "INSERT INTO integration_reviews (root, {INSERT_COLS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27)"
         ),
         params![
             root,
@@ -379,6 +384,7 @@ pub fn insert(c: &Connection, root: &str, v: &Review) -> Result<i64, ProjectErro
             v.updated,
             j(&v.spec),
             j(&v.security),
+            j(&v.person),
         ],
     )?;
     Ok(c.last_insert_rowid())
@@ -798,6 +804,8 @@ pub struct GateFacts<'a> {
     pub functional_criteria: Option<&'a [String]>,
     /// S4: the keys of the accepted security risks still in force (read now: one that expired blocks again)
     pub accepted: &'a [String],
+    /// ADR-0021 R3: the Co-Dev reviewer is on for this issue (off: a person's review takes its place)
+    pub reviewer_on: bool,
 }
 
 fn same_checks(a: &[Check], b: &[Check]) -> bool {
@@ -960,6 +968,25 @@ fn reviewer_condition(f: &GateFacts) -> Condition {
     if staleness(f, r).is_some() {
         return cond(false, "stale", vec![]);
     }
+    let trimmed = |v: &[String]| v.iter().map(|s| s.trim().to_string()).collect::<Vec<_>>();
+    // ADR-0021 R3: a review counts for the reviewer it was asked for — turned off (or on) since, it is asked again
+    let by_person = r.person.is_some() || r.state == super::reviewer::AWAITING_PERSON;
+    if by_person && f.reviewer_on && r.state != "integrated" {
+        return cond(false, "turned_on", vec![]);
+    }
+    if !by_person && !f.reviewer_on && matches!(r.state.as_str(), "reviewed" | "failed") {
+        return cond(false, "turned_off", vec![]);
+    }
+    if by_person {
+        if trimmed(&r.criteria) != trimmed(f.criteria) || f.criteria.is_empty() {
+            return cond(false, "stale_criteria", vec![]);
+        }
+        return match &r.person {
+            None => cond(false, "awaiting_person", vec![]),
+            Some(p) if p.approved => cond(true, "person_ok", vec![p.by.clone()]),
+            Some(p) => cond(false, "person_refused", vec![p.by.clone(), p.note.clone()]),
+        };
+    }
     let Some(v) = &r.verdict else {
         return match r.state.as_str() {
             "checked" => cond(false, "skipped", vec![]),
@@ -968,7 +995,6 @@ fn reviewer_condition(f: &GateFacts) -> Condition {
             _ => cond(false, "no_verdict", r.error.clone().into_iter().collect()),
         };
     };
-    let trimmed = |v: &[String]| v.iter().map(|s| s.trim().to_string()).collect::<Vec<_>>();
     if trimmed(&r.criteria) != trimmed(f.criteria) || f.criteria.is_empty() {
         return cond(false, "stale_criteria", vec![]);
     }

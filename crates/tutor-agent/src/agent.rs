@@ -1261,8 +1261,7 @@ impl Agent {
             events(AgentEvent::Notice { text });
         }
         if let Some(fb) = feedback {
-            out.content
-                .push_str(&format!("\n\n[hook do projecto] {fb}"));
+            out.content.push_str(&crate::text::hook_feedback(&fb));
         }
         if let (Some(before), Some(t), Some(files)) = (before, tracker, self.hunks.as_deref()) {
             let writer = crate::bash_review::Writer::Hook;
@@ -1702,7 +1701,7 @@ impl Agent {
                         events(AgentEvent::Notice { text });
                     }
                     if let Some(fb) = feedback {
-                        o.content.push_str(&format!("\n\n[hook do projecto] {fb}"));
+                        o.content.push_str(&crate::text::hook_feedback(&fb));
                     }
                 }
                 // S4b: what the host's security analysis says of the lines a write put in a file

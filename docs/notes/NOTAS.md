@@ -7,7 +7,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 ## Índice
 
 - [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 28 acções
-- [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 8 acções
+- [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 9 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 3 acções
 - [Project](#project) — 21 acções
@@ -964,15 +964,16 @@ Escolhe o agente da tua conta que faz a revisão independente antes de integrar 
 
 ## Rever e integrar (a porta de integração do Multi Co-Dev)
 
-O trabalho de um Co-Dev só entra no ramo por omissão quando três condições valem ao mesmo tempo, para o código tal como está agora: as verificações obrigatórias do projecto passaram exactamente na árvore que ia entrar, o revisor Co-Dev confirmou cada critério de aceitação com evidência, e o responsável registou a aprovação funcional para os critérios actuais. O painel mostra as três com a sua evidência e só deixa integrar quando todas valem — e quem decide é o backend, outra vez, no momento do clique.
+O trabalho de um Co-Dev só entra no ramo por omissão quando três condições valem ao mesmo tempo, para o código tal como está agora: as verificações obrigatórias do projecto passaram exactamente na árvore que ia entrar, o revisor Co-Dev confirmou cada critério de aceitação com evidência (ou, com o revisor desligado, uma pessoa reviu a alteração), e o responsável registou a aprovação funcional para os critérios actuais. O painel mostra as três com a sua evidência e só deixa integrar quando todas valem — e quem decide é o backend, outra vez, no momento do clique.
 
-<sub>Código: `ui-app/src/features/integration/`, `src-tauri/src/codev_review.rs`, `src-tauri/src/commands/codev_review.rs`, `crates/tutor-board/src/project/integration.rs`, `crates/tutor-eval/src/gitwork/integrate.rs`, `crates/tutor-eval/src/secscan.rs`, `src-tauri/src/codev_autonomy.rs`, `src-tauri/src/codev_pr.rs`, `src-tauri/src/commands/codev_autonomy.rs`, `crates/tutor-board/src/project/autonomy.rs`, `crates/tutor-eval/src/gitwork/publish.rs` · revisto em 2026-12-31</sub>
+<sub>Código: `ui-app/src/features/integration/`, `src-tauri/src/codev_review.rs`, `src-tauri/src/commands/codev_review.rs`, `crates/tutor-board/src/project/integration.rs`, `crates/tutor-board/src/project/reviewer.rs`, `crates/tutor-eval/src/gitwork/integrate.rs`, `crates/tutor-eval/src/secscan.rs`, `src-tauri/src/codev_autonomy.rs`, `src-tauri/src/codev_pr.rs`, `src-tauri/src/commands/codev_autonomy.rs`, `crates/tutor-board/src/project/autonomy.rs`, `crates/tutor-eval/src/gitwork/publish.rs` · revisto em 2026-12-31</sub>
 
 | Acção | Onde |
 |---|---|
 | [Abrir o painel «Rever e integrar»](#abrir-o-painel-rever-e-integrar) | Faixa «Co-Devs» › botão ⇥ de uma issue com ramo · Project › painel da issue › secção «Integration» › «Review & integrate…» |
 | [Pedir revisão](#pedir-revisao) | Painel «Rever e integrar» › «Request review» |
 | [Devolver os achados ao Co-Dev, ou abrir issues para eles](#devolver-os-achados-ao-co-dev-ou-abrir-issues-para-eles) | Painel «Rever e integrar» › condição 2 › «Return to the Co-Dev» e «Open N issue(s)» |
+| [Desligar o revisor e rever no lugar dele](#desligar-o-revisor-e-rever-no-lugar-dele) | Painel «Rever e integrar» › condição 2 › «Turn off…», «Approve the change…» e «Do not approve…» |
 | [Ler a análise de segurança e aceitar um risco](#ler-a-analise-de-seguranca-e-aceitar-um-risco) | Painel «Rever e integrar» › condição 1 › «Security analysis of the change» |
 | [Integrar](#integrar) | Painel «Rever e integrar» › «Integrate» |
 | [Abrir um pull request (em vez do merge local)](#abrir-um-pull-request-em-vez-do-merge-local) | Painel «Rever e integrar» › secção «Autonomy and pull request» › «Open a pull request» |
@@ -1065,6 +1066,39 @@ Dá destino ao que o revisor encontrou. Os achados graves voltam ao Co-Dev da is
 - Dois achados do mesmo tipo no mesmo ficheiro, ditos quase com as mesmas palavras, contam como um.
 
 <sub>Cobre: `integration:return`, `integration:issues`</sub>
+
+### Desligar o revisor e rever no lugar dele
+
+**Onde:** Painel «Rever e integrar» › condição 2 › «Turn off…», «Approve the change…» e «Do not approve…»
+
+Liga ou desliga o revisor Co-Dev, no projecto inteiro ou só na sprint da issue. Desligado, nenhum modelo revê: depois das verificações, uma pessoa lê a alteração e aprova-a, ou diz o que está mal, e o nome dela fica na porta. A porta nunca fica sem revisão.
+
+**Como usar**
+
+1. Clica «Turn off…» na linha do projecto ou na da sprint e escreve o motivo. O painel passa a dizer quem o desligou, quando e porquê.
+2. Pede a revisão: correm as verificações, as regras e a análise de segurança, e a condição 2 fica à espera de uma pessoa.
+3. Lê a alteração com o `git diff` que o painel mostra, à luz dos critérios listados por baixo.
+4. Clica «Approve the change…», ou «Do not approve…» com o que está mal. Podes mudar de ideias até a alteração ser integrada.
+5. Para o ligar outra vez, clica «Turn on». Na sprint, «As the project» volta a seguir a escolha do projecto.
+
+**Fluxo (por dentro)**
+
+1. `codev_reviewer_set` grava a escolha (`reviewer_switch`, migração 29) e regista `review.reviewer` no registo de auditoria antes e com o resultado. A escolha da sprint ganha à do projecto.
+2. `codev_review_person` pergunta primeiro a porta: só aceita a revisão mais recente, com as verificações a valer para as pontas e os critérios de agora. Grava quem, quando e a nota (`integration_reviews.person`) e regista `review.person`.
+3. Com a autonomia delegada, ela pára e espera por essa pessoa; aprovada a alteração, segue pela porta.
+
+**Dicas**
+
+- O pull request diz que foi uma pessoa a rever, e quem, em vez do revisor.
+
+**Limites**
+
+- Com pessoas no `team.json`, só um Product Owner ou um Tech Lead liga e desliga o revisor, e quem revê é um Developer, Tech Lead ou Arquitecto que não seja o responsável da issue. Sem pessoas, é quem está ao teclado.
+- Uma revisão só conta para o modo em que foi pedida: ligar ou desligar o revisor depois obriga a pedi-la outra vez.
+- A escolha fica nesta máquina: não vai no ficheiro do Project partilhado.
+- «Do not approve…» não devolve a issue ao Co-Dev: corrige-a no ramo e pede outra revisão.
+
+<sub>Cobre: `integration:reviewer`, `integration:person-approve`, `integration:person-refuse`</sub>
 
 ### Ler a análise de segurança e aceitar um risco
 

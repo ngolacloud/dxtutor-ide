@@ -238,9 +238,7 @@ impl Client {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         let elicits = host.elicits();
-        let mut child = cmd
-            .spawn()
-            .map_err(|e| format!("the agent did not start: {e}"))?;
+        let mut child = cmd.spawn().map_err(|e| crate::text::acp_not_started(&e))?;
         let stdin = Arc::new(Mutex::new(child.stdin.take().ok_or("no stdin")?));
         let stdout = child.stdout.take().ok_or("no stdout")?;
         let mut err = child.stderr.take().ok_or("no stderr")?;
@@ -280,13 +278,10 @@ impl Client {
                 }
                 // the agent is gone: nobody will answer what is still waiting
                 let _ = err_finished.recv_timeout(std::time::Duration::from_millis(500));
-                let why = format!(
-                    "the agent exited{}",
-                    match stderr.lock().unwrap().trim() {
-                        "" => String::new(),
-                        t => format!(": {}", tail(t, 600)),
-                    }
-                );
+                let why = crate::text::acp_exited(&match stderr.lock().unwrap().trim() {
+                    "" => String::new(),
+                    t => format!(": {}", tail(t, 600)),
+                });
                 for (_, w) in waiting.lock().unwrap().drain() {
                     let _ = w.send(Err(why.clone()));
                 }
@@ -315,8 +310,7 @@ impl Client {
             self.waiting.lock().unwrap().remove(&id);
             return Err(e);
         }
-        rx.recv()
-            .unwrap_or_else(|_| Err("the agent connection closed".into()))
+        rx.recv().unwrap_or_else(|_| Err(crate::text::acp_closed()))
     }
 
     /// A notification to the agent (no answer).
@@ -348,9 +342,9 @@ impl Client {
         )?;
         match r["protocolVersion"].as_u64() {
             Some(PROTOCOL_VERSION) => Ok(r),
-            other => Err(format!(
-                "the agent speaks ACP version {}, dxtutor speaks {PROTOCOL_VERSION}",
-                other.map(|v| v.to_string()).unwrap_or_else(|| "?".into())
+            other => Err(crate::text::acp_version(
+                other.map(|v| v.to_string()).unwrap_or_else(|| "?".into()),
+                PROTOCOL_VERSION,
             )),
         }
     }
@@ -390,7 +384,7 @@ impl Client {
         let session = r["sessionId"]
             .as_str()
             .map(str::to_string)
-            .ok_or_else(|| "the agent did not give a session id".to_string())?;
+            .ok_or_else(crate::text::acp_no_session)?;
         self.asks_first(&session, &r)?;
         Ok((session, r))
     }
@@ -412,7 +406,7 @@ impl Client {
         } else if caps["sessionCapabilities"]["resume"].is_object() {
             "session/resume"
         } else {
-            return Err("the agent does not take up earlier conversations".into());
+            return Err(crate::text::acp_no_resume());
         };
         let mut params = new_session_params_meta(cwd, mcp, meta);
         params["sessionId"] = json!(session);
@@ -442,9 +436,7 @@ impl Client {
             (None, None) => None,
         };
         if let Some((mode, Err(e))) = switched {
-            return Err(format!(
-                "the agent did not switch to the mode «{mode}», which asks before each edit: {e}"
-            ));
+            return Err(crate::text::acp_no_mode(&mode, &e));
         }
         Ok(())
     }
@@ -472,14 +464,14 @@ impl Client {
         for (id, value) in order {
             let offered = config_options(&now);
             let Some(o) = offered.iter().find(|o| &o.id == id) else {
-                refused.push((id.clone(), "the agent no longer offers this option".into()));
+                refused.push((id.clone(), crate::text::acp_no_option()));
                 continue;
             };
             if &o.current == value {
                 continue;
             }
             if !o.values.iter().any(|v| &v.value == value) {
-                refused.push((id.clone(), format!("the agent no longer offers «{value}»")));
+                refused.push((id.clone(), crate::text::acp_no_value(value)));
                 continue;
             }
             let r = if o.legacy_model {
@@ -592,7 +584,7 @@ fn send(stdin: &Mutex<ChildStdin>, v: &Value) -> Result<(), String> {
     line.push('\n');
     s.write_all(line.as_bytes())
         .and_then(|_| s.flush())
-        .map_err(|e| format!("the agent connection closed: {e}"))
+        .map_err(|e| crate::text::acp_closed_why(&e))
 }
 
 fn dispatch(
@@ -630,7 +622,7 @@ fn dispatch(
                     Some(e) => {
                         let m = e["message"]
                             .as_str()
-                            .unwrap_or("the agent answered with an error");
+                            .map_or_else(crate::text::acp_error, String::from);
                         // the data may carry the vendor's own words (Claude Code's adapter puts them there)
                         let detail = e["data"].as_str().unwrap_or("");
                         Err(

@@ -203,7 +203,7 @@ fn get_json(agent: &ureq::Agent, url: &str) -> Result<Value, String> {
     })?;
     r.body_mut()
         .read_json::<Value>()
-        .map_err(|e| format!("{url}: not JSON ({e})"))
+        .map_err(|e| crate::text::oauth_not_json(url, &e))
 }
 
 fn first_json(agent: &ureq::Agent, urls: &[String]) -> Result<Value, String> {
@@ -211,7 +211,7 @@ fn first_json(agent: &ureq::Agent, urls: &[String]) -> Result<Value, String> {
     for u in urls {
         match get_json(agent, u) {
             Ok(v) if v.is_object() => return Ok(v),
-            Ok(_) => errs.push(format!("{u}: not a JSON object")),
+            Ok(_) => errs.push(crate::text::oauth_not_object(u)),
             Err(e) => errs.push(e),
         }
     }
@@ -240,7 +240,7 @@ fn discover_with(
 ) -> Result<AuthServer, String> {
     let mut resource = resource_of(server_url);
     let params = www_authenticate.map(bearer_params).unwrap_or_default();
-    let (origin, path) = split(&resource).ok_or("not an http(s) URL")?;
+    let (origin, path) = split(&resource).ok_or_else(crate::text::oauth_not_http)?;
     // RFC 9728: the address the 401 names, else the well-known ones (with the path, then without)
     let prm_urls = match params.get("resource_metadata") {
         Some(u) => vec![u.clone()],
@@ -249,48 +249,42 @@ fn discover_with(
             format!("{origin}/.well-known/oauth-protected-resource"),
         ]),
     };
-    let prm = first_json(agent, &prm_urls)
-        .map_err(|e| format!("no protected resource metadata (RFC 9728): {e}"))?;
+    let prm = first_json(agent, &prm_urls).map_err(|e| crate::text::oauth_no_resource(&e))?;
     if let Some(r) = prm["resource"].as_str() {
         if !same_origin(r, &resource) {
-            return Err(format!(
-                "the resource metadata is for {r}, not for {resource}"
-            ));
+            return Err(crate::text::oauth_other_resource(r, &resource));
         }
         resource = resource_of(r);
     }
     let issuer = prm["authorization_servers"]
         .as_array()
         .and_then(|a| a.iter().find_map(Value::as_str))
-        .ok_or("the resource metadata names no authorization server")?
+        .ok_or_else(crate::text::oauth_no_auth_server)?
         .trim_end_matches('/')
         .to_string();
     url_allowed(&issuer)?;
-    let (io, ip) = split(&issuer).ok_or("the authorization server is not an http(s) URL")?;
+    let (io, ip) = split(&issuer).ok_or_else(crate::text::oauth_auth_server_url)?;
     // RFC 8414, then OpenID Connect discovery (both placements of the path)
     let as_urls = dedup(vec![
         format!("{io}/.well-known/oauth-authorization-server{ip}"),
         format!("{io}/.well-known/openid-configuration{ip}"),
         format!("{io}{ip}/.well-known/openid-configuration"),
     ]);
-    let meta = first_json(agent, &as_urls)
-        .map_err(|e| format!("no authorization server metadata (RFC 8414 / OIDC): {e}"))?;
+    let meta = first_json(agent, &as_urls).map_err(|e| crate::text::oauth_no_metadata(&e))?;
     if let Some(i) = meta["issuer"].as_str() {
         if i.trim_end_matches('/') != issuer {
-            return Err(format!(
-                "the authorization server says it is {i}, not {issuer}"
-            ));
+            return Err(crate::text::oauth_other_issuer(i, &issuer));
         }
     }
     if let Some(m) = meta["code_challenge_methods_supported"].as_array() {
         if !m.iter().any(|x| x.as_str() == Some("S256")) {
-            return Err("the authorization server does not support PKCE with S256".into());
+            return Err(crate::text::oauth_no_pkce());
         }
     }
     let endpoint = |k: &str| -> Result<String, String> {
         let u = meta[k]
             .as_str()
-            .ok_or_else(|| format!("the authorization server has no {k}"))?;
+            .ok_or_else(|| crate::text::oauth_no_endpoint(k))?;
         url_allowed(u)?;
         Ok(u.to_string())
     };
@@ -349,14 +343,14 @@ fn register(
             .read_json()
             .map_err(|e| format!("registration: not JSON ({e})"))?,
         Err(Answer::Status(c, r)) => {
-            return Err(format!("registration refused: HTTP {c}{}", oauth_error(*r)))
+            return Err(crate::text::oauth_reg_refused(c, oauth_error(*r)))
         }
         Err(Answer::Transport(e)) => return Err(format!("registration: {e}")),
     };
     let id = v["client_id"]
         .as_str()
         .filter(|s| !s.is_empty())
-        .ok_or("the registration gave no client_id")?;
+        .ok_or_else(crate::text::oauth_no_client)?;
     Ok((
         id.to_string(),
         v["client_secret"].as_str().map(String::from),
@@ -485,7 +479,7 @@ pub fn wait_callback(
             }
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                 if Instant::now() > until {
-                    return Err("the browser did not come back: the sign-in timed out".into());
+                    return Err(crate::text::oauth_timeout());
                 }
                 std::thread::sleep(Duration::from_millis(100));
             }
@@ -514,14 +508,17 @@ fn answer_callback(mut stream: TcpStream, state: &str) -> Option<Result<String, 
             .get("error_description")
             .map(|d| format!(": {}", d.chars().take(200).collect::<String>()))
             .unwrap_or_default();
-        Some(Err(format!("the authorization server refused: {e}{d}")))
+        Some(Err(crate::text::oauth_refused(e, &d)))
     } else {
         params.get("code").map(|c| Ok(c.clone()))
     };
     let (status, body) = match &result {
-        Some(Ok(_)) => ("200 OK", "<html><body style='font-family:sans-serif'><h3>Signed in to the MCP server.</h3><p>You can close this tab and go back to dxtutor.</p></body></html>"),
-        Some(Err(_)) => ("200 OK", "<html><body style='font-family:sans-serif'><h3>The sign-in was refused.</h3><p>Go back to dxtutor.</p></body></html>"),
-        None => ("400 Bad Request", "<html><body>Not this sign-in.</body></html>"),
+        Some(Ok(_)) => ("200 OK", crate::text::oauth_page_done()),
+        Some(Err(_)) => ("200 OK", crate::text::oauth_page_refused()),
+        None => (
+            "400 Bad Request",
+            "<html><body>Not this sign-in.</body></html>".into(),
+        ),
     };
     let _ = write!(
         stream,
@@ -547,10 +544,7 @@ fn token_request(
             .body_mut()
             .read_json::<Value>()
             .map_err(|e| format!("token endpoint: not JSON ({e})")),
-        Err(Answer::Status(c, r)) => Err(format!(
-            "the token endpoint refused: HTTP {c}{}",
-            oauth_error(*r)
-        )),
+        Err(Answer::Status(c, r)) => Err(crate::text::oauth_token_refused(c, oauth_error(*r))),
         Err(Answer::Transport(e)) => Err(format!("token endpoint: {e}")),
     }
 }
@@ -559,12 +553,10 @@ fn tokens_from(v: &Value, base: Tokens) -> Result<Tokens, String> {
     let access = v["access_token"]
         .as_str()
         .filter(|s| !s.is_empty())
-        .ok_or("the token endpoint gave no access_token")?;
+        .ok_or_else(crate::text::oauth_no_token)?;
     if let Some(tt) = v["token_type"].as_str() {
         if !tt.eq_ignore_ascii_case("bearer") {
-            return Err(format!(
-                "the token endpoint gave a {tt} token, not a bearer"
-            ));
+            return Err(crate::text::oauth_not_bearer(tt));
         }
     }
     Ok(Tokens {
@@ -584,7 +576,7 @@ pub fn refresh(t: &Tokens) -> Result<Tokens, String> {
     let rt = t
         .refresh_token
         .as_deref()
-        .ok_or("no refresh token: sign in again")?;
+        .ok_or_else(crate::text::oauth_no_refresh)?;
     let mut form = vec![
         ("grant_type", "refresh_token"),
         ("refresh_token", rt),
@@ -658,13 +650,13 @@ pub fn sign_in(
     let www = probe(&agent, server_url.trim(), headers);
     let a = discover_with(&agent, server_url, www.as_deref()).map_err(|e| {
         if www.is_none() {
-            format!("this server did not ask for a sign-in and {e}")
+            crate::text::oauth_not_asked(&e)
         } else {
             e
         }
     })?;
-    let listener = TcpListener::bind("127.0.0.1:0")
-        .map_err(|e| format!("cannot listen on 127.0.0.1 for the browser ({e})"))?;
+    let listener =
+        TcpListener::bind("127.0.0.1:0").map_err(|e| crate::text::oauth_no_listen(&e))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let redirect = format!("http://127.0.0.1:{port}/callback");
     let configured = cfg
@@ -674,9 +666,10 @@ pub fn sign_in(
     let (client_id, client_secret) = match configured {
         Some(id) => (id, None),
         None => {
-            let ep = a.registration_endpoint.as_deref().ok_or(
-                "the authorization server has no registration endpoint: set `oauth.clientId` for this server",
-            )?;
+            let ep = a
+                .registration_endpoint
+                .as_deref()
+                .ok_or_else(crate::text::oauth_no_registration)?;
             register(&agent, ep, &redirect)?
         }
     };
