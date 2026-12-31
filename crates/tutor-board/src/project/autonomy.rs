@@ -261,11 +261,16 @@ pub struct BodyInput<'a> {
 pub fn pr_body(i: &BodyInput) -> String {
     let r = i.review;
     let mut s = format!("## {}: {}\n\n", i.key, cell(i.title));
-    s.push_str(
+    // ADR-0021 R3: who reviewed is said as it was, never the Co-Dev reviewer when it was off
+    s.push_str(&format!(
         "Opened by dxtutor after its integration gate held for exactly these tips: the mandatory \
-         checks passed on the candidate, the Co-Dev reviewer confirmed every acceptance criterion \
-         with evidence, and the functional approval is recorded for these criteria.\n\n",
-    );
+         checks passed on the candidate, {}, and the functional approval is recorded for these criteria.\n\n",
+        if r.person.is_some() {
+            "a person reviewed the change (the Co-Dev reviewer was off)"
+        } else {
+            "the Co-Dev reviewer confirmed every acceptance criterion with evidence"
+        }
+    ));
     s.push_str(&format!(
         "- Branch `{}` at `{}`, onto `{}` at `{}`\n- Candidate (the merge that was checked): `{}`, tree `{}`\n\n",
         r.tips.branch, r.tips.head, r.tips.target, r.tips.base, r.candidate, r.tree
@@ -288,6 +293,19 @@ pub fn pr_body(i: &BodyInput) -> String {
     } else {
         "\nArchitect's rules: the project defines none.\n\n"
     });
+    if let Some(p) = &r.person {
+        s.push_str(&format!(
+            "### 2. Review by a person — {}\n\n{} on {} UTC, for this candidate and the criteria above.{}\n\n",
+            cell(&p.by),
+            if p.approved { "Approved" } else { "Not approved" },
+            super::evidence::when(p.at),
+            if p.note.trim().is_empty() {
+                String::new()
+            } else {
+                format!(" Note: {}", cell(&p.note))
+            }
+        ));
+    }
     match &r.verdict {
         Some(v) => {
             s.push_str(&format!(
@@ -338,6 +356,7 @@ pub fn pr_body(i: &BodyInput) -> String {
                 s.push('\n');
             }
         }
+        None if r.person.is_some() => {}
         None => s.push_str("### 2. Co-Dev reviewer — no verdict\n\n"),
     }
     match i.functional {

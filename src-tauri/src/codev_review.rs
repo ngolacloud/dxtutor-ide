@@ -37,6 +37,7 @@ use tutor_board::project::integration::{
     self as ig, ArchFinding, CheckRun, Evidence, Gate, GateFacts, Review, SecurityScan, Tips,
     Verdict,
 };
+use tutor_board::project::reviewer::AWAITING_PERSON;
 use tutor_board::project::risks::AcceptedRisk;
 use tutor_board::project::{spec, Check, GateData, ProjectStore};
 use tutor_eval::gitwork::{codev as wt, integrate as gi};
@@ -204,6 +205,8 @@ pub struct ReviewState {
     pub accepted: Vec<AcceptedRisk>,
     /// R2: what the review's findings still ask for (`None`: no verdict)
     pub follow_up: Option<tutor_board::project::followup::FollowUp>,
+    /// ADR-0021 R3: the Co-Dev reviewer's switch, of the project and of the issue's sprint
+    pub reviewer: tutor_board::project::reviewer::ReviewerSwitch,
 }
 
 /// The open session working on `key` of the Project of `root` (the same key may exist in another
@@ -296,6 +299,7 @@ pub(crate) fn gate_of(f: &Facts, running: bool) -> Gate {
         functional: f.data.functional.as_ref(),
         functional_criteria: f.data.functional_criteria.as_deref(),
         accepted: &accepted,
+        reviewer_on: f.data.reviewer.on,
     })
 }
 
@@ -305,6 +309,10 @@ fn pairs(checks: &[Check]) -> Vec<(String, String)> {
         .map(|c| (c.name.clone(), c.command.clone()))
         .collect()
 }
+
+/// The line of an approved plan whose review waits for a person (part of the plan: turning the reviewer on or
+/// off between the approval and the click asks for a new approval).
+const PERSON_LINE: &str = "# the Co-Dev reviewer is off: a person reviews the change";
 
 /// Why «Request review» cannot run now, or the exact text of what it runs.
 fn request_plan(
@@ -340,6 +348,10 @@ fn request_plan(
         &pairs(&f.data.checks),
         &at.in_repo(),
     )?;
+    // ADR-0021 R3: with the reviewer off no model runs, and the approval says so
+    if !f.data.reviewer.on {
+        return Ok(format!("{plan}\n{PERSON_LINE}"));
+    }
     // ADR-0010 G2c: the reviewer on an agent of the account is approved with its exact command
     Ok(match account {
         Some(a) => format!("{plan}\n{}", account::plan_line(a)),
@@ -463,6 +475,7 @@ pub fn state_for(
         session,
         accepted: f.accepted,
         follow_up,
+        reviewer: f.data.reviewer,
     })
 }
 
@@ -549,6 +562,8 @@ pub struct Job {
     env: Option<HashMap<String, String>>,
     by: By,
     command: String,
+    /// ADR-0021 R3: the Co-Dev reviewer is off — after the checks the review waits for a person
+    by_person: bool,
     /// E4b: the project's guided gate is on — the review asks that the specification followed the change
     guided: bool,
     /// E4b: the ids the issue names (its title, description and criteria)
@@ -700,6 +715,7 @@ fn request_inner(
         arch: vec![],
         spec: vec![],
         security: None,
+        person: None,
         conflicts: vec![],
         scan: None,
         verdict: None,
@@ -812,6 +828,7 @@ fn request_inner(
             env,
             by,
             command: command.to_string(),
+            by_person: !f.data.reviewer.on,
             guided: f.data.guided,
             requirements: {
                 // E2b: the ones linked by hand, then the ones its text names
@@ -1132,6 +1149,11 @@ impl Job {
             };
             return self.finish(&emit, "failed", Some(why));
         }
+        if self.by_person {
+            self.review.state = AWAITING_PERSON.into();
+            let why = "the reviewer is off: waiting for a person's review".to_string();
+            return self.finish(&emit, "ok", Some(why));
+        }
         self.review.state = "reviewing".into();
         self.save();
         self.emit(&emit, json!({"stage": "reviewer"}));
@@ -1234,10 +1256,12 @@ impl Job {
 pub mod account;
 mod followup;
 mod integration;
+mod person;
 mod reviewer;
 mod risk;
 pub use followup::*;
 pub use integration::*;
+pub use person::*;
 pub use reviewer::*;
 pub use risk::*;
 

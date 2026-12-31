@@ -53,7 +53,8 @@ pub async fn codev_review_state(
             Ok(a) => uc::state_for(&db, &ib, &wb, &at, key.trim(), a.as_ref()),
             Err(e) => {
                 let mut s = uc::state(&db, &ib, &wb, &at, key.trim())?;
-                if s.request.take().is_some() {
+                // ADR-0021 R3: with the reviewer off no agent runs, so one that cannot start stops nothing
+                if s.reviewer.on && s.request.take().is_some() {
                     s.request_blocked = Some(e);
                 }
                 Ok(s)
@@ -110,8 +111,16 @@ pub async fn codev_review_request(
     account: Option<String>,
 ) -> Result<i64, String> {
     let at = Place::of(&root, project.as_deref())?;
-    let account = account_of(account.as_deref())?;
     let (db, ib) = (db(&app)?, ibase(&app)?);
+    // ADR-0021 R3: with the reviewer off no agent runs, so one that cannot start stops nothing
+    let account = {
+        let (db, at, key) = (db.clone(), at.clone(), key.trim().to_string());
+        blocking(move || match account_of(account.as_deref()) {
+            Err(e) if uc::reviewer_on(&db, &at, &key)? => Err(e),
+            a => Ok(a.unwrap_or(None)),
+        })
+        .await?
+    };
     let config = crate::config_dir(&app).map_err(|e| e.to_string())?;
     let provider = provider
         .map(|p| p.trim().to_string())
@@ -271,6 +280,58 @@ pub async fn codev_review_open_issues(
     blocking(move || {
         let at = Place::of(&root, project.as_deref())?;
         uc::open_issues(&db, &at, key.trim(), &uc::By::human(decided_at))
+    })
+    .await
+}
+
+/// R3 (ADR-0021): liga ou desliga o revisor Co-Dev no projecto da issue ou na sprint dela (`on: null`: a sprint volta a
+/// seguir o projecto). Só uma pessoa; com pessoas no `team.json`, Product Owner ou Tech Lead. Desligar pede um motivo.
+/// Auditado antes e com o resultado.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn codev_reviewer_set(
+    app: tauri::AppHandle,
+    root: String,
+    key: String,
+    scope: String,
+    on: Option<bool>,
+    reason: String,
+    decided_at: Option<i64>,
+    project: Option<String>,
+) -> Result<tutor_board::project::reviewer::ReviewerSwitch, String> {
+    let db = db(&app)?;
+    blocking(move || {
+        let at = Place::of(&root, project.as_deref())?;
+        let scope = uc::Scope::parse(&scope)?;
+        uc::set_reviewer(&db, &at, key.trim(), scope, on, &reason, decided_at)
+    })
+    .await
+}
+
+/// R3 (ADR-0021): a revisão de uma pessoa, no lugar do revisor desligado, da revisão `review` (a que o painel mostrou):
+/// aprovada, ou não, com o que está mal. Com pessoas no `team.json`, nunca o responsável da issue. Auditada antes e com
+/// o resultado; aprovada, a autonomia delegada segue pela porta.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn codev_review_person(
+    app: tauri::AppHandle,
+    root: String,
+    key: String,
+    review: i64,
+    approved: bool,
+    note: String,
+    decided_at: Option<i64>,
+    project: Option<String>,
+) -> Result<tutor_board::project::reviewer::PersonReview, String> {
+    let db = db(&app)?;
+    blocking(move || {
+        let at = Place::of(&root, project.as_deref())?;
+        let key = key.trim();
+        let p = uc::person_review(&db, &at, key, review, approved, &note, decided_at)?;
+        if p.approved {
+            crate::codev_autonomy::person_reviewed(&at, key);
+        }
+        Ok(p)
     })
     .await
 }

@@ -585,6 +585,19 @@ const MIGRATIONS: &[&str] = &[
         at     INTEGER NOT NULL
     );
     CREATE INDEX idx_finding_issues ON finding_issues(root, kind, file);",
+    // 29 — ADR-0021 R3: the switch of the Co-Dev reviewer (`scope`: `project`, with an empty target, or `sprint`;
+    // no row: on, or as the project), and the review a person gave of a candidate in its place (`null`: none).
+    "CREATE TABLE reviewer_switch (
+        root   TEXT NOT NULL,
+        scope  TEXT NOT NULL,
+        target TEXT NOT NULL,
+        on_    INTEGER NOT NULL,
+        by     TEXT NOT NULL,
+        at     INTEGER NOT NULL,
+        reason TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (root, scope, target)
+    );
+    ALTER TABLE integration_reviews ADD COLUMN person TEXT NOT NULL DEFAULT 'null';",
 ];
 
 /// The schema version this code expects.
@@ -959,7 +972,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(r, "[]");
-        assert_eq!(SCHEMA_VERSION, 28);
+        assert_eq!(SCHEMA_VERSION, 29);
     }
 
     #[test]

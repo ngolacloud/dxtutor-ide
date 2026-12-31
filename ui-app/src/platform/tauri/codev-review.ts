@@ -46,5 +46,13 @@ export const reviewReturn = (root: string, key: string, decidedAt: number, langu
 export const reviewOpenIssues = (root: string, key: string, decidedAt: number, project?: string): Promise<unknown> =>
   invoke<unknown>("codev_review_open_issues", { root, key, decidedAt, ...at(project) });
 
+/** R3: liga ou desliga o revisor Co-Dev no projecto da issue ou na sprint dela (`null`: a sprint segue o projecto). */
+export const reviewerSet = (root: string, key: string, scope: "project" | "sprint", on: boolean | null, reason: string, decidedAt: number, project?: string): Promise<unknown> =>
+  invoke<unknown>("codev_reviewer_set", { root, key, scope, on, reason, decidedAt, ...at(project) });
+
+/** R3: a revisão de uma pessoa, no lugar do revisor desligado, da revisão `review` (o Rust verifica o papel e audita). */
+export const reviewPerson = (root: string, key: string, review: number, approved: boolean, note: string, decidedAt: number, project?: string): Promise<unknown> =>
+  invoke<unknown>("codev_review_person", { root, key, review, approved, note, decidedAt, ...at(project) });
+
 /** Os passos de uma revisão a correr (`codev-review://event`). */
 export const onReviewEvent = (f: (payload: unknown) => void): Promise<() => void> => listen("codev-review://event", f);

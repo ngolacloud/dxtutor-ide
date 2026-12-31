@@ -6,12 +6,13 @@ export const INTEGRATION_NOTES: FeatureNotes = {
   id: "integration",
   title: "Rever e integrar (a porta de integração do Multi Co-Dev)",
   summary:
-    "O trabalho de um Co-Dev só entra no ramo por omissão quando três condições valem ao mesmo tempo, para o código tal como está agora: as verificações obrigatórias do projecto passaram exactamente na árvore que ia entrar, o revisor Co-Dev confirmou cada critério de aceitação com evidência, e o responsável registou a aprovação funcional para os critérios actuais. O painel mostra as três com a sua evidência e só deixa integrar quando todas valem — e quem decide é o backend, outra vez, no momento do clique.",
+    "O trabalho de um Co-Dev só entra no ramo por omissão quando três condições valem ao mesmo tempo, para o código tal como está agora: as verificações obrigatórias do projecto passaram exactamente na árvore que ia entrar, o revisor Co-Dev confirmou cada critério de aceitação com evidência (ou, com o revisor desligado, uma pessoa reviu a alteração), e o responsável registou a aprovação funcional para os critérios actuais. O painel mostra as três com a sua evidência e só deixa integrar quando todas valem — e quem decide é o backend, outra vez, no momento do clique.",
   code: [
     "ui-app/src/features/integration/",
     "src-tauri/src/codev_review.rs",
     "src-tauri/src/commands/codev_review.rs",
     "crates/tutor-board/src/project/integration.rs",
+    "crates/tutor-board/src/project/reviewer.rs",
     "crates/tutor-eval/src/gitwork/integrate.rs",
     "crates/tutor-eval/src/secscan.rs",
     "src-tauri/src/codev_autonomy.rs",
@@ -96,6 +97,32 @@ export const INTEGRATION_NOTES: FeatureNotes = {
         "Dois achados do mesmo tipo no mesmo ficheiro, ditos quase com as mesmas palavras, contam como um.",
       ],
       covers: ["integration:return", "integration:issues"],
+    },
+    {
+      title: "Desligar o revisor e rever no lugar dele",
+      where: ["Painel «Rever e integrar» › condição 2 › «Turn off…», «Approve the change…» e «Do not approve…»"],
+      what:
+        "Liga ou desliga o revisor Co-Dev, no projecto inteiro ou só na sprint da issue. Desligado, nenhum modelo revê: depois das verificações, uma pessoa lê a alteração e aprova-a, ou diz o que está mal, e o nome dela fica na porta. A porta nunca fica sem revisão.",
+      howTo: [
+        "Clica «Turn off…» na linha do projecto ou na da sprint e escreve o motivo. O painel passa a dizer quem o desligou, quando e porquê.",
+        "Pede a revisão: correm as verificações, as regras e a análise de segurança, e a condição 2 fica à espera de uma pessoa.",
+        "Lê a alteração com o `git diff` que o painel mostra, à luz dos critérios listados por baixo.",
+        "Clica «Approve the change…», ou «Do not approve…» com o que está mal. Podes mudar de ideias até a alteração ser integrada.",
+        "Para o ligar outra vez, clica «Turn on». Na sprint, «As the project» volta a seguir a escolha do projecto.",
+      ],
+      flow: [
+        "`codev_reviewer_set` grava a escolha (`reviewer_switch`, migração 29) e regista `review.reviewer` no registo de auditoria antes e com o resultado. A escolha da sprint ganha à do projecto.",
+        "`codev_review_person` pergunta primeiro a porta: só aceita a revisão mais recente, com as verificações a valer para as pontas e os critérios de agora. Grava quem, quando e a nota (`integration_reviews.person`) e regista `review.person`.",
+        "Com a autonomia delegada, ela pára e espera por essa pessoa; aprovada a alteração, segue pela porta.",
+      ],
+      tips: ["O pull request diz que foi uma pessoa a rever, e quem, em vez do revisor."],
+      limits: [
+        "Com pessoas no `team.json`, só um Product Owner ou um Tech Lead liga e desliga o revisor, e quem revê é um Developer, Tech Lead ou Arquitecto que não seja o responsável da issue. Sem pessoas, é quem está ao teclado.",
+        "Uma revisão só conta para o modo em que foi pedida: ligar ou desligar o revisor depois obriga a pedi-la outra vez.",
+        "A escolha fica nesta máquina: não vai no ficheiro do Project partilhado.",
+        "«Do not approve…» não devolve a issue ao Co-Dev: corrige-a no ramo e pede outra revisão.",
+      ],
+      covers: ["integration:reviewer", "integration:person-approve", "integration:person-refuse"],
     },
     {
       title: "Ler a análise de segurança e aceitar um risco",
