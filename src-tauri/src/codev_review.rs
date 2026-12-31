@@ -52,7 +52,7 @@ const DIFF_MAX_CHARS: usize = 40_000;
 const TAIL_LINES: usize = 60;
 const TAIL_CHARS: usize = 6_000;
 /// Requests the reviewer may make.
-const REVIEWER_ITERATIONS: u32 = 24;
+const REVIEWER_ITERATIONS: u32 = 40;
 /// The reviewer's only tools besides its own (all read-only).
 const READ_TOOLS: [&str; 3] = ["read", "glob", "grep"];
 

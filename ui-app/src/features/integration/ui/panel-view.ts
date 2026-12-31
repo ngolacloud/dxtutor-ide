@@ -6,7 +6,7 @@
    `data-on` = a issue). Não toca no `window` (regra A8). */
 
 import { esc } from "../../../core";
-import { blockers, canIntegrate, checkRows, conditions, evidenceText, secLabel, securityRows, short, type Condition, type ConditionId, type ReviewState, type SecurityFinding } from "../domain/types";
+import { blockers, canIntegrate, checkRows, conditions, evidenceText, secLabel, securityRows, short, type Condition, type ConditionId, type ReviewFinding, type ReviewState, type SecurityFinding } from "../domain/types";
 import { INTEGRATION_MESSAGES, type IntegrationKey } from "../application/messages";
 
 export type T = (k: IntegrationKey, p?: Record<string, string | number>) => string;
@@ -110,6 +110,25 @@ function securityBody(t: T, found: SecurityFinding[]): string {
     : `<p class="ig-dim">${esc(t("securityNone"))}</p>`);
 }
 
+/** R1: the bugs, gaps, missing tests and design problems the reviewer found (a `high` one blocks the gate), the
+ *  serious ones first; a verdict kept before R1 says that nobody looked. */
+function findingsBody(t: T, found: ReviewFinding[] | null): string {
+  const head = `<h4 class="ig-sec">${esc(t("findings"))}</h4>`;
+  if (!found) return `${head}<p class="ig-dim">${esc(t("findingsOld"))}</p>`;
+  if (!found.length) return `${head}<p class="ig-dim">${esc(t("findingsNone"))}</p>`;
+  const sev = (x: string): string => (x === "high" ? t("sev_high") : x === "medium" ? t("sev_medium") : x === "low" ? t("sev_low") : x);
+  const kind = (x: string): string => (x === "bug" ? t("kind_bug") : x === "gap" ? t("kind_gap") : x === "test" ? t("kind_test") : x === "design" ? t("kind_design") : x);
+  const rank = (x: string): number => (x === "high" ? 0 : x === "medium" ? 1 : 2);
+  const rows = [...found]
+    .sort((a, b) => rank(a.severity) - rank(b.severity))
+    .map(
+      (f) =>
+        `<tr class="${f.severity === "high" ? "bad" : "ok"}"><td>${esc(sev(f.severity))}</td><td>${esc(kind(f.kind))}</td><td><code class="notr">${esc(f.file)}:${esc(f.lines)}</code><div>${esc(f.issue)}</div>${f.scenario ? `<div>${esc(t("scenario", { text: f.scenario }))}</div>` : ""}${f.fix ? `<div class="ig-dim">${esc(f.fix)}</div>` : ""}</td></tr>`,
+    )
+    .join("");
+  return `${head}<table class="ig-verdict ig-security ig-findings"><tr><th>${esc(t("severity"))}</th><th>${esc(t("kind"))}</th><th>${esc(t("finding"))}</th></tr>${rows}</table>`;
+}
+
 function reviewerBody(t: T, s: ReviewState): string {
   const v = s.review?.verdict;
   if (!v) return "";
@@ -123,7 +142,7 @@ function reviewerBody(t: T, s: ReviewState): string {
     )
     .join("");
   const by = t("verdictBy", { overall: status(v.overall), model: s.review?.reviewer ?? "?", tokens: (s.review?.tokensIn ?? 0) + (s.review?.tokensOut ?? 0) });
-  return `<p class="ig-summary">${esc(v.summary)}</p><table class="ig-verdict"><tr><th>#</th><th>${esc(t("criterion"))}</th><th>${esc(t("status"))}</th><th>${esc(t("evidence"))}</th></tr>${rows}</table>${securityBody(t, v.security)}<div class="ig-dim">${esc(by)}</div>`;
+  return `<p class="ig-summary">${esc(v.summary)}</p><table class="ig-verdict"><tr><th>#</th><th>${esc(t("criterion"))}</th><th>${esc(t("status"))}</th><th>${esc(t("evidence"))}</th></tr>${rows}</table>${findingsBody(t, v.findings)}${securityBody(t, v.security)}<div class="ig-dim">${esc(by)}</div>`;
 }
 
 export interface PanelModel {

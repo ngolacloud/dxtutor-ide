@@ -77,12 +77,28 @@ export interface SecurityFinding {
   fix: string;
 }
 
+/** R1 (ADR-0021): a defect of the change the reviewer found besides the criteria and security. */
+export interface ReviewFinding {
+  /** `high` (blocks the gate), `medium`, `low` */
+  severity: string;
+  /** `bug`, `gap`, `test`, `design` */
+  kind: string;
+  file: string;
+  lines: string;
+  issue: string;
+  /** the input or state, and the wrong result */
+  scenario: string;
+  fix: string;
+}
+
 export interface Verdict {
   overall: string;
   summary: string;
   criteria: CriterionVerdict[];
   /** S3: empty when the reviewer found none (and in verdicts kept before S3) */
   security: SecurityFinding[];
+  /** R1: `null` in a verdict kept before the reviewer looked for defects (never «none found») */
+  findings: ReviewFinding[] | null;
 }
 
 /** S4a: a finding of the enforced security analysis of the candidate (our rules on the added lines, the
@@ -264,6 +280,14 @@ const parseVerdict = (v: unknown): Verdict | null => {
         ? { severity: str(x.severity), category: str(x.category), file: str(x.file), lines: str(x.lines), issue: str(x.issue), fix: str(x.fix) }
         : null;
     }),
+    findings: Array.isArray(o.findings)
+      ? list(o.findings, (f) => {
+          const x = obj(f);
+          return x && str(x.file)
+            ? { severity: str(x.severity), kind: str(x.kind), file: str(x.file), lines: str(x.lines), issue: str(x.issue), scenario: str(x.scenario), fix: str(x.fix) }
+            : null;
+        })
+      : null,
   };
 };
 
