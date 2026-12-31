@@ -6,7 +6,7 @@ use super::*;
 /// What the human is told after Stop when the turn already changed files (RF-G07): the
 /// changes stay as they are, and the turn's checkpoint takes them back.
 pub(super) fn stop_notice(checkpoint: Option<u32>) -> Option<String> {
-    checkpoint.map(|cp| text::stopped(cp))
+    checkpoint.map(text::stopped)
 }
 
 /// RF-G07 (sessão de fecho dos RF, bloco 6): after Stop, the files the turn left changed — the

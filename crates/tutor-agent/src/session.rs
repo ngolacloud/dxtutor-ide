@@ -439,7 +439,7 @@ pub fn list(dir: &Path) -> Vec<SessionSummary> {
                 .iter()
                 .find(|m| m.role == Role::User && !m.text().trim().is_empty())
                 .map(|m| m.text().chars().take(80).collect::<String>())
-                .unwrap_or_else(|| text::no_messages());
+                .unwrap_or_else(text::no_messages);
             Some(SessionSummary {
                 id,
                 title,

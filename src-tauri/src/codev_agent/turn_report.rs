@@ -92,8 +92,7 @@ pub(super) fn validate(s: &Session, turn: AutoTurn, emit: &dyn Fn(AgentEvent)) {
                 text::stopped_while_fixing()
             } else {
                 text::stopped_unvalidated()
-            }
-            .into(),
+            },
         });
         return;
     }

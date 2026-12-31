@@ -283,7 +283,7 @@ pub fn trust_reviewed(
         outcome: Some(outcome.into()),
         decided_at: None,
     };
-    audit(&row("sent", command.clone())).map_err(|e| text::trust_unaudited(e))?;
+    audit(&row("sent", command.clone())).map_err(text::trust_unaudited)?;
     let r = trust::trust_fp(store, root_p, &key, &fp);
     let _ = audit(&row(
         if r.is_ok() { "ok" } else { "failed" },
