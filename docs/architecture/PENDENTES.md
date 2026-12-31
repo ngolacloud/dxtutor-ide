@@ -26,7 +26,7 @@ as W são do [0022](ADR-0022-workflow-visual-de-agentes.md), o workflow que os a
 | W7 | O formato do workflow, a validação e a simulação | não há `project/workflow.rs` |
 | W8 | O separador que o desenha (depois da W7) | não há `features/workflow/` |
 | W6b | O integrador que resolve conflitos (depois da W2 e da W6a) | um conflito só dá os ficheiros |
-| N1 | O eval que vai de um prompt a um projecto ([0024](ADR-0024-do-prompt-ao-projecto.md)) | não há a categoria `project` em `evals/` |
+| N1 | O eval que vai de um prompt a um projecto ([0024](ADR-0024-do-prompt-ao-projecto.md)) | o PR #720 não entrou |
 | N2 | O brief do projecto, em todas as issues (depois da W1) | nada escreve `docs/spec/brief.md` |
 | N3 | A triagem do pedido: pequeno ou produto (depois da N2) | o `Intent` do `codev_project.rs` não tem o tamanho |
 | N4 | As fases ligadas (depois da N3) | nenhuma fase propõe a seguinte num botão |
