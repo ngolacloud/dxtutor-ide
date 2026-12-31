@@ -21,6 +21,7 @@
 //! rule = "library:moment"
 //! ```
 
+use crate::text;
 use std::path::Path;
 
 use regex::Regex;
@@ -129,57 +130,42 @@ pub fn validate(rules: &Rules) -> Vec<String> {
     for (k, l) in rules.layers.iter().enumerate() {
         let name = l.name.trim();
         if name.is_empty() {
-            out.push(format!("layer {}: it needs a name", k + 1));
+            out.push(text::layer_no_name(k + 1));
             continue;
         }
         if names.iter().filter(|n| **n == name).count() > 1
             && names.iter().position(|n| *n == name) == Some(k)
         {
-            out.push(format!("layer «{name}»: the name is used more than once"));
+            out.push(text::layer_twice(name));
         }
         if l.paths.iter().all(|p| p.trim().is_empty()) {
-            out.push(format!(
-                "layer «{name}»: it needs at least one path (e.g. src/{name}/**)"
-            ));
+            out.push(text::layer_no_path(name));
         }
         for u in l.may_use.iter().flatten() {
             if u.trim() == name {
-                out.push(format!(
-                    "layer «{name}»: it does not need to list itself in may_use"
-                ));
+                out.push(text::layer_lists_itself(name));
             } else if !names.contains(&u.trim()) {
-                out.push(format!(
-                    "layer «{name}»: may_use names «{u}», which is not a layer"
-                ));
+                out.push(text::layer_unknown(name, u));
             }
         }
     }
     for (k, n) in rules.naming.iter().enumerate() {
         if n.paths.iter().all(|p| p.trim().is_empty()) {
-            out.push(format!("naming rule {}: it needs at least one path", k + 1));
+            out.push(text::naming_no_path(k + 1));
         }
         if let Err(e) = Regex::new(&n.pattern) {
-            out.push(format!(
-                "naming rule {}: the pattern does not compile ({e})",
-                k + 1
-            ));
+            out.push(text::naming_bad_pattern(k + 1, e));
         }
     }
     for (k, e) in rules.exceptions.iter().enumerate() {
         if e.adr.trim().is_empty() {
-            out.push(format!(
-                "exception {}: it needs the ADR that accepts it",
-                k + 1
-            ));
+            out.push(text::exception_no_adr(k + 1));
         }
         if !["library:", "layer:", "naming:"]
             .iter()
             .any(|p| e.rule.starts_with(p))
         {
-            out.push(format!(
-                "exception {}: the rule must be library:<name>, layer:<from>-><to> or naming:<path>",
-                k + 1
-            ));
+            out.push(text::exception_bad_rule(k + 1));
         }
     }
     out
@@ -286,9 +272,7 @@ pub fn check(rules: &Rules, path: &str, text: &str) -> Vec<Violation> {
             if rules.libraries.forbidden.iter().any(|f| f == &lib) {
                 out.push(v(
                     format!("library:{lib}"),
-                    format!(
-                        "{path}:{line} importa «{lib}», uma biblioteca proibida pelo arquitecto"
-                    ),
+                    text::library_forbidden(path, line, &lib),
                     Some(line),
                 ));
                 continue;
@@ -300,9 +284,7 @@ pub fn check(rules: &Rules, path: &str, text: &str) -> Vec<Violation> {
             {
                 out.push(v(
                     format!("library:{lib}"),
-                    format!(
-                        "{path}:{line} importa «{lib}», que não está nas bibliotecas aprovadas"
-                    ),
+                    text::library_not_approved(path, line, &lib),
                     Some(line),
                 ));
                 continue;
@@ -314,7 +296,7 @@ pub fn check(rules: &Rules, path: &str, text: &str) -> Vec<Violation> {
                     if !allowed.contains(&to.name) {
                         out.push(v(
                             format!("layer:{}->{}", from.name, to.name),
-                            format!("{path}:{line}: a camada «{}» não pode depender de «{}» («{target}»)", from.name, to.name),
+                            text::layer_not_allowed(path, line, &from.name, &to.name, &target),
                             Some(line),
                         ));
                     }
@@ -332,7 +314,7 @@ pub fn check(rules: &Rules, path: &str, text: &str) -> Vec<Violation> {
                 if !re.is_match(file) {
                     out.push(v(
                         format!("naming:{path}"),
-                        format!("{path}: o nome não segue a convenção {}", n.pattern),
+                        text::name_off_convention(path, &n.pattern),
                         None,
                     ));
                 }
@@ -537,7 +519,7 @@ rule = "library:moment"
         assert_eq!(v[0].line, Some(1));
         assert!(v[1]
             .message
-            .contains("«domain» não pode depender de «infrastructure»"));
+            .contains("\"domain\" cannot depend on \"infrastructure\""));
         // infrastructure may use the domain (no may_use = unrestricted)
         assert!(check(
             &r,
@@ -703,10 +685,10 @@ rule = "library:moment"
         };
         let p = validate(&bad);
         for want in [
-            "layer «domain»: the name is used more than once",
-            "layer «domain»: it needs at least one path",
-            "layer «domain»: it does not need to list itself",
-            "may_use names «infra», which is not a layer",
+            "layer \"domain\": the name is used more than once",
+            "layer \"domain\": it needs at least one path",
+            "layer \"domain\": it does not need to list itself",
+            "may_use names \"infra\", which is not a layer",
             "layer 3: it needs a name",
             "naming rule 1: it needs at least one path",
             "naming rule 1: the pattern does not compile",

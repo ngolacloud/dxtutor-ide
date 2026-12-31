@@ -81,6 +81,35 @@ tutor_text::texts! {
         pt: "a última mensagem é do assistente (prefill): os modelos actuais respondem 400",
     }
     no_model() { en: "no model given", pt: "modelo em falta" }
+
+    // ── the architect's rules (conformance): what a change breaks ──
+    library_forbidden(path, line, lib) {
+        en: "{path}:{line} imports \"{lib}\", a library the architect forbids",
+        pt: "{path}:{line} importa «{lib}», uma biblioteca proibida pelo arquitecto",
+    }
+    library_not_approved(path, line, lib) {
+        en: "{path}:{line} imports \"{lib}\", which is not among the approved libraries",
+        pt: "{path}:{line} importa «{lib}», que não está nas bibliotecas aprovadas",
+    }
+    layer_not_allowed(path, line, from, to, target) {
+        en: "{path}:{line}: the layer \"{from}\" cannot depend on \"{to}\" (\"{target}\")",
+        pt: "{path}:{line}: a camada «{from}» não pode depender de «{to}» («{target}»)",
+    }
+    name_off_convention(path, pattern) { en: "{path}: the name does not follow the convention {pattern}", pt: "{path}: o nome não segue a convenção {pattern}" }
+
+    // ── the architect's rules: what is wrong in the file ──
+    layer_no_name(n) { en: "layer {n}: it needs a name", pt: "camada {n}: precisa de um nome" }
+    layer_twice(name) { en: "layer \"{name}\": the name is used more than once", pt: "camada «{name}»: o nome está repetido" }
+    layer_no_path(name) { en: "layer \"{name}\": it needs at least one path (e.g. src/{name}/**)", pt: "camada «{name}»: precisa de pelo menos um caminho (por exemplo src/{name}/**)" }
+    layer_lists_itself(name) { en: "layer \"{name}\": it does not need to list itself in may_use", pt: "camada «{name}»: não precisa de se pôr a si própria no may_use" }
+    layer_unknown(name, other) { en: "layer \"{name}\": may_use names \"{other}\", which is not a layer", pt: "camada «{name}»: o may_use refere «{other}», que não é uma camada" }
+    naming_no_path(n) { en: "naming rule {n}: it needs at least one path", pt: "regra de nomes {n}: precisa de pelo menos um caminho" }
+    naming_bad_pattern(n, why) { en: "naming rule {n}: the pattern does not compile ({why})", pt: "regra de nomes {n}: o padrão não compila ({why})" }
+    exception_no_adr(n) { en: "exception {n}: it needs the ADR that accepts it", pt: "excepção {n}: precisa do ADR que a aceita" }
+    exception_bad_rule(n) {
+        en: "exception {n}: the rule must be library:<name>, layer:<from>-><to> or naming:<path>",
+        pt: "excepção {n}: a regra tem de ser library:<nome>, layer:<de>-><para> ou naming:<caminho>",
+    }
 }
 
 #[cfg(test)]

@@ -1272,9 +1272,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const p1 = (await pc.apply(root, { op: "create_issue", title: "selftest issue" })) as { issues: Array<{ key: string; title: string }> };
       const key = p1.issues.find((i) => i.title === "selftest issue")!.key;
       const p2 = (await pc.apply(root, { op: "move", key, to: "progress" })) as { issues: Array<{ key: string; state: string }> };
-      let refused: { code?: string; overridable?: boolean } = {};
+      let refused: { code?: string; overridable?: boolean; message?: string } = {};
       try { await pc.apply(root, { op: "move", key, to: "done" }); } catch (e) { refused = e as typeof refused; }
-      const detail = (await pc.issue(root, key)) as { activity: Array<{ kind: string }>; usage?: { turns: number } };
+      await pc.apply(root, { op: "update_issue", key, points: 3 });
+      const detail = (await pc.issue(root, key)) as { activity: Array<{ kind: string; note: string }>; usage?: { turns: number } };
+      // ADR-0023 T4: what a rule refuses, and the activity (kept as codes), in the interface's language
+      const pt = currentLocale() === "ptAO", edited = detail.activity.find((a) => a.kind === "edited")?.note;
+      const said = [refused.message, edited], want = pt ? [`${key} só anda um passo de cada vez (progress → done)`, "estimativa – → 3"] : [`${key} only moves one step at a time (progress → done)`, "estimate – → 3"];
+      if (said.join("|") !== want.join("|")) throw new Error("the project's language: " + JSON.stringify({ said, want }));
       // RF-B04 (bloco 4): o prompt traz o texto do template, de onde «Edit template» parte
       // ADR-0014 P4a: the Studio component is a column of the issue, and the prompt names it
       const p3 = (await pc.apply(root, { op: "update_issue", key, component: "orders-api" })) as { issues: Array<{ key: string; component?: string }> };
@@ -1367,13 +1372,17 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const { projectService, openProject } = await import("../../features/project");
       const { codevIssue } = await import("../../app/codev-issue");
       const { codevEngine } = await import("../../features/codev/index");
-      type I = { key: string; title: string; missing: string[] };
+      type I = { key: string; title: string; missing: Array<{ code: string; text: string }> };
       const op = async (o: Record<string, unknown>) => (await pc.apply(root, o)) as { issues: I[] };
       const wait = async (f: () => boolean) => { for (let i = 0; i < 100 && !f(); i++) await new Promise((r) => setTimeout(r, 50)); return f(); };
       const button = () => document.querySelector<HTMLButtonElement>('.pj-issue [data-action="pj-work"]');
       const codev = services.codev! as { -readonly [K in "agentAvailable"]: NonNullable<typeof services.codev>[K] }, prevA = codev.agentAvailable;
       const sent: Array<{ key: string; text: string; scope: string[]; template: string }> = [];
-      const key = (await op({ op: "create_issue", title: "selftest work", reason: "selftest", acceptance: ["Dado um ficheiro, quando o abro, então vejo-o"] })).issues.find((i) => i.title === "selftest work")!.key;
+      const made = (await op({ op: "create_issue", title: "selftest work", reason: "selftest", acceptance: ["Dado um ficheiro, quando o abro, então vejo-o"] })).issues.find((i) => i.title === "selftest work")!;
+      const key = made.key;
+      // ADR-0023 T5: what is missing comes as a code, with its sentence in the interface's language
+      const scopeText = made.missing.find((m) => m.code === "scope")?.text;
+      if (scopeText !== (currentLocale() === "en" ? "file scope" : "âmbito de ficheiros") || !made.missing.some((m) => m.code === "approval")) throw new Error("projectWork: the missing items " + JSON.stringify(made.missing));
       codev.agentAvailable = () => true;
       codevIssue.register((r) => { sent.push(r); return Promise.resolve(true); });
       try {
@@ -3429,9 +3438,28 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const shown = (row?.textContent ?? "").includes("add('1', 2) gives '12'"), off = (document.querySelector('#ig-panel [data-action="integration:integrate"]') as HTMLButtonElement | null)?.disabled;
         (document.querySelector('#ig-panel [data-action="integration:close"]') as HTMLElement | null)?.click();
         if (!shown || !off) return `FAIL: the panel shows the bug: ${shown}, Integrate off: ${off}`;
+        // R2: the serious one goes back to the Co-Dev (once per review) and is in the issue's next prompt. By the command: the
+        // button would start a Co-Dev session, with a model. (This issue never left To do, so it does not move: the
+        // Review → In progress step is `cargo test -p tutor-board followup`)
+        const back = await inv("codev_review_return", { root, key, decidedAt: 1, language: "en" }) as { round: number; blocked: boolean; state: string; message: string | null };
+        const twice = await inv("codev_review_return", { root, key, decidedAt: 1, language: "en" }).then(() => "returned", (e) => String(e));
+        const prompt = await inv("project_issue_prompt", { root, key }) as { text: string };
+        if (back.round !== 1 || back.blocked || !back.message?.includes("it adds text") || twice === "returned" || !prompt.text.includes("it adds text"))
+          return `FAIL: the return: ${JSON.stringify({ back, twice, inPrompt: prompt.text.includes("it adds text") })}`;
         const medium = await review("const add = (a, b) => Number(a) + Number(b);");
         if (!medium.gate.reviewer.ok || !medium.gate.ok) return `FAIL: a medium finding shut the gate: ${JSON.stringify(medium.gate)}`;
-        return { high: high.gate.reviewer.items, refusedInRust: true, sentBack: true, shown, medium: medium.gate.reviewer.code, gateOpen: medium.gate.ok };
+        // R2: the panel's button opens one issue for the medium one, linked to this; asked again, none
+        services.integration!.open(key);
+        const until = async (sel: string): Promise<HTMLElement | null> => { for (let i = 0; i < 80; i++) { const e = document.querySelector<HTMLElement>(sel); if (e) return e; await new Promise((r) => setTimeout(r, 100)); } return null; };
+        (await until('#ig-panel [data-action="integration:issues"]'))?.click();
+        const mine = async () => ((await pc.load(root)) as { issues: Array<{ key: string; links: Array<{ kind: string; ref: string }> }> }).issues.filter((i) => i.links.some((l) => l.kind === "found_in" && l.ref === key));
+        for (let i = 0; i < 80 && !(await mine()).length; i++) await new Promise((r) => setTimeout(r, 100));
+        const again = await inv("codev_review_open_issues", { root, key, decidedAt: 1 }) as Array<{ key: string; created: boolean }>;
+        const opened = await mine();
+        (document.querySelector('#ig-panel [data-action="integration:close"]') as HTMLElement | null)?.click();
+        if (opened.length !== 1 || again.length !== 1 || again[0].created || again[0].key !== opened[0].key) return `FAIL: the issues of the findings: ${JSON.stringify({ opened, again })}`;
+        await pc.apply(root, { op: "delete_issue", key: opened[0].key });
+        return { high: high.gate.reviewer.items, refusedInRust: true, sentBack: true, shown, returned: back.round, onlyOnce: true, medium: medium.gate.reviewer.code, gateOpen: medium.gate.ok, oneIssue: true };
       } finally {
         await sh("sh", ["-c", `rm -f '${fakeDir}/signed-in'`], { cwd: dir }).catch(() => undefined);
         await pc.apply(root, { op: "settings", checks: Array.isArray(savedChecks) ? savedChecks : [] }).catch(() => undefined);

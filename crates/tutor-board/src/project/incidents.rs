@@ -9,7 +9,7 @@
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-use super::ProjectError;
+use super::{text, ProjectError};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -40,10 +40,10 @@ pub struct IncidentEvent {
     pub at: i64,
 }
 
-fn invalid(m: &str) -> ProjectError {
+fn invalid(message: String) -> ProjectError {
     ProjectError {
         code: "invalid".into(),
-        message: m.into(),
+        message,
         overridable: false,
     }
 }
@@ -61,10 +61,10 @@ pub fn open(
 ) -> Result<Incident, ProjectError> {
     let title = title.trim();
     if title.chars().count() < 3 {
-        return Err(invalid("an incident needs a title"));
+        return Err(invalid(text::incident_needs_title()));
     }
     if !SEVERITIES.contains(&severity) {
-        return Err(invalid("severity is SEV-1 to SEV-4"));
+        return Err(invalid(text::incident_severity()));
     }
     let n: i64 = conn.query_row(
         "SELECT COUNT(*) FROM incidents WHERE root = ?1",
@@ -174,18 +174,18 @@ pub fn add(
     at: i64,
 ) -> Result<(), ProjectError> {
     if !KINDS.contains(&kind) {
-        return Err(invalid("not an incident event"));
+        return Err(invalid(text::not_an_event()));
     }
     if text.trim().chars().count() < 2 {
-        return Err(invalid("say what"));
+        return Err(invalid(text::say_what()));
     }
     let reason = reason.map(str::trim).filter(|r| !r.is_empty());
     if kind == "not-checked" && reason.map(|r| r.chars().count() < 3).unwrap_or(true) {
-        return Err(invalid("a check not run needs the reason it was not run"));
+        return Err(invalid(text::check_not_run_reason()));
     }
-    let (inc, _) = get(conn, root, id)?.ok_or_else(|| invalid("no such incident"))?;
+    let (inc, _) = get(conn, root, id)?.ok_or_else(|| invalid(text::no_incident()))?;
     if inc.status == "resolved" && kind != "note" {
-        return Err(invalid("the incident is resolved: add a note"));
+        return Err(invalid(text::incident_resolved()));
     }
     event(conn, id, kind, text.trim(), reason, actor, at)
 }
@@ -200,7 +200,7 @@ pub fn set_status(
     actor: &str,
     at: i64,
 ) -> Result<Incident, ProjectError> {
-    let (inc, _) = get(conn, root, id)?.ok_or_else(|| invalid("no such incident"))?;
+    let (inc, _) = get(conn, root, id)?.ok_or_else(|| invalid(text::no_incident()))?;
     let ok = matches!(
         (inc.status.as_str(), status),
         ("investigating", "mitigated")
@@ -209,10 +209,10 @@ pub fn set_status(
             | ("mitigated", "investigating")
     );
     if !ok {
-        return Err(invalid(&format!("{} cannot go to {status}", inc.status)));
+        return Err(invalid(text::incident_cannot_go(&inc.status, status)));
     }
     if status == "resolved" && note.trim().chars().count() < 3 {
-        return Err(invalid("resolving needs a summary of what happened"));
+        return Err(invalid(text::resolving_needs_summary()));
     }
     match status {
         "mitigated" => conn.execute("UPDATE incidents SET status = ?2, mitigated_at = ?3 WHERE id = ?1", params![id, status, at])?,
@@ -240,14 +240,12 @@ pub fn feedback(
     actor: &str,
     at: i64,
 ) -> Result<(), ProjectError> {
-    let (inc, ev) = get(conn, root, id)?.ok_or_else(|| invalid("no such incident"))?;
+    let (inc, ev) = get(conn, root, id)?.ok_or_else(|| invalid(text::no_incident()))?;
     if inc.status == "investigating" {
-        return Err(invalid(
-            "judge the top cause once the incident is mitigated",
-        ));
+        return Err(invalid(text::judge_after_mitigated()));
     }
     if ev.iter().any(|e| e.kind == "feedback") {
-        return Err(invalid("the top cause was already judged"));
+        return Err(invalid(text::cause_judged()));
     }
     event(
         conn,
@@ -292,14 +290,14 @@ pub fn queue_event(conn: &Connection, root: &str, e: &QueueEvent) -> Result<i64,
             .map(|r| r.trim().is_empty())
             .unwrap_or(true)
         {
-            return Err(invalid("handing over needs a recipient"));
+            return Err(invalid(text::handover_recipient()));
         }
         if e.reason
             .as_deref()
             .map(|r| r.trim().chars().count() < 3)
             .unwrap_or(true)
         {
-            return Err(invalid("handing over needs a reason"));
+            return Err(invalid(text::handover_reason()));
         }
     }
     conn.execute(

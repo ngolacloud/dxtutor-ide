@@ -556,9 +556,38 @@ const MIGRATIONS: &[&str] = &[
         at      INTEGER NOT NULL,
         issues  INTEGER NOT NULL
     );",
-    // 27 — what each turn of an agent cost and how it ended (`project::turns`, «Cost & quality»): the Co-Dev's and
-    // the ones of the agents of the person's account. The earlier turns are not here: nothing recorded their outcome.
-    "CREATE TABLE agent_turns (
+    // 27 — ADR-0023 T4: what the activity says, as codes and parameters (JSON, `said::Said`); the note keeps the
+    // sentence in English. `NULL`: plain text, and the rows that exist, which stay as they were written.
+    "ALTER TABLE activity ADD COLUMN said TEXT;",
+    // 28 — ADR-0021 R2: the reviews that returned an issue to its Co-Dev, with the findings' text (`cleared`: a
+    // person unblocked the issue since, or it was integrated: the rounds start again), and the issue each of the
+    // other findings opened (`words`: the finding's text, normalised — the same finding never opens two).
+    "CREATE TABLE review_returns (
+        id      INTEGER PRIMARY KEY AUTOINCREMENT,
+        root    TEXT NOT NULL,
+        key     TEXT NOT NULL,
+        review  INTEGER NOT NULL,
+        round   INTEGER NOT NULL,
+        text    TEXT NOT NULL,
+        at      INTEGER NOT NULL,
+        cleared INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX idx_review_returns ON review_returns(root, key, id);
+    CREATE TABLE finding_issues (
+        id     INTEGER PRIMARY KEY AUTOINCREMENT,
+        root   TEXT NOT NULL,
+        kind   TEXT NOT NULL,
+        file   TEXT NOT NULL,
+        words  TEXT NOT NULL,
+        issue  TEXT NOT NULL,
+        origin TEXT NOT NULL,
+        review INTEGER NOT NULL,
+        at     INTEGER NOT NULL
+    );
+    CREATE INDEX idx_finding_issues ON finding_issues(root, kind, file);",
+    // 29 — what each turn of an agent cost and how it ended (`project::turns`, «Cost & quality»): the Co-Dev's and
+    // the ones of the agents of the person's account. The earlier turns are not here: nothing recorded their outcome. `IF NOT EXISTS`: see [`finish_early_27`].
+    "CREATE TABLE IF NOT EXISTS agent_turns (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,
         root        TEXT NOT NULL,
         at          INTEGER NOT NULL,
@@ -582,7 +611,7 @@ const MIGRATIONS: &[&str] = &[
         checkpoint  INTEGER,
         undone      INTEGER NOT NULL DEFAULT 0
     );
-    CREATE INDEX idx_agent_turns ON agent_turns (root, at);",
+    CREATE INDEX IF NOT EXISTS idx_agent_turns ON agent_turns (root, at);",
 ];
 
 /// The schema version this code expects.
@@ -624,6 +653,7 @@ pub fn migrate(conn: &mut Connection) -> Result<(), String> {
         if v == 1 {
             set_legacy_aside(&tx).map_err(|e| format!("migration 1 (legacy board): {e}"))?;
         }
+        finish_early_27(&tx, from).map_err(|e| format!("migration 27: {e}"))?;
         tx.execute_batch(sql)
             .map_err(|e| format!("migration {v}: {e}"))?;
         if v == 1 {
@@ -637,6 +667,23 @@ pub fn migrate(conn: &mut Connection) -> Result<(), String> {
         tx.commit().map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+/// A store opened on 2026-12-31 by a build from before the merge has `agent_turns` as its version 27, and not the column
+/// the real 27 adds: it gets the column here, and keeps its turns.
+fn finish_early_27(tx: &rusqlite::Transaction, from: u32) -> rusqlite::Result<()> {
+    if !(27..29).contains(&from) || !has_table(tx, "agent_turns")? {
+        return Ok(());
+    }
+    let said: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM pragma_table_info('activity') WHERE name = 'said')",
+        [],
+        |r| r.get(0),
+    )?;
+    if said {
+        return Ok(());
+    }
+    tx.execute_batch(MIGRATIONS[26])
 }
 
 fn has_table(tx: &rusqlite::Transaction, name: &str) -> rusqlite::Result<bool> {
@@ -758,6 +805,47 @@ mod tests {
 
     /// A base at schema 15 (before the sprint history) gains it without back-filling: the
     /// project records from the migration on, its sprints have no start or close recorded.
+    #[test]
+    fn a_store_whose_27_was_the_turns_gets_the_column_and_keeps_them() {
+        for opened_by_develop in [false, true] {
+            let mut c = Connection::open_in_memory().unwrap();
+            migrate(&mut c).unwrap();
+            let shape = |c: &Connection| -> Vec<String> {
+                c.prepare("SELECT name FROM pragma_table_info('activity') UNION ALL SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY 1")
+                    .unwrap()
+                    .query_map([], |r| r.get(0))
+                    .unwrap()
+                    .map(Result::unwrap)
+                    .collect()
+            };
+            let whole = shape(&c);
+            // as that build left it; then, perhaps, a `develop` that saw a 27 and only ran the 28
+            c.execute_batch(
+                "ALTER TABLE activity DROP COLUMN said;
+                 INSERT INTO agent_turns (root, at, session, agent, model, effort, mode, outcome, tokens_in, tokens_out,
+                     cache_read, cache_write, cost_source, accepted, rejected, checks, repairs)
+                 VALUES ('/p', 1, 's', 'a', 'm', '', '', 'done', 1, 1, 0, 0, '', 0, 0, '', 0);",
+            )
+            .unwrap();
+            let left = if opened_by_develop {
+                28
+            } else {
+                c.execute_batch("DROP TABLE review_returns; DROP TABLE finding_issues;")
+                    .unwrap();
+                27
+            };
+            c.execute("DELETE FROM schema_version WHERE version > ?1", [left])
+                .unwrap();
+            migrate(&mut c).unwrap();
+            assert_eq!(current(&c).unwrap(), SCHEMA_VERSION);
+            assert_eq!(shape(&c), whole);
+            let turns: u32 = c
+                .query_row("SELECT count(*) FROM agent_turns", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(turns, 1);
+        }
+    }
+
     #[test]
     fn the_sprint_history_starts_at_migration_16_and_invents_nothing() {
         let mut c = Connection::open_in_memory().unwrap();
@@ -957,7 +1045,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(r, "[]");
-        assert_eq!(SCHEMA_VERSION, 27);
+        assert_eq!(SCHEMA_VERSION, 29);
     }
 
     #[test]

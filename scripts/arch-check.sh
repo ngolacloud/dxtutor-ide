@@ -41,7 +41,7 @@ strip_comments() {
 }
 
 # Baseline esperada (Etapa 0 — MIGRATION §2/§3). Actualizar DELIBERADAMENTE.
-EXPECT_TOTAL=463
+EXPECT_TOTAL=465
 # @ts-nocheck: contamos a DIRECTIVA real (linha-comentário `// @ts-nocheck`), não
 # a palavra por substring (A6 antigo contava 24 com `grep -rl`, inflado por 13
 # ficheiros que só a mencionam em prosa/JSDoc). Baseline = 0 desde a U4j5b do ADR-0004
@@ -249,7 +249,8 @@ EXPECT_TSNOCHECK=0
 # ADR-0022 W7/W8 (o workflow desenhado): workflows.rs (novo) com workflow_load e workflow_save: + 2.
 # O terminal como o do sistema: pty.rs ganha pty_ack (7→8, a página diz o que já desenhou) e system_terminal.rs (novo)
 # com open_system_terminal: + 2 = 463.
-declare -A EXPECT_PER_FILE=( [system_terminal.rs]=1 [awake.rs]=1 [agent_turns.rs]=1 [workflows.rs]=2 [commands/language.rs]=1 [commands/update.rs]=2 [lib.rs]=0 [commands/review.rs]=3 [commands/codeintel.rs]=11 [commands/tests.rs]=10 [commands/git.rs]=53 [commands/codev.rs]=5 [commands/codev_agent.rs]=30 [commands/codev_worktree.rs]=9 [commands/agents.rs]=22 [commands/codev_review.rs]=7 [commands/codev_autonomy.rs]=6 [commands/dictation.rs]=4 [commands/search.rs]=6 [commands/agent.rs]=16 [commands/assistant.rs]=8 [commands/debug_cmds.rs]=38 [commands/hood.rs]=5 [commands/ops.rs]=6 [commands/codebase.rs]=2 [commands/devcontainer.rs]=8 [commands/sandbox.rs]=3 [commands/scaffold.rs]=6 [commands/pair.rs]=4 [commands/plugins.rs]=3 [commands/study.rs]=17 [commands/missions.rs]=4 [bridge.rs]=16 [fsops.rs]=4 [lsp.rs]=29 [pty.rs]=8 [commands/panel.rs]=2 [commands/protect.rs]=5 [commands/iac.rs]=3 [commands/vault.rs]=10 [commands/deploy.rs]=8 [commands/deploy_green.rs]=7 [commands/runbook.rs]=6 [commands/platform.rs]=11 [commands/metrics.rs]=6 [commands/lsp_install.rs]=2 [commands/llm_policy.rs]=3 [commands/notify.rs]=1 [commands/preview.rs]=1 [commands/git_ai.rs]=2 [commands/schedules.rs]=6 [commands/worktree_resources.rs]=3 [board.rs]=29 [commands/git_bisect.rs]=4 [board_file.rs]=3 )
+# ADR-0021 R2 (os achados do revisor têm destino): commands/codev_review.rs ganha codev_review_return e codev_review_open_issues (7→9): 463 + 2 = 465.
+declare -A EXPECT_PER_FILE=( [system_terminal.rs]=1 [awake.rs]=1 [agent_turns.rs]=1 [workflows.rs]=2 [commands/language.rs]=1 [commands/update.rs]=2 [lib.rs]=0 [commands/review.rs]=3 [commands/codeintel.rs]=11 [commands/tests.rs]=10 [commands/git.rs]=53 [commands/codev.rs]=5 [commands/codev_agent.rs]=30 [commands/codev_worktree.rs]=9 [commands/agents.rs]=22 [commands/codev_review.rs]=9 [commands/codev_autonomy.rs]=6 [commands/dictation.rs]=4 [commands/search.rs]=6 [commands/agent.rs]=16 [commands/assistant.rs]=8 [commands/debug_cmds.rs]=38 [commands/hood.rs]=5 [commands/ops.rs]=6 [commands/codebase.rs]=2 [commands/devcontainer.rs]=8 [commands/sandbox.rs]=3 [commands/scaffold.rs]=6 [commands/pair.rs]=4 [commands/plugins.rs]=3 [commands/study.rs]=17 [commands/missions.rs]=4 [bridge.rs]=16 [fsops.rs]=4 [lsp.rs]=29 [pty.rs]=8 [commands/panel.rs]=2 [commands/protect.rs]=5 [commands/iac.rs]=3 [commands/vault.rs]=10 [commands/deploy.rs]=8 [commands/deploy_green.rs]=7 [commands/runbook.rs]=6 [commands/platform.rs]=11 [commands/metrics.rs]=6 [commands/lsp_install.rs]=2 [commands/llm_policy.rs]=3 [commands/notify.rs]=1 [commands/preview.rs]=1 [commands/git_ai.rs]=2 [commands/schedules.rs]=6 [commands/worktree_resources.rs]=3 [board.rs]=29 [commands/git_bisect.rs]=4 [board_file.rs]=3 )
 
 echo "== A1 · comandos registados em generate_handler! =="
 # Extrai o bloco generate_handler!, remove comentários //, apanha os identificadores

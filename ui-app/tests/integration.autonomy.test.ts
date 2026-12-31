@@ -113,8 +113,8 @@ describe("the «Autonomy and pull request» section", () => {
     expect(document.querySelectorAll('[data-action="integration:revoke"]')).toHaveLength(1);
     expect(document.querySelector('[data-action="integration:revoke"]')!.getAttribute("data-on")).toBe("DX-2|3");
     expect(txt).toContain("by Ana, expires in 2 h 30 min");
-    // the editor: the three actions, this issue or its sprint, and the expiry
-    expect(document.querySelectorAll('input[name="ig-act"]')).toHaveLength(3);
+    // the editor: the four actions, this issue or its sprint, and the expiry
+    expect(document.querySelectorAll('input[name="ig-act"]')).toHaveLength(4);
     expect(document.querySelector('select[name="ig-scope"]')!.textContent).toContain("Its sprint (S1)");
     expect([...document.querySelectorAll('select[name="ig-hours"] option')].map((x) => x.getAttribute("value"))).toEqual(["8", "24", "72", "168"]);
     // the log, newest first, with its audit rows: one shown, one a link
@@ -188,6 +188,7 @@ function harness(over: Partial<AutonomyGateway> = {}, approved = true) {
     reviewer: () => ({ provider: "claude", model: "claude-opus-5-5", language: "en" }),
     reviewChanged: vi.fn(),
     closeSession: vi.fn(() => true),
+    tellSession: vi.fn(async () => true),
     projectChanged: vi.fn(),
     notify: (m) => notes.push(m),
     copy: (k: AutonomyKey, p) => ta(k, p),
@@ -285,6 +286,25 @@ describe("the autonomy use case", () => {
     h.notice({ root: "/p", event: event({ outcome: "ok", code: "integrated" }), integrated: { commit: "c".repeat(40), session: null } });
     h.svc.clearStop("DX-5@apps/web");
     expect(h.svc.stops()).toEqual([]);
+  });
+
+  it("R2: a returned issue's session gets the findings; without one it waits on a person, and opening issues resolves nothing", async () => {
+    const h = harness();
+    h.svc.listen();
+    await vi.waitFor(() => expect(h.gateway.onNotice).toHaveBeenCalled());
+    const returned = { key: "DX-2", round: 1, limit: 2, blocked: false, session: "S2", message: "fix it" };
+    h.notice({ root: "/p", event: event({ action: "review", code: "defects" }) });
+    h.notice({ root: "/p", event: event({ action: "follow", outcome: "ok", code: "issues_opened" }) });
+    expect(h.svc.stops().map((s) => s.code)).toEqual(["defects"]);
+    h.notice({ root: "/p", event: event({ action: "follow", outcome: "ok", code: "returned" }), returned });
+    await vi.waitFor(() => expect(h.deps.tellSession).toHaveBeenCalledWith("S2", "fix it"));
+    expect(h.svc.stops()).toEqual([]);
+    h.notice({ root: "/p", event: event({ action: "follow", outcome: "ok", code: "returned" }), returned: { ...returned, session: null } });
+    await vi.waitFor(() => expect(h.svc.stops().map((s) => s.code)).toEqual(["returned_no_session"]));
+    // past the rounds: blocked, nobody is told to go on
+    h.notice({ root: "/p", event: event({ action: "follow", code: "needs_person" }), returned: { ...returned, round: 3, blocked: true, message: null } });
+    expect(h.deps.tellSession).toHaveBeenCalledTimes(1);
+    expect(h.svc.stops().map((s) => s.code)).toEqual(["needs_person"]);
   });
 
   it("shows the audit rows a step wrote, on request", async () => {

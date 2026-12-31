@@ -11,6 +11,7 @@
 //! (as before). On a local desktop this is advisory — the real enforcement of who changes the
 //! rules is CODEOWNERS and branch protection on the git server.
 
+use crate::board::text;
 use std::path::Path;
 
 use serde::Deserialize;
@@ -119,17 +120,17 @@ pub fn check(roles: Option<&[String]>, need: &[&str], what: &str) -> Result<(), 
     match roles {
         None => Ok(()),
         Some(r) if r.iter().any(|x| need.contains(&x.as_str())) => Ok(()),
-        Some(_) => Err(format!(
-            "{what} é de {} (.dxtutor/team.json, RF-A06)",
+        Some(_) => Err(text::is_for(
+            what,
             need.iter()
                 .map(|n| match *n {
-                    "architect" => "Arquitecto",
-                    "tech_lead" => "Tech Lead",
-                    "product_owner" => "Product Owner",
-                    _ => "Developer",
+                    "architect" => text::architect(),
+                    "tech_lead" => "Tech Lead".into(),
+                    "product_owner" => "Product Owner".into(),
+                    _ => "Developer".into(),
                 })
                 .collect::<Vec<_>>()
-                .join(" ou ")
+                .join(&format!(" {} ", text::or())),
         )),
     }
 }
@@ -150,7 +151,7 @@ pub fn functional_check(
     also: Option<&str>,
     me: &[&str],
 ) -> Result<(), String> {
-    responsible_check(roles, assignee, also, me, "a aprovação funcional")
+    responsible_check(roles, assignee, also, me, &text::act_functional())
 }
 
 /// The rule of [`functional_check`] for any act that is the issue's responsible's (or a PO's / a
@@ -174,14 +175,14 @@ pub fn responsible_check(
     }
     match roles {
         Some(_) => check(roles, &["product_owner", "tech_lead"], what)
-            .map_err(|e| format!("{e} — ou do responsável da issue ({})", assignee.trim())),
+            .map_err(|e| text::or_the_assignee(e, assignee.trim())),
         None if assignee.trim().is_empty() => Ok(()),
-        None => Err(format!(
-            "{what} é do responsável da issue ({}): és {}",
+        None => Err(text::is_the_assignees(
+            what,
             assignee.trim(),
             me.iter()
                 .find(|m| !m.trim().is_empty())
-                .map_or("outra pessoa", |m| m.trim())
+                .map_or_else(text::someone_else, |m| m.trim().to_string()),
         )),
     }
 }
@@ -199,13 +200,13 @@ pub fn delegation_check(
     me: &[&str],
 ) -> Result<(), String> {
     match scope {
-        "issue" => responsible_check(roles, assignee, None, me, "delegar a autonomia desta issue"),
+        "issue" => responsible_check(roles, assignee, None, me, &text::act_delegate_issue()),
         "sprint" => check(
             roles,
             &["product_owner", "tech_lead"],
-            "delegar a autonomia de uma sprint",
+            &text::act_delegate_sprint(),
         ),
-        other => Err(format!("âmbito desconhecido: {other}")),
+        other => Err(text::unknown_scope(other)),
     }
 }
 
@@ -284,7 +285,7 @@ mod tests {
             "aprovar as regras",
         )
         .unwrap_err();
-        assert!(e.contains("Arquitecto"), "{e}");
+        assert!(e.contains("for the Architect"), "{e}");
         assert!(check(
             Some(&arch),
             approvers_of("docs/adr/ADR-0001.md").unwrap(),
@@ -347,7 +348,7 @@ mod tests {
             let v: Vec<bool> = seen
                 .iter()
                 .map(|at| {
-                    require_on_issue(at, &["product_owner", "tech_lead"], "marcar Done").is_ok()
+                    require_on_issue(at, &["product_owner", "tech_lead"], "marking Done").is_ok()
                 })
                 .collect();
             assert_eq!(v[0], v[1], "the open folder never changes it");
@@ -395,7 +396,7 @@ mod tests {
         assert!(delegation_check(Some(&po), "issue", "Ana", &["Rui"]).is_ok());
         let e = delegation_check(Some(&dev), "issue", "Ana", &["Rui"]).unwrap_err();
         assert!(
-            e.contains("delegar a autonomia") && e.contains("Product Owner"),
+            e.contains("delegating the autonomy") && e.contains("Product Owner"),
             "{e}"
         );
         // without people: the assignee only (anyone when there is none)
@@ -419,5 +420,31 @@ mod tests {
         )
         .unwrap();
         assert_eq!(people(d.path())[0].roles, vec!["product_owner"]);
+    }
+
+    #[test]
+    fn a_refusal_says_who_may_in_the_interfaces_language() {
+        use tutor_text::{looks_portuguese, with, Lang};
+        let dev = vec!["developer".to_string()];
+        let po = ["product_owner", "tech_lead"];
+        let say = |lang| {
+            with(lang, || {
+                [
+                    check(Some(&dev), &po, &text::act_ready()).unwrap_err(),
+                    functional_check(Some(&dev), "Ana", None, &["Rui"]).unwrap_err(),
+                    functional_check(None, "Ana", None, &[""]).unwrap_err(),
+                    delegation_check(None, "project", "", &["Ana"]).unwrap_err(),
+                ]
+            })
+        };
+        let en = say(Lang::En);
+        assert_eq!(
+            en[0],
+            "approving Ready (the Definition of Ready) is for the Product Owner or Tech Lead (.dxtutor/team.json, RF-A06)"
+        );
+        assert!(en.iter().all(|t| !looks_portuguese(t)), "{en:?}");
+        let pt = say(Lang::PtAo);
+        assert!(pt[0].contains("é de Product Owner ou Tech Lead"), "{pt:?}");
+        assert!(pt[2].contains("és outra pessoa"), "{pt:?}");
     }
 }

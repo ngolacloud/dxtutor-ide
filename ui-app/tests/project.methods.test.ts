@@ -161,7 +161,7 @@ describe("Board B — the use case", () => {
 describe("Board B — the markup", () => {
   it("marks expedite cards, ticks the DoR per issue and keeps those items out of the missing list", async () => {
     const r = raw();
-    r.issues[3] = issue("PRJ-4", { rank: 3, cos: "fixed", dorDone: [true, false], missing: ["DoR: «UX approved»", "âmbito de ficheiros"] });
+    r.issues[3] = issue("PRJ-4", { rank: 3, cos: "fixed", dorDone: [true, false], missing: [{ code: "dorItem", what: "UX approved", text: "DoR: \"UX approved\"" }, { code: "scope", text: "file scope" }] });
     const { d } = deps({ gateway: { ...deps().d.gateway, load: vi.fn(async () => r) } });
     const s = makeProjectService(d);
     await s.open();

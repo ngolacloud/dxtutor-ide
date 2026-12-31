@@ -202,6 +202,8 @@ pub struct ReviewState {
     pub session: Option<String>,
     /// S4: the accepted security risks still in force (an accepted finding no longer blocks)
     pub accepted: Vec<AcceptedRisk>,
+    /// R2: what the review's findings still ask for (`None`: no verdict)
+    pub follow_up: Option<tutor_board::project::followup::FollowUp>,
 }
 
 /// The open session working on `key` of the Project of `root` (the same key may exist in another
@@ -435,6 +437,14 @@ pub fn state_for(
         .filter(|w| w.branch.is_some() && w.branch == branch)
         .map(|w| w.dirty)
         .unwrap_or_default();
+    let follow_up = match f.review.as_ref().filter(|r| r.verdict.is_some()) {
+        Some(r) => Some(
+            store(db)?
+                .follow_up(&at.board, key, r.id, &clean_findings(at, r))
+                .map_err(|e| e.message)?,
+        ),
+        None => None,
+    };
     Ok(ReviewState {
         key: key.to_string(),
         title: f.data.title.clone(),
@@ -452,6 +462,7 @@ pub fn state_for(
         uncommitted,
         session,
         accepted: f.accepted,
+        follow_up,
     })
 }
 
@@ -1221,9 +1232,11 @@ impl Job {
 }
 
 pub mod account;
+mod followup;
 mod integration;
 mod reviewer;
 mod risk;
+pub use followup::*;
 pub use integration::*;
 pub use reviewer::*;
 pub use risk::*;

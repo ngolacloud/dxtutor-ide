@@ -5,8 +5,10 @@
    `codev_pr_state`/`codev_pr_open` e os eventos `codev-autonomy://event`, e se calcula o que o painel mostra. Uma
    resposta que não se lê nunca abre nada. PURO: sem DOM, sem window, sem Tauri. */
 
-export type Action = "review" | "integrate" | "pr";
-export const ACTIONS: Action[] = ["review", "integrate", "pr"];
+import { parseSentBack, type SentBack } from "./types";
+
+export type Action = "review" | "follow" | "integrate" | "pr";
+export const ACTIONS: Action[] = ["review", "follow", "integrate", "pr"];
 /** As validades que o editor oferece (horas; o Rust aceita de 1 a 168). */
 export const HOURS = [8, 24, 72, 168] as const;
 
@@ -116,6 +118,8 @@ export interface AutonomyNotice {
   /** a sessão Co-Dev da issue integrada, que a interface fecha (fase 3) */
   session: string | null;
   integrated: boolean;
+  /** R2: os achados graves voltaram ao Co-Dev: o que a sessão aberta da issue recebe */
+  returned: SentBack | null;
 }
 
 /* ───── estreitar ───── */
@@ -127,7 +131,7 @@ const strOr = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const numOr = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const list = <T>(v: unknown, f: (x: unknown) => T | null): T[] => (Array.isArray(v) ? v.map(f).filter((x): x is T => x !== null) : []);
-const isAction = (a: unknown): a is Action => a === "review" || a === "integrate" || a === "pr";
+const isAction = (a: unknown): a is Action => a === "review" || a === "follow" || a === "integrate" || a === "pr";
 
 export function parseDelegation(v: unknown): Delegation | null {
   const o = obj(v);
@@ -241,7 +245,7 @@ export function parseNotice(v: unknown): AutonomyNotice | null {
   const e = parseEvent(o?.event);
   if (!o || !e) return null;
   const i = obj(o.integrated);
-  return { root: str(o.root), project: str(o.project), event: e, session: strOr(i?.session), integrated: !!i && !!str(i.commit) };
+  return { root: str(o.root), project: str(o.project), event: e, session: strOr(i?.session), integrated: !!i && !!str(i.commit), returned: parseSentBack(o.returned) };
 }
 
 /* ───── o que o painel mostra ───── */

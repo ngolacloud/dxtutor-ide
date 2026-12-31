@@ -293,7 +293,7 @@ impl IdeTool {
                 json!({
                     "key": i.key, "title": i.title, "kind": i.kind, "state": i.state, "priority": i.priority,
                     "points": i.points, "sprint": i.sprint, "assignee": i.assignee, "blocked": i.blocked,
-                    "ready": i.ready, "missing": i.missing.iter().take(3).collect::<Vec<_>>(), "deps": i.deps,
+                    "ready": i.ready, "missing": i.missing.iter().take(3).map(|m| m.to_string()).collect::<Vec<_>>(), "deps": i.deps,
                 })
             })
             .collect();

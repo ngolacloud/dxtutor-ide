@@ -15,7 +15,7 @@ use tutor_board::project::portable::{ImportPreview, BOARD_PATH, MAX_BYTES};
 use tutor_board::project::{Project, ProjectError, ProjectStore};
 
 use crate::backlog::content_hash;
-use crate::board::{audit_for, audited, invalid, now_ms, open, root_of};
+use crate::board::{audit_for, audited, invalid, now_ms, open, root_of, text};
 use crate::place::Place;
 
 fn failed(code: &str, message: String) -> ProjectError {
@@ -32,16 +32,16 @@ fn file_in(root: &Path, make: bool) -> Result<PathBuf, String> {
     let path = root.join(BOARD_PATH);
     let dir = path.parent().unwrap_or(root);
     if make {
-        std::fs::create_dir_all(dir).map_err(|e| format!("could not create .dxtutor: {e}"))?;
+        std::fs::create_dir_all(dir).map_err(text::folder_not_created)?;
     }
     if let Ok(real) = std::fs::canonicalize(dir) {
         let base = std::fs::canonicalize(root).map_err(|e| e.to_string())?;
         if !real.starts_with(base) {
-            return Err(".dxtutor is a link out of the project".into());
+            return Err(text::folder_is_link());
         }
     }
     if std::fs::symlink_metadata(&path).is_ok_and(|m| !m.is_file()) {
-        return Err(format!("{BOARD_PATH} is not a regular file"));
+        return Err(text::not_regular(BOARD_PATH));
     }
     Ok(path)
 }
@@ -77,13 +77,10 @@ fn read_file(root: &Path) -> Result<Option<(String, String)>, String> {
         .read_to_end(&mut bytes)
         .map_err(|e| format!("{BOARD_PATH}: {e}"))?;
     if bytes.len() as u64 > MAX_BYTES {
-        return Err(format!(
-            "{BOARD_PATH} has more than {} MB",
-            MAX_BYTES / 1024 / 1024
-        ));
+        return Err(text::too_big(BOARD_PATH, MAX_BYTES / 1024 / 1024));
     }
     let hash = content_hash(&bytes);
-    let text = String::from_utf8(bytes).map_err(|_| format!("{BOARD_PATH} is not text"))?;
+    let text = String::from_utf8(bytes).map_err(|_| text::not_text(BOARD_PATH))?;
     Ok(Some((text, hash)))
 }
 
@@ -111,7 +108,7 @@ fn export_to(st: &ProjectStore, at: &Place, root: &str) -> Result<Exported, Stri
     // what is written can be read back: a mask that broke a key would only be noticed on the other machine
     st.preview_board(root, &text).map_err(|e| e.message)?;
     let path = file_in(Path::new(root), true)?;
-    write_whole(&path, &text).map_err(|e| format!("could not write {BOARD_PATH}: {e}"))?;
+    write_whole(&path, &text).map_err(|e| text::not_written(BOARD_PATH, e))?;
     Ok(Exported {
         path: BOARD_PATH.into(),
         issues: v["issues"].as_array().map_or(0, Vec::len),
@@ -158,12 +155,9 @@ fn import_from(
 ) -> Result<Imported, ProjectError> {
     let (text, now_hash) = read_file(Path::new(root))
         .map_err(invalid)?
-        .ok_or_else(|| failed("stale", format!("{BOARD_PATH} já não existe")))?;
+        .ok_or_else(|| failed("stale", text::file_gone(BOARD_PATH)))?;
     if now_hash != hash.trim() {
-        return Err(failed(
-            "stale",
-            format!("{BOARD_PATH} mudou depois de o veres: importa outra vez"),
-        ));
+        return Err(failed("stale", text::file_changed(BOARD_PATH)));
     }
     let kept = std::cell::RefCell::new(None);
     let project = st.import_board(root, &text, &|before| {
@@ -175,7 +169,7 @@ fn import_from(
         std::fs::create_dir_all(backups)
             .map_err(|e| e.to_string())
             .and_then(|_| write_whole(&path, before))
-            .map_err(|e| format!("não importei: a cópia do Project de agora falhou ({e})"))?;
+            .map_err(text::backup_failed)?;
         *kept.borrow_mut() = Some(path.display().to_string());
         Ok(())
     })?;
@@ -236,11 +230,11 @@ pub async fn project_import(
     crate::roles::require_on_issue(
         &place(&root, workspace.as_deref())?,
         &["product_owner", "tech_lead"],
-        "importar o Project",
+        &text::act_import(),
     )
     .map_err(|m| failed("role", m))?;
     let backups = crate::local_data_dir(&app)
-        .map_err(|e| failed("db", format!("sem directório de dados: {e}")))?
+        .map_err(|e| failed("db", text::no_data_folder(e)))?
         .join("board-backups");
     let mut st = open(&app)?;
     // `audited` speaks in text; the rule's own error goes back as it is
