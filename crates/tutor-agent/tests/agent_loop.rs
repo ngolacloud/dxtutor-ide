@@ -1340,3 +1340,86 @@ fn the_plan_and_the_tasks_go_with_the_summary_of_the_context() {
     assert_eq!(sent.content[0]["type"], "tool_result");
     assert_eq!(sent.content[1]["text"], "[ ] falta o lexer");
 }
+
+/// The real request body of every request, in order: what the API would refuse fails here.
+fn bodies(h: &Harness) -> Vec<Value> {
+    h.provider
+        .requests()
+        .iter()
+        .map(|r| tutor_agent::anthropic::body(r).expect("the API takes the request"))
+        .collect()
+}
+
+#[test]
+fn a_harness_note_after_an_answer_makes_requests_the_api_takes() {
+    let h = harness(
+        vec![
+            resp(StopReason::EndTurn, vec![text("Feito.")]),
+            resp(StopReason::EndTurn, vec![text("Corrigido.")]),
+            resp(StopReason::EndTurn, vec![text("De nada.")]),
+        ],
+        vec![],
+    );
+    let mut t = Transcript::new();
+    run(&h, &mut t, Some("corrige"), &mut allow).0.unwrap();
+    // what the host does when the checks broke: a note, and the turn goes on without a message of the person's
+    t.push(Message::system("os testes falham"));
+    run(&h, &mut t, None, &mut allow).0.unwrap();
+    run(&h, &mut t, Some("obrigado"), &mut allow).0.unwrap();
+    let b = bodies(&h);
+    assert!(b[1]["messages"][2].to_string().contains("os testes falham"));
+    assert_eq!(b[2]["messages"][2], b[1]["messages"][2], "same prefix");
+}
+
+#[test]
+fn a_turn_stopped_before_its_first_answer_does_not_end_the_conversation() {
+    let h = harness(
+        vec![
+            Err(ProviderError::Cancelled),
+            resp(StopReason::EndTurn, vec![text("Sim.")]),
+        ],
+        vec![],
+    );
+    let mut t = Transcript::new();
+    t.push(Message::user_text("faz isto"));
+    t.push(Message::system("Modo: Auto."));
+    assert_eq!(
+        run(&h, &mut t, None, &mut allow).0.unwrap(),
+        TurnOutcome::Cancelled
+    );
+    run(&h, &mut t, Some("afinal, aquilo"), &mut allow)
+        .0
+        .unwrap();
+    assert_eq!(bodies(&h).len(), 2);
+}
+
+#[test]
+fn the_journal_gets_the_turn_as_it_goes_with_every_call_answered() {
+    let log: Log = Default::default();
+    let mut h = harness(
+        vec![
+            resp(
+                StopReason::ToolUse,
+                vec![call("t1", "read", json!({"x": "a.rs"}))],
+            ),
+            resp(StopReason::EndTurn, vec![text("Feito.")]),
+        ],
+        vec![probe("read", true, 0, &log)],
+    );
+    let seen: Arc<Mutex<Vec<Vec<Role>>>> = Default::default();
+    let s2 = seen.clone();
+    h.agent.journal = Some(Arc::new(move |t| {
+        s2.lock()
+            .unwrap()
+            .push(t.messages().iter().map(|m| m.role).collect());
+    }));
+    let mut t = Transcript::new();
+    run(&h, &mut t, Some("lê a.rs"), &mut allow).0.unwrap();
+    assert_eq!(
+        *seen.lock().unwrap(),
+        [
+            vec![Role::User],
+            vec![Role::User, Role::Assistant, Role::User]
+        ]
+    );
+}

@@ -15,7 +15,7 @@
 
 use crate::text;
 use std::fs::OpenOptions;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -259,6 +259,9 @@ pub fn session_path(dir: &Path, id: &str) -> Result<PathBuf, String> {
 pub struct SessionLog {
     path: PathBuf,
     persisted: usize,
+    /// The file ends in a line cut in half (the app died, or the disk filled, while writing it): the next `sync`
+    /// writes the file again, or what follows would be glued to that line and lost.
+    torn: bool,
     meta: SessionMeta,
     /// Masks secrets in the messages (RF-T05); `None` writes them as they are.
     redactor: Option<crate::redact::Redactor>,
@@ -314,6 +317,7 @@ impl SessionLog {
         Ok(SessionLog {
             path,
             persisted: 0,
+            torn: false,
             meta: meta.clone(),
             redactor: None,
         })
@@ -323,10 +327,11 @@ impl SessionLog {
     /// continuar a acrescentar.
     pub fn open(dir: &Path, id: &str) -> Result<(SessionMeta, Transcript, Self), String> {
         let path = session_path(dir, id)?;
-        let f = std::fs::File::open(&path).map_err(|e| text::session_error(id, e))?;
+        let file = std::fs::read(&path).map_err(|e| text::session_error(id, e))?;
+        let mut torn = !file.ends_with(b"\n");
         let mut meta = None;
         let mut t = Transcript::new();
-        for (n, line) in BufReader::new(f).lines().enumerate() {
+        for (n, line) in file.as_slice().lines().enumerate() {
             let line = line.map_err(|e| e.to_string())?;
             if line.trim().is_empty() {
                 continue;
@@ -336,7 +341,10 @@ impl SessionLog {
                 Ok(Line::Message { message }) => t.push(message),
                 Ok(Line::Meta { .. }) => return Err(text::session_header_misplaced(id, n + 1)),
                 // uma última linha cortada (o processo morreu a meio da escrita) não estraga o resto
-                Err(_) => break,
+                Err(_) => {
+                    torn = true;
+                    break;
+                }
             }
         }
         let meta = meta.ok_or_else(|| text::session_no_header(id))?;
@@ -347,6 +355,7 @@ impl SessionLog {
             SessionLog {
                 path,
                 persisted,
+                torn,
                 meta,
                 redactor: None,
             },
@@ -359,7 +368,12 @@ impl SessionLog {
         if new.is_empty() {
             return Ok(());
         }
+        if self.torn {
+            return self.rewrite(t);
+        }
         let mut f = open_append(&self.path, false).map_err(|e| e.to_string())?;
+        // until every line is in: a write that fails half way leaves a cut line too
+        self.torn = true;
         for m in new {
             write_line(
                 &mut f,
@@ -368,6 +382,7 @@ impl SessionLog {
             )
             .map_err(|e| e.to_string())?;
         }
+        self.torn = false;
         self.persisted = t.len();
         Ok(())
     }
@@ -410,6 +425,7 @@ impl SessionLog {
             f.sync_all().map_err(|e| e.to_string())?;
         }
         std::fs::rename(&tmp, &self.path).map_err(|e| e.to_string())?;
+        self.torn = false;
         self.persisted = t.len();
         Ok(())
     }
@@ -591,7 +607,15 @@ mod tests {
         let mut f = OpenOptions::new().append(true).open(log.path()).unwrap();
         f.write_all(b"{\"type\":\"message\",\"message\":{\"role\":\"assi")
             .unwrap();
-        assert_eq!(SessionLog::open(d.path(), "s3").unwrap().1.len(), 1);
+        let (_, mut t, mut log) = SessionLog::open(d.path(), "s3").unwrap();
+        assert_eq!(t.len(), 1);
+        // and what is said after resuming it is kept (it was glued to the cut line, and lost)
+        t.push(Message::user_text("continua"));
+        log.sync(&t).unwrap();
+        t.push(Message::user_text("mais"));
+        log.sync(&t).unwrap();
+        let again = SessionLog::open(d.path(), "s3").unwrap().1;
+        assert_eq!(again.messages(), t.messages());
     }
 
     #[test]

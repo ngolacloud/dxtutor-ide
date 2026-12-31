@@ -11,9 +11,11 @@ use crate::provider::Usage;
 /// `(model, input, output, cache read)` in dollars per million tokens.
 pub const PRICES: &[(&str, f64, f64, f64)] = &[
     ("claude-fable-5-2", 8.0, 40.0, 0.2),
+    ("claude-opus-5-6", 4.0, 20.0, 0.2),
     ("claude-opus-5-5", 4.0, 20.0, 0.2),
     ("claude-opus-5", 5.0, 25.0, 0.5),
     ("claude-opus-4-8", 5.0, 25.0, 0.5),
+    ("claude-sonnet-5-6", 2.0, 10.0, 0.1),
     ("claude-sonnet-5-5", 2.0, 10.0, 0.1),
     ("claude-sonnet-5", 2.0, 10.0, 0.2),
     ("claude-haiku-5-5", 0.1, 0.5, 0.01),

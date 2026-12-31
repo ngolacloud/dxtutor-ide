@@ -56,6 +56,33 @@ pub(super) fn budget_for(s: &Session, key: &str) -> Option<Budget> {
         .min_by(|a, b| a.left().total_cmp(&b.left()))
 }
 
+/// Why work under this budget does not start: it is spent, or nothing here can price the session's model, so the limit
+/// could not be kept. A local model costs nothing.
+pub(super) fn budget_refusal(s: &Session, b: &Budget) -> Option<String> {
+    if b.left() <= 0.0 {
+        return Some(text::budget_spent(
+            &b.label,
+            format!("{:.2}", b.spent),
+            format!("{:.2}", b.limit),
+        ));
+    }
+    let model = &s.agent.cfg.model;
+    (s.provider != "ollama" && tutor_agent::cost::cost_usd(model, &Default::default()).is_none())
+        .then(|| text::budget_unpriced(&b.label, format!("{:.2}", b.limit), model))
+}
+
+/// What `u` cost for the budget: the price of the model that answered or, when it has none here (a server fallback), of
+/// the session's.
+pub(super) fn turn_cost(
+    s: &Session,
+    served: Option<&str>,
+    u: &tutor_agent::provider::Usage,
+) -> Option<f64> {
+    served
+        .and_then(|m| tutor_agent::cost::cost_usd(m, u))
+        .or_else(|| tutor_agent::cost::cost_usd(&s.agent.cfg.model, u))
+}
+
 /// RF-T03 after each request: at 80% the human is told; when the next request (as costly as
 /// the last) would pass the limit, Co-Dev stops before it. Returns the notice, and whether to stop.
 pub fn budget_check(b: &mut Budget, turn_cost: f64, last_request: f64) -> (Option<String>, bool) {

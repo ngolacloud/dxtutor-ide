@@ -99,6 +99,7 @@ tutor_text::texts! {
         en: "Budget of {of} reached (${spent} of ${limit}): Co-Dev stopped before going over it. To go on, raise the budget and ask again.",
         pt: "Orçamento de {of} atingido (${spent} de ${limit}): o Co-Dev parou antes de o ultrapassar. Para continuar, aumenta o orçamento e pede de novo.",
     }
+    budget_unpriced(of, limit, model) { en: "{of} has a budget of ${limit}, but dxtutor does not know the price of the model {model} and cannot keep to it: pick a model with a known price, or remove the budget.", pt: "{of} tem um orçamento de ${limit}, mas o dxtutor não sabe o preço do modelo {model} e não o consegue fazer cumprir: escolhe um modelo com preço conhecido ou tira o orçamento." }
     budget_warning(of, spent, limit) { en: "80% of the budget of {of}: ${spent} of ${limit}.", pt: "80% do orçamento de {of}: ${spent} de ${limit}." }
     waits_decision(tool, why) { en: "Co-Dev is waiting for your decision ({tool}): {why}", pt: "o Co-Dev espera pela tua decisão ({tool}): {why}" }
     waits_review(why) { en: "Co-Dev is waiting for your review: {why}", pt: "o Co-Dev espera que revejas: {why}" }

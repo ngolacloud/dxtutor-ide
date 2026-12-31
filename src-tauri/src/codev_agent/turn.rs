@@ -143,6 +143,7 @@ pub fn send_with_images(
         // toolset 26: an issue the person accepted in this conversation (`ide project.next`/`project.start`) stays
         // its work across their requests — its criteria (cleared above) come back, so finish_issue can end it. Not
         // once it left the work (Review or later)
+        let mut adopted = None;
         if o.as_ref().and_then(|o| o.issue.as_ref()).is_none() {
             let accepted = match &*s.bound.lock().unwrap() {
                 Some(crate::ide_tool::WorkBinding::Issue { key, .. }) => Some(key.clone()),
@@ -159,23 +160,20 @@ pub fn send_with_images(
                     .is_some_and(|st| matches!(st.as_str(), "todo" | "progress"));
                 if open {
                     adopt_issue(&s, &k);
+                    adopted = Some(k);
                 }
             }
         }
-        // RF-T03: the budget of the issue (or its sprint) this request may spend
+        // RF-T03: the budget of the issue (or its sprint) this request may spend — the request's, or the one the
+        // person accepted in this conversation
         let budget = o
             .as_ref()
             .and_then(|o| o.issue.as_deref())
+            .or(adopted.as_deref())
             .and_then(|k| budget_for(&s, k));
-        if let Some(b) = &budget {
-            if b.left() <= 0.0 {
-                s.busy.store(false, Ordering::SeqCst);
-                return Err(text::budget_spent(
-                    &b.label,
-                    format!("{:.2}", b.spent),
-                    format!("{:.2}", b.limit),
-                ));
-            }
+        if let Some(why) = budget.as_ref().and_then(|b| budget_refusal(&s, b)) {
+            s.busy.store(false, Ordering::SeqCst);
+            return Err(why);
         }
         *s.budget.lock().unwrap() = budget;
         *s.origin.lock().unwrap() = o;
@@ -212,13 +210,10 @@ pub fn send_with_images(
             AgentEvent::Usage { turn, request } => {
                 *turn_usage.borrow_mut() = Some(*turn);
                 // RF-T03: warn at 80%, stop before the limit
-                let model = served_by
-                    .borrow()
-                    .clone()
-                    .unwrap_or_else(|| session.agent.cfg.model.clone());
+                let served = served_by.borrow().clone();
                 if let (Some(tc), Some(rc)) = (
-                    tutor_agent::cost::cost_usd(&model, turn),
-                    tutor_agent::cost::cost_usd(&model, request),
+                    turn_cost(&session, served.as_deref(), turn),
+                    turn_cost(&session, served.as_deref(), request),
                 ) {
                     let check = session
                         .budget
@@ -944,17 +939,17 @@ pub fn send_with_images(
         report_turn(&s, log, &emit);
     }
     let usage = turn_usage.take().unwrap_or_default();
-    let model = served_by
-        .take()
-        .unwrap_or_else(|| s.agent.cfg.model.clone());
+    let served = served_by.take();
+    // RF-T04: the cost from the provider's real tokens
+    let cost = turn_cost(&s, served.as_deref(), &usage);
+    let model = served.unwrap_or_else(|| s.agent.cfg.model.clone());
     let mut e = audit_entry(&s, "turn");
     e.tokens_in = Some(
         (usage.input_tokens + usage.cache_read_input_tokens + usage.cache_creation_input_tokens)
             as i64,
     );
     e.tokens_out = Some(usage.output_tokens as i64);
-    // RF-T04: the cost from the provider's real tokens
-    e.cost_usd = tutor_agent::cost::cost_usd(&model, &usage);
+    e.cost_usd = cost;
     e.model = Some(model);
     e.outcome = Some(
         match &r {

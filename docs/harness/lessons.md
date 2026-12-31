@@ -530,3 +530,14 @@ arrancar a imagem com as restrições do manifesto. E outra vez com o `.env` ger
 um teste do Laravel só falhava com ele. As dependências mudam sem commits nossos: repete-se a cada sincronização.
 
 **Verifica-se:** os passos de `templates/golden/<template>/check.yml` num projecto gerado, e `docker build -f Dockerfile.prod`.
+
+## L41 — Os testes do `dxtutor-ide` pediram o Porta-chaves da pessoa e ficaram à espera
+
+**Aconteceu:** em 2026-12-31, no macOS, o `cargo test -p dxtutor-ide` ficou dez minutos parado a 0% de CPU: cada sessão de teste lê
+as chaves dos modelos no Porta-chaves, o binário era novo e o sistema abriu um pedido de autorização no ecrã da pessoa.
+
+**Regra:** no macOS estes testes correm com um serviço e uma configuração da corrida: `DXTUTOR_KEYCHAIN_SERVICE=dxtutor-selftest-…` e
+`DXTUTOR_PROVIDERS_CONFIG=<pasta temporária>/providers.json`. Nunca se responde ao pedido pela pessoa.
+
+**Verifica-se:** os testes `codev_agent` acabam em cerca de um minuto; parados a 0% de CPU, o `sample <pid>` mostra o
+`SecKeychainFindGenericPassword`.
