@@ -124,7 +124,8 @@ Fases: I1 o comando e o modelo · I2 Local e Ambientes · I3 Entrega e operaçã
   do macOS não cria sempre. Se não responde, o `rtConnect` pergunta à CLI onde está (`domain/runtime-socket.ts`: o contexto
   do `docker`, a máquina ou o `info` do `podman`) e escreve-o no campo; um caminho escrito pela pessoa nunca se troca. O
   auto-teste dá o `DOCKER_HOST` e os plugins do `docker` ao HOME da corrida; o `containers`, o `devcontainer` e o `observe`
-  falham se o Docker responde e a app não o usa. Testes: `tests/infra.runtime-socket.test.ts`.
+  falham se o Docker responde e a app não o usa. Uma lista pede-se
+  com `rowFormat(rt)`, nunca com `--format json` (o Docker antes do 23 não o conhece). Testes: `tests/infra.runtime-socket.test.ts`.
 
 **A página Ambientes (2026-12-23):** `renderEnvsView` (`features/infra.ts`), textos em `infra/ui/envs-messages.ts` (en e pt-AO).
 Os três cartões passam para a linha de baixo quando não cabem; o ambiente escolhido tem a borda acesa e não mostra o
