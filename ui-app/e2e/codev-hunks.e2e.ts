@@ -34,7 +34,7 @@ function fakeBackend(lib: string): void {
     }
     agent(session, { kind: "hunk_chunk", hunk: "toolu_1:1", text: " {\n" });
     agent(session, { kind: "hunk_end", hunk: "toolu_1:1", text: NEW_LINE, lines: { added: 1, removed: 1 } });
-    agent(session, { kind: "hunk_review", call: "toolu_1", hunks: ["toolu_1:1"], reason: "modo Assistido: aceitas cada alteração no editor" });
+    agent(session, { kind: "hunk_review", call: "toolu_1", hunks: ["toolu_1:1"], reason: "Assisted mode: you accept each change in the editor" });
     const decisions = await new Promise<Array<{ hunk: string; accept: boolean; reason?: string }>>((r) => (reviewed = r));
     const ok = decisions.some((d) => d.hunk === "toolu_1:1" && d.accept);
     if (ok) {

@@ -24,6 +24,7 @@ import { installRemote } from "./platform/desktop/remote";
 import { installZoom } from "./platform/desktop/zoom";
 import { mountBuildBadge } from "./app/build-info";
 import { updateAgentUI } from "./features/codev";
+import { currentLocale } from "./app/i18n";
 import { LS } from "./app/store/storage";
 import { editorStore } from "./app/store/editor";
 
@@ -45,6 +46,7 @@ installZoom();
 
 /* ───── start ───── */
 void (async () => {
+  await app.setLanguage(currentLocale()).catch(() => undefined); // first: what the backend answers next is already in it
   R.info = await app.info();
   if (R.info.version) mountBuildBadge(R.info.version);
   try {

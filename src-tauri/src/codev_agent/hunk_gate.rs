@@ -42,7 +42,7 @@ pub(super) fn record_change_sets(
     });
     if let Err(e) = r {
         emit(AgentEvent::Notice {
-            text: format!("não foi possível registar as alterações no Project: {e}"),
+            text: text::changes_not_recorded(e),
         });
     }
 }
@@ -64,10 +64,7 @@ pub enum HunkGate {
 /// not skip the review in Manual/Assist; protected files are reviewed even in Auto (the
 /// policy asks for them); Auto applies provisionally only when it can validate and undo.
 pub fn hunk_gate(verdict: Verdict, mode: Mode, can_validate: bool) -> HunkGate {
-    let review = |r: &str, degraded| HunkGate::Review {
-        reason: r.to_string(),
-        degraded,
-    };
+    let review = |reason: String, degraded| HunkGate::Review { reason, degraded };
     match verdict {
         Verdict::Deny { reason } => HunkGate::Deny(reason),
         Verdict::Ask { reason, .. } => HunkGate::Review {
@@ -76,13 +73,9 @@ pub fn hunk_gate(verdict: Verdict, mode: Mode, can_validate: bool) -> HunkGate {
         },
         Verdict::Allow => match mode {
             Mode::Auto if can_validate => HunkGate::Provisional,
-            Mode::Auto => review(
-                "modo Auto sem validação automática (comando de testes ou lint e repositório \
-                 git): revês cada alteração neste turno",
-                true,
-            ),
-            Mode::Assist => review("modo Assistido: aceitas cada alteração no editor", false),
-            Mode::Manual => review("modo Manual: aceitas cada alteração no editor", false),
+            Mode::Auto => review(text::review_auto(), true),
+            Mode::Assist => review(text::review_assist(), false),
+            Mode::Manual => review(text::review_manual(), false),
         },
     }
 }

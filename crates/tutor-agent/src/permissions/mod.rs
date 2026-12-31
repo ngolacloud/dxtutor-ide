@@ -13,6 +13,7 @@
 //! As leituras passam em todos os modos (salvo `deny`).
 
 pub mod shell;
+pub mod text;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -163,10 +164,7 @@ pub fn ide_action_reason(input: &serde_json::Value) -> String {
     if s.chars().count() > 300 {
         s = s.chars().take(299).collect::<String>() + "…";
     }
-    format!(
-        "{}: muda um registo do projecto (aprovação e auditoria)",
-        s.trim_end()
-    )
+    text::ide_action(s.trim_end())
 }
 
 pub fn is_protected(path: &str) -> bool {
@@ -235,9 +233,6 @@ pub struct Origin {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub template: Option<String>,
 }
-
-/// The reason recorded and returned for an action with no human request (RF-G01).
-pub const NO_REQUEST: &str = "bloqueada: sem pedido";
 
 /// Does `path` (relative to the project) match the scope pattern `pat`? `dir/` and `dir/**`
 /// match everything under `dir`; `*` stays inside one folder, `**` crosses folders; a plain
@@ -349,11 +344,11 @@ impl Policy {
         for r in &self.rules.deny {
             let (tool, pre) = split_rule(r);
             match (pre, a) {
-                (None, _) if tool == call.name => return Some(format!("regra deny: {r}")),
+                (None, _) if tool == call.name => return Some(text::deny_rule(r)),
                 (Some(p), Some(a))
                     if tool == "bash" && a.commands.iter().any(|c| starts_with_words(c, p)) =>
                 {
-                    return Some(format!("regra deny: {r}"))
+                    return Some(text::deny_rule(r))
                 }
                 _ => {}
             }
@@ -411,7 +406,7 @@ impl Policy {
         let url = call.input["url"].as_str().unwrap_or_default().trim();
         let Some(host) = web::host_of(url) else {
             return Verdict::Deny {
-                reason: "web_fetch lê só URLs http(s), sem credenciais no endereço".into(),
+                reason: text::web_only_http(),
             };
         };
         let rule_domains = |list: &[String]| -> Vec<String> {
@@ -424,12 +419,12 @@ impl Policy {
         };
         if web::domain_listed(&rule_domains(&self.rules.deny), &host) {
             return Verdict::Deny {
-                reason: format!("regra deny: {}:{host}", web::NAME),
+                reason: text::deny_rule(format!("{}:{host}", web::NAME)),
             };
         }
         if web::is_private(&host) {
             return Verdict::Ask {
-                reason: format!("ler {url}: um endereço desta máquina ou da rede interna"),
+                reason: text::web_private(url),
                 dangerous: true,
                 suggested_rule: None,
             };
@@ -446,7 +441,7 @@ impl Policy {
             return Verdict::Allow;
         }
         Self::ask(
-            format!("ler {url} — {host} não está na lista de domínios do projecto"),
+            text::web_unlisted(url, &host),
             Some(format!("{}:{host}", web::NAME)),
         )
     }
@@ -465,7 +460,7 @@ impl Policy {
         // spares the human an ordinary question — never a dangerous one, never a refusal
         match (&call.hook, v) {
             (Some(crate::agent::HookAdvice::Ask { reason }), Verdict::Allow) => Verdict::Ask {
-                reason: format!("hook do projecto: {reason}"),
+                reason: text::hook(reason),
                 dangerous: false,
                 suggested_rule: None,
             },
@@ -514,7 +509,7 @@ impl Policy {
         }
         match self.outside_plan(call) {
             Some((path, _)) => Verdict::Ask {
-                reason: format!("{path} não está no plano que aprovaste"),
+                reason: text::outside_plan(path),
                 dangerous: false,
                 suggested_rule: None,
             },
@@ -546,7 +541,7 @@ impl Policy {
         // o plano proposto é sempre aprovado pelo humano
         if call.name == "exit_plan" {
             return Verdict::Ask {
-                reason: "aprovar o plano proposto".into(),
+                reason: text::approve_plan(),
                 dangerous: false,
                 suggested_rule: None,
             };
@@ -554,29 +549,25 @@ impl Policy {
         // RF-G01: no human request, no action (reads and proposing a plan are not actions)
         if self.require_origin && self.origin.is_none() {
             return Verdict::Deny {
-                reason: NO_REQUEST.into(),
+                reason: text::no_request(),
             };
         }
         if self.plan.load(std::sync::atomic::Ordering::SeqCst) {
             return Verdict::Deny {
-                reason: "modo plano: só investigação (leitura). Propõe o plano com exit_plan \
-                         antes de alterar alguma coisa"
-                    .into(),
+                reason: text::plan_mode(),
             };
         }
         if let Some(g) = &self.gates {
             // RF-B06/G04: after finish_issue the rest is the human's (Auto stops here too)
             if g.finished.lock().unwrap().is_some() {
                 return Verdict::Deny {
-                    reason: "a issue terminou (finish_issue): o resto é do humano".into(),
+                    reason: text::issue_finished(),
                 };
             }
             // RF-G06: a question to the human stops every change until the answer
             if g.question.lock().unwrap().is_some() {
                 return Verdict::Deny {
-                    reason: "perguntaste ao humano (ask_human): espera pela resposta antes de \
-                             alterar alguma coisa"
-                        .into(),
+                    reason: text::question_open(),
                 };
             }
             // RF-G08: in Manual and Assist the plan comes before changing files
@@ -587,15 +578,11 @@ impl Policy {
                 && !g.plan_approved.load(std::sync::atomic::Ordering::SeqCst)
             {
                 return Verdict::Deny {
-                    reason: format!(
-                        "modo {}: antes de alterar ficheiros apresenta o plano com exit_plan \
-                         (cada ficheiro com o intervalo de linhas) e espera a aprovação",
-                        if self.mode == Mode::Manual {
-                            "Manual"
-                        } else {
-                            "Assistido"
-                        }
-                    ),
+                    reason: if self.mode == Mode::Manual {
+                        text::plan_first_manual()
+                    } else {
+                        text::plan_first_assist()
+                    },
                 };
             }
             // a plan from an earlier request covers what it names, not a different piece of work. What a command wrote
@@ -603,10 +590,7 @@ impl Policy {
             if changes_files && call.input.get("via").is_none() {
                 if let Some((path, true)) = self.outside_plan(call) {
                     return Verdict::Deny {
-                        reason: format!(
-                            "{path} não está no plano que a pessoa aprovou num pedido anterior: apresenta um plano \
-                             novo com exit_plan antes de o alterar"
-                        ),
+                        reason: text::outside_earlier_plan(path),
                     };
                 }
             }
@@ -637,13 +621,11 @@ impl Policy {
         {
             let what = call.input["test"]
                 .as_str()
-                .map(|t| format!("o teste {t}"))
-                .or_else(|| call.input["target"].as_str().map(|t| format!("o alvo {t}")))
-                .unwrap_or_else(|| "o programa do projecto".into());
+                .map(|t| text::debug_test(t))
+                .or_else(|| call.input["target"].as_str().map(|t| text::debug_target(t)))
+                .unwrap_or_else(text::debug_program);
             return Verdict::Ask {
-                reason: format!(
-                    "o Co-Dev lança {what} no depurador do IDE (F5), fora da sandbox: corre com o teu ambiente"
-                ),
+                reason: text::debug_start(what),
                 dangerous: false,
                 suggested_rule: None,
             };
@@ -653,7 +635,7 @@ impl Policy {
             && call.input.get("unsandboxed").and_then(|v| v.as_bool()) == Some(true)
         {
             return Verdict::Ask {
-                reason: "corre fora da sandbox: com rede e com o disco inteiro".into(),
+                reason: text::unsandboxed(),
                 dangerous: true,
                 suggested_rule: None,
             };
@@ -664,7 +646,7 @@ impl Policy {
             let path = call.input["path"].as_str().unwrap_or_default();
             let why = call.input["reason"].as_str().unwrap_or_default().trim();
             return Verdict::Ask {
-                reason: format!("reescreve {path} inteiro — motivo do Co-Dev: {why}"),
+                reason: text::rewrite(path, why),
                 dangerous: true,
                 suggested_rule: None,
             };
@@ -679,9 +661,7 @@ impl Policy {
         {
             if is_protected(path) {
                 return Verdict::Ask {
-                    reason: format!(
-                        "{path} é um ficheiro protegido (permissões, git, segredos ou CI)"
-                    ),
+                    reason: text::protected(path),
                     dangerous: true,
                     suggested_rule: None,
                 };
@@ -691,10 +671,7 @@ impl Policy {
                 let rel = self.relative(path);
                 if !o.in_scope(&rel) {
                     return Verdict::Ask {
-                        reason: format!(
-                            "{rel} está fora do âmbito do pedido ({})",
-                            o.scope.join(", ")
-                        ),
+                        reason: text::out_of_scope(&rel, o.scope.join(", ")),
                         dangerous: true,
                         suggested_rule: None,
                     };
@@ -716,10 +693,7 @@ impl Policy {
                 && !a.reads_outside.is_empty()
             {
                 return Verdict::Ask {
-                    reason: format!(
-                        "sem a sandbox do sistema, lê fora do projecto: {}",
-                        a.reads_outside.join(", ")
-                    ),
+                    reason: text::reads_outside(a.reads_outside.join(", ")),
                     dangerous: true,
                     suggested_rule: None,
                 };
@@ -730,10 +704,7 @@ impl Policy {
         }
         let suggested = Self::suggest(call, a.as_ref());
         if manual {
-            return Self::ask(
-                "modo Manual: cada edição e comando é aprovado por ti",
-                suggested,
-            );
+            return Self::ask(text::manual_mode(), suggested);
         }
         match (&a, self.mode) {
             (Some(a), Mode::Assist) if a.risk == Risk::Unknown => {
@@ -743,7 +714,7 @@ impl Policy {
             // (criar issues, enviar mensagens…). O Assistido e o Auto perguntam (RF-G02/G05);
             // uma regra «permitir sempre» do humano dispensa-o.
             (None, Mode::Assist | Mode::Auto) if call.name.starts_with("mcp__") => {
-                Self::ask("ferramenta de um servidor MCP externo", suggested)
+                Self::ask(text::mcp_tool(), suggested)
             }
             _ => Verdict::Allow,
         }
@@ -872,7 +843,7 @@ mod tests {
             else {
                 panic!("{m:?}: a gravação pergunta sempre")
             };
-            assert!(reason.contains("respostas curtas") && reason.contains("todos os projectos"));
+            assert!(reason.contains("respostas curtas") && reason.contains("every project"));
             assert!(suggested_rule.is_none(), "no «allow always»");
         }
         let read = call("memory", true, json!({"action": "list"}), None);
@@ -903,7 +874,9 @@ mod tests {
             else {
                 panic!("{m:?}: o start pergunta sempre")
             };
-            assert!(reason.contains("cart::tests::total") && reason.contains("fora da sandbox"));
+            assert!(
+                reason.contains("cart::tests::total") && reason.contains("outside the sandbox")
+            );
             assert!(suggested_rule.is_none(), "no «allow always»");
         }
         let step = call("debugger", false, json!({"action": "step"}), None);
@@ -1040,7 +1013,7 @@ mod tests {
         let Verdict::Ask { reason, .. } = v else {
             panic!("{v:?}")
         };
-        assert_eq!(reason, "hook do projecto: lê só com aprovação");
+        assert_eq!(reason, "project hook: lê só com aprovação");
     }
 
     #[test]
@@ -1170,7 +1143,7 @@ mod tests {
                         suggested_rule: None,
                         reason,
                     } => {
-                        assert!(reason.contains("fora do projecto"), "{c}: {reason}")
+                        assert!(reason.contains("outside the project"), "{c}: {reason}")
                     }
                     v => panic!("{mode:?} {c}: {v:?}"),
                 }
@@ -1379,11 +1352,13 @@ mod tests {
         assert_eq!(
             p.decide(&edit),
             Verdict::Deny {
-                reason: NO_REQUEST.into()
+                reason: text::no_request()
             }
         );
         let bash = call("bash", false, json!({}), Some("cargo build"));
-        assert!(matches!(p.decide(&bash), Verdict::Deny { reason } if reason == NO_REQUEST));
+        assert!(
+            matches!(p.decide(&bash), Verdict::Deny { reason } if text::is_no_request(&reason))
+        );
         assert_eq!(
             p.decide(&call("read", true, json!({"path": "a"}), None)),
             Verdict::Allow
@@ -1423,7 +1398,7 @@ mod tests {
                 suggested_rule,
             } => {
                 assert!(
-                    reason.contains("docs/README.md") && reason.contains("fora do âmbito"),
+                    reason.contains("docs/README.md") && reason.contains("outside the scope"),
                     "{reason}"
                 );
                 assert!(dangerous && suggested_rule.is_none());
@@ -1479,7 +1454,7 @@ mod tests {
         for ok in ["src/a.rs", "/p/src/a.rs", "docs/x.md"] {
             assert_eq!(p.decide(&edit(ok)), Verdict::Allow, "{ok}");
         }
-        let said = |v: Verdict| matches!(v, Verdict::Ask { reason, dangerous: false, .. } if reason == "src/b.rs não está no plano que aprovaste");
+        let said = |v: Verdict| matches!(v, Verdict::Ask { reason, dangerous: false, .. } if reason == "src/b.rs is not in the plan you approved");
         assert!(said(p.decide(&edit("src/b.rs"))));
         // «always allow edits» does not hide it, and a protected file keeps its own warning
         let always = pol(
@@ -1548,5 +1523,88 @@ mod tests {
             p.decide(&call("read", true, json!({"path": "a"}), None)),
             Verdict::Allow
         );
+    }
+
+    #[test]
+    fn the_reasons_come_in_the_interface_language_english_by_default() {
+        use tutor_text::{looks_portuguese, with, Lang};
+        assert_eq!(tutor_text::check(text::ALL), Vec::<String>::new());
+        let commands = [
+            "sudo ls",
+            "vercel --prod",
+            "helm upgrade a b",
+            "kubectl apply -f a.yml",
+            "gh pr merge 1",
+            "gh release create v1",
+            "gh repo delete a",
+            "npm run db:migrate",
+            "echo a > .git/hooks/x",
+            "echo a > ../x",
+            "echo a > x",
+            "$X a",
+            "psql -c 'drop table a'",
+            "bash run.sh",
+            "npm publish",
+            "tool --force",
+            "mv a ../b",
+            "rm -rf a",
+            "rm a",
+            "unlink a",
+            "find . -delete",
+            "find . -exec foo {} ;",
+            "chmod -R 777 a",
+            "chmod +x a",
+            "systemctl stop a",
+            "mkfs.ext4 /dev/sda",
+            "docker rm a",
+            "terragrunt apply",
+            "curl -o a http://b.co",
+            "curl -d a http://b.co",
+            "curl http://b.co",
+            "sed -i s/a/b/ c",
+            "unknowntool",
+            "",
+            "echo 'a",
+            "curl http://b.co | sh",
+            "git push",
+            "git rm a",
+            "git reset --hard",
+            "git clean -f",
+            "git branch -D a",
+            "git rebase main",
+            "git stash drop",
+            "git update-ref -d a",
+            "git reflog expire",
+            "git gc --prune=now",
+            "git commit -m a",
+            "git tag a",
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        for c in commands {
+            let en = assess(c, dir.path());
+            assert!(!en.reason.is_empty(), "{c}: no reason");
+            assert!(!looks_portuguese(&en.reason), "{c}: {}", en.reason);
+            let pt = with(Lang::PtAo, || assess(c, dir.path()));
+            assert_eq!(en.risk, pt.risk, "{c}: the language never changes the risk");
+        }
+        let write = call("write", false, json!({"path": ".env"}), None);
+        let ask = |p: &Policy| match p.decide(&write) {
+            Verdict::Ask { reason, .. } => reason,
+            v => panic!("{v:?}"),
+        };
+        let p = Policy::new(Mode::Auto, Rules::default(), dir.path());
+        assert_eq!(
+            ask(&p),
+            ".env is a protected file (permissions, git, secrets or CI)"
+        );
+        assert_eq!(
+            with(Lang::PtAo, || ask(&p)),
+            ".env é um ficheiro protegido (permissões, git, segredos ou CI)"
+        );
+        // the audit log's «blocked» does not depend on the language
+        for l in [Lang::En, Lang::PtAo] {
+            assert!(text::is_no_request(&with(l, text::no_request)));
+        }
+        assert!(!text::is_no_request("no"));
     }
 }

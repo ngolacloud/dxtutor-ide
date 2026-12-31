@@ -174,6 +174,7 @@ use commands::hood::{
     hood_java_bytecode, hood_line_asm, hood_python_bytecode, hood_syntax, measure_growth,
 };
 use commands::iac::{iac_apply_command, iac_pipeline_run, iac_state};
+use commands::language::ui_language_set;
 use commands::llm_policy::{llm_gateway_routes, llm_policy_status, quota_status};
 use commands::lsp_install::{lsp_install_download, lsp_install_plan};
 use commands::metrics::{
@@ -446,6 +447,7 @@ pub fn run() {
             bridge::vsix_fetch_open_vsx,
             bridge::vsix_search_open_vsx,
             bridge::app_info,
+            ui_language_set,
             bridge::selftest_report,
             awake::selftest_unseen,
             // ── rich dxtutor backend (unchanged) ──

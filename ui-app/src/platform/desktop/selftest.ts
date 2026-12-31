@@ -4731,7 +4731,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       await run("debug", () => codevEngine.agentDebug("/debug it crashes"), async () => {
         const gate = () => [...document.querySelectorAll<HTMLElement>("#ag-msgs .gate")].find((g) => g.querySelector(".gb.pri"));
         await wait(() => !!gate(), 20000);
-        asked = (gate()?.parentElement?.textContent ?? "").slice(0, 400);
+        asked = (gate()?.parentElement?.textContent ?? "").slice(0, 800);
         [...(gate()?.querySelectorAll<HTMLElement>(".gb") ?? [])].find((b) => !b.classList.contains("pri"))?.click();
       });
       codevEngine.agentReset();
@@ -4753,9 +4753,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const out = { starts, cards, saved: onDisk.includes("Selftest shop"), asked, designs: designs.length, said, last: turns.map((t) => t.calls.map((c) => c.text.slice(0, 160))), rows: rows.slice(-8) };
     const want = ["ide+backlog_propose+project_propose → backlog_propose:ok", "ide+backlog_propose+project_propose → project_propose:ok",
       "ide+pricing → pricing:ok", "ide+debugger → debugger:ok,debugger:error", "ide+arch_propose → arch_propose:ok"];
+    /* ADR-0023: the reason of the question is written in Rust, in the interface's language */
+    const why = currentLocale() === "ptAO" ? "o Co-Dev lança o teste selftest_never_runs no depurador" : "Co-Dev launches the test selftest_never_runs in the IDE's debugger";
     const all = Object.entries(starts);
     if (all.length !== 5 || all.some(([n, s]) => s.session !== "codev-acp:acp-" || !s.ended || (n !== "project" && (!s.cmd.includes("dxtutor-fake-agent/gemini --acp") || !s.tools)))
-      || !cards.backlog || !cards.project || !out.saved || !/debugger start selftest_never_runs/.test(asked) || designs.length !== 1
+      || !cards.backlog || !cards.project || !out.saved || !/debugger start selftest_never_runs/.test(asked) || !asked.includes(why) || designs.length !== 1
       || JSON.stringify(said) !== JSON.stringify(want) || !rows.some((r) => r.startsWith("denied") && r.includes("debugger start")))
       throw new Error("acpTools: " + JSON.stringify(out));
     return out;
