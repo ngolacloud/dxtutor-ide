@@ -11,7 +11,7 @@ Num repositório git, cada Co-Dev a mais trabalha numa worktree: uma cópia do p
 No fim, **Rever e integrar** só deixa juntar o trabalho ao ramo principal quando:
 
 1. as verificações obrigatórias passaram nesse código;
-2. o revisor confirmou cada critério de aceitação;
+2. o revisor confirmou cada critério de aceitação e não encontrou nenhum defeito grave;
 3. alguém aprovou o resultado.
 
 Vê [Rever e integrar](/pt/reference/actions/integration).

@@ -262,11 +262,13 @@ O IDE tem de ser leve e nunca travar a máquina. Regras medidas (amostragem da t
 - `docs/architecture/ADR-0008-cursos-no-devcontainer.md` — a avaliação dos cursos no devcontainer do curso (`dxtutor-grade`), nada embutido na IDE.
 - `docs/architecture/PENDENTES.md` — a fila única do que falta: o que se começa já, o que espera pelo dono, o que está travado.
 - `docs/architecture/ADR-0017`…`ADR-0019` — o Co-Dev abre o projecto; as lacunas da UI; os cursos em lições.
+- `docs/architecture/ADR-0021-equipa-de-codevs.md` — a equipa de Co-Devs: o revisor que encontra defeitos, o orquestrador da sprint.
 - `docs/architecture/README.md` — o índice dos ADRs, a ordem e a definição de «pronto».
 - `docs/architecture/ADR-0009-harness-do-projecto.md` — `/adr`, a verificação por caminhos, as lições, os hooks.
 - `docs/architecture/ADR-0010-ia-pela-conta-da-pessoa.md` — o ACP como motor do Co-Dev com a conta da pessoa.
 - `docs/architecture/ADR-0011`…`ADR-0016` — UI limpa, backend limpo, segurança residual, Project/colaboração,
   Platform/SRE, depurador Python/Go.
+- `docs/architecture/ADR-0022-workflow-visual-de-agentes.md` — o workflow desenhado que os agentes seguem.
 - `docs/plugins/README.md` — guia para quem escreve cursos (em inglês, para contribuidores).
 - `docs/architecture/ARCHITECTURE.md` — visão geral; §6 (CSP) o `script-src` e o `style-src`
   só com `'self'`.

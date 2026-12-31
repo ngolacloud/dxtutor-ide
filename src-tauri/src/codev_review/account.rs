@@ -99,7 +99,7 @@ pub fn review_by(
         }
         msg = match verdict_json(&reply) {
             None => "You ended without the verdict. Answer now with the verdict as one ```json block, with \
-every criterion and the security list."
+every criterion, the security list and the findings."
                 .into(),
             Some(v) => {
                 let out = tool.run(&v, &ctx);
