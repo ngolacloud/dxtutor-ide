@@ -126,4 +126,15 @@ describe("engine reason: na app, no browser", () => {
     expect(document.querySelector('#ag-msgs [data-action="engine-fix"]')).toBeNull();
     expect(document.getElementById("ag-msgs")!.textContent).not.toContain("need the desktop app");
   });
+
+  it("the commands with two names reach the same place with either one", async () => {
+    const all = ["/plan pages", "/plano páginas", "/revert", "/reverter", "/resume", "/retomar", "/commands", "/comandos"];
+    const { handlePrompt } = await import("../src/features/codev");
+    for (const q of all) handlePrompt(q);
+    await vi.runAllTimersAsync();
+    const r = reasons().map((e) => e.textContent);
+    expect(r).toHaveLength(all.length);
+    all.forEach((q, i) => expect(r[i]).toContain(`${q.split(" ")[0]} runs in the Co-Dev with tools.`));
+    expect(store().agentStore.sampler).not.toHaveBeenCalled();
+  });
 });

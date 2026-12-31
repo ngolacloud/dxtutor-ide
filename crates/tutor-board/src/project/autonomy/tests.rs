@@ -421,6 +421,15 @@ fn review() -> Review {
                 note: String::new(),
             }],
             security: vec![],
+            findings: Some(vec![crate::project::integration::ReviewFinding {
+                severity: "medium".into(),
+                kind: "test".into(),
+                file: "src/pay.rs".into(),
+                lines: "2".into(),
+                issue: "no test for a refused | card".into(),
+                scenario: String::new(),
+                fix: String::new(),
+            }]),
         }),
         reviewer: Some("fake-model".into()),
         tokens_in: 1,
@@ -471,6 +480,11 @@ fn the_pull_request_body_carries_the_gates_evidence() {
     assert!(b.contains("| tests | `cargo test` | 0 | 1.5 s |"), "{b}");
     assert!(
         b.contains("| 1 | Dado X \\| Y | met | `src/pay.rs:1-3`; test `pays` |"),
+        "{b}"
+    );
+    // R1: what the reviewer found that does not block, for whoever merges
+    assert!(
+        b.contains("- **medium test** `src/pay.rs:2` — no test for a refused \\| card"),
         "{b}"
     );
     // who approved functionally and when (UTC)

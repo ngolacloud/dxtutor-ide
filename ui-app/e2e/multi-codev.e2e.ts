@@ -64,7 +64,7 @@ function fakeBackend(opts?: { worktrees?: boolean; twoBlocks?: boolean }): void 
       agent(session, { kind: "hunk_chunk", hunk: `${key}:2`, text: "let last = 1;\n" });
       agent(session, { kind: "hunk_end", hunk: `${key}:2`, text: "let last = 1;\n", lines: { added: 1, removed: 1 } });
     }
-    agent(session, { kind: "hunk_review", call: `call-${key}`, hunks: second ? [`${key}:1`, `${key}:2`] : [`${key}:1`], reason: "modo Assistido: aceitas cada alteração no editor" });
+    agent(session, { kind: "hunk_review", call: `call-${key}`, hunks: second ? [`${key}:1`, `${key}:2`] : [`${key}:1`], reason: "Assisted mode: you accept each change in the editor" });
   }
   const invoke = async (cmd: string, args: Record<string, unknown> = {}): Promise<unknown> => {
     calls.push({ cmd, args });

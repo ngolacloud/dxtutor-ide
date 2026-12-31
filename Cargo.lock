@@ -1274,6 +1274,7 @@ dependencies = [
  "tutor-protect",
  "tutor-scaffold",
  "tutor-testkit",
+ "tutor-text",
  "webkit2gtk",
  "zip",
 ]
@@ -5859,6 +5860,7 @@ dependencies = [
  "tungstenite",
  "tutor-llm",
  "tutor-protect",
+ "tutor-text",
  "ureq",
 ]
 
@@ -6036,6 +6038,10 @@ version = "0.10.0"
 dependencies = [
  "tempfile",
 ]
+
+[[package]]
+name = "tutor-text"
+version = "0.10.0"
 
 [[package]]
 name = "tutor-track"

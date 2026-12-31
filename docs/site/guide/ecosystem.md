@@ -107,7 +107,7 @@ Each layer catches what the previous one let through:
 7. **Integration gate.** Requires three conditions for the code exactly as it is now: passing checks, each criterion confirmed by the reviewer and approval from a person. If the branch moves, the review no longer counts.
 8. **Audit log.** Who approved is on record.
 
-And to go back: <kbd>Ctrl</kbd> <kbd>Z</kbd> on a hunk, `/reverter` for a whole request, **Git: Undo Last Operation** for a git operation.
+And to go back: <kbd>Ctrl</kbd> <kbd>Z</kbd> on a hunk, `/revert` for a whole request, **Git: Undo Last Operation** for a git operation.
 
 ## On your own or in a team
 

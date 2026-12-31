@@ -751,7 +751,7 @@ test("live hunks: opens with reviewEdits, saves before sending, and shows the re
   };
   script = () => {
     t.emit({ kind: "hunk_start", hunk: "c:1", call: "c", path: "src/a.rs", op: "replace", range: { start: 1, end: 1 }, base: null, old: "a\n" });
-    t.emit({ kind: "hunk_review", call: "c", hunks: ["c:1"], reason: "modo Assistido: aceitas cada alteração no editor" });
+    t.emit({ kind: "hunk_review", call: "c", hunks: ["c:1"], reason: "Assisted mode: you accept each change in the editor" });
     t.emit({ kind: "validation", status: "passed", checks: [{ command: "cargo test", ok: true, summary: "ok" }], baseline: [] });
     t.emit(done());
   };
@@ -760,7 +760,7 @@ test("live hunks: opens with reviewEdits, saves before sending, and shows the re
   expect(order).toEqual(["flush", "send"]);
   expect(sunk).toEqual(["hunk_start", "hunk_review", "validation"]);
   expect(t.calls).toContain("hunkReview src/a.rs 1");
-  expect(t.calls).toContain("reason false modo Assistido: aceitas cada alteração no editor");
+  expect(t.calls).toContain("reason false Assisted mode: you accept each change in the editor");
   expect(t.calls).toContain("note validation Validação passou (`cargo test`): as alterações provisórias ficam.");
   bars[0].acceptAll();
   expect(decided).toEqual([["c", true]]);
@@ -1087,23 +1087,15 @@ test("C2g4f: o resumo de um resultado, o uso e o fim do turno saem na língua da
   expect(formatUsage("claude-opus-5-5", usage, en)).toMatch(/^12k in \(10k cached\) · 300 out/);
 });
 
-test("a revisão de um bloco: os motivos fixos do backend na língua da interface, os outros como vieram (ADR-0011 C2h)", async () => {
+test("a revisão de um bloco: o motivo já vem do backend na língua da interface e mostra-se como veio (ADR-0023 T2)", async () => {
   const t = setup("allow", { copy: translator(CODEV_ENGINE_MESSAGES) });
-  const review = (call: string, reason: string) => t.emit({ kind: "hunk_review", call, hunks: [`${call}:1`], reason });
+  const said = ["Assisted mode: you accept each change in the editor", "the command `make` changed this file — src/b.rs is not in the plan you approved"];
   t.gateway.send.mockImplementation(async () => {
-    review("a", "modo Assistido: aceitas cada alteração no editor");
-    review("b", "escrito pelo bash — modo Manual: aceitas cada alteração no editor");
-    review("c", "regra do projecto: migrations/");
-    review("d", "src/b.rs não está no plano que aprovaste");
+    said.forEach((reason, i) => t.emit({ kind: "hunk_review", call: `c${i}`, hunks: [`c${i}:1`], reason }));
     t.emit(done());
   });
   await t.chat.send("change this");
-  expect(t.calls.filter((c) => c.startsWith("reason "))).toEqual([
-    "reason false Assisted mode: you accept each change in the editor",
-    "reason false escrito pelo bash — Manual mode: you accept each change in the editor",
-    "reason false regra do projecto: migrations/",
-    "reason false src/b.rs is not in the plan you approved",
-  ]);
+  expect(t.calls.filter((c) => c.startsWith("reason "))).toEqual(said.map((r) => `reason false ${r}`));
 });
 
 test("um turno fechado que acaba tarde não apaga o turno da conversa seguinte: o pedido de permissão dela aparece", async () => {

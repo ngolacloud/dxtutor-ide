@@ -40,7 +40,7 @@ import { replyRule } from "./codev/domain/reply-language";
 import { hunkContext, selectionContext, type AskContext, type AskRequest } from "./codev/domain/ask";
 import { codevAsk as codevAskRegistry } from "../app/codev-ask";
 import { codevIssue } from "../app/codev-issue";
-import { exportMarkdown, parseDictationLang, parseEffort } from "./codev/domain/composer";
+import { exportMarkdown, namedCommand, parseDictationLang, parseEffort } from "./codev/domain/composer";
 import { workspaceProjects } from "../app/workspace-projects";
 import { makeMentions } from "./codev/application/mentions";
 import { mentionSources } from "./codev/infrastructure/mention-sources";
@@ -226,10 +226,11 @@ export { cycleMode, pickModel, newChatWithCtx as newChat, agCtl, assistantCenter
 /* ───── conversa livre: ponto de entrada (o motor liveChat vive em application/) ───── */
 function handlePrompt(q: string, images?: Array<{ name: string; data: string }>) {
   if (bridge.run().active) { bridge.toast(tc('runActive')); return; } focusAgent(true);
-  if (/^\/plano(\s|$)/.test(q)) {
-    const pedido = q.replace(/^\/plano\s*/, '');
+  const named = namedCommand(q), name = q.split(/\s/)[0]; // `/plan` or `/plano`: both languages always work
+  if (named?.id === 'plan') {
+    const pedido = named.rest;
     if (!pedido) { user(q); card('co-dev', tc('planUsage', { example: `<code>${esc(tc('planExample'))}</code>` })); return; }
-    if (!codevEngine.agentPlan(pedido) && !codevEngine.autoProject(q, () => handlePrompt(q))) { user(q); card('co-dev', codevEngine.whyNot('/plano')); }
+    if (!codevEngine.agentPlan(pedido) && !codevEngine.autoProject(q, () => handlePrompt(q))) { user(q); card('co-dev', codevEngine.whyNot(name)); }
     return;
   }
   if (backlogCommand(q)) {
@@ -248,17 +249,17 @@ function handlePrompt(q: string, images?: Array<{ name: string; data: string }>)
     if (!codevEngine.agentPricing(q) && !codevEngine.autoProject(q, () => handlePrompt(q))) { user(q); card('co-dev', codevEngine.whyNot('/pricing')); }
     return;
   }
-  if (q === '/comandos') {
+  if (named?.id === 'commands' && !named.rest) {
     user(q);
     if (!codevEngine.agentCommands()) card('co-dev', codevEngine.whyNot(q));
     return;
   }
-  if (q === '/reverter') {
+  if (named?.id === 'rewind' && !named.rest) {
     user(q);
     if (!codevEngine.agentRewind()) card('co-dev', codevEngine.whyNot(q));
     return;
   }
-  if (q === '/retomar' || q === '/sessoes' || q === '/sessões') {
+  if ((named?.id === 'resume' && !named.rest) || q === '/sessoes' || q === '/sessões') {
     user(q);
     if (!codevEngine.agentResume()) card('co-dev', codevEngine.whyNot(q));
     return;

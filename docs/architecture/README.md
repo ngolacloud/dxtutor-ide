@@ -47,6 +47,9 @@ fica escrita com o que falhou até ser corrigida.
 | [0018](ADR-0018-lacunas-da-ui.md) | As funcionalidades que o levantamento da UI deixou por fazer | proposto (2026-12-21) |
 | [0019](ADR-0019-cursos-em-licoes.md) | Os cursos que faltam em lições interactivas | aceite (2026-12-25); todos os cursos em lições e publicados na 2.1.0 (2026-12-30); as lições 12 a 18 do Kubernetes pedem a app 0.10.0 |
 | [0020](ADR-0020-codev-conduz-o-f5.md) | O Co-Dev conduz o depurador do F5 (a sessão que a pessoa vê) | **em curso** (L1–L5 feitas e provadas ao vivo em 2026-12-23; falta só um pormenor da L2) |
+| [0021](ADR-0021-equipa-de-codevs.md) | Uma equipa de Co-Devs que fecha o backlog, com um revisor que encontra defeitos | **em curso** (aceite em 2026-12-31) |
+| [0022](ADR-0022-workflow-visual-de-agentes.md) | Um workflow desenhado pela pessoa, que os agentes seguem para fechar o projecto | aceite (2026-12-31); por começar, a W1 primeiro |
+| [0023](ADR-0023-lingua-do-backend.md) | O texto que nasce no Rust sai na língua da interface | aceite (2026-12-31); em curso, a T1 em PR |
 
 **Ordem** (decisão do dono, 2026-12-16): 0009 → 0010 → 0011 → 0012 → 0013 → 0014 → 0015 → 0016; o 0018 e o 0019 vêm
 depois. A ordem fatia a fatia, com o que está travado posto de lado, é a do `PENDENTES.md`. Uma fatia de outro

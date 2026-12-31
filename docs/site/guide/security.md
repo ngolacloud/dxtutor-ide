@@ -29,7 +29,7 @@ On Windows, and on a Linux without bubblewrap, Co-Dev commands run without a san
 
 ## Other people's repositories
 
-The hooks, MCP servers and language commands that a repository brings do not start until you trust them. Read them in `/comandos` first.
+The hooks, MCP servers and language commands that a repository brings do not start until you trust them. Read them in `/commands` first.
 
 ## Commits
 

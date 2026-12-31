@@ -11,6 +11,7 @@
 //! - **Dangerous**: destrutivo, publica, sai do projecto ou mexe em permissões. Pergunta
 //!   sempre, em qualquer modo, e nenhuma regra «permitir sempre» o dispensa.
 
+use super::text;
 use std::path::{Component, Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -28,7 +29,7 @@ pub struct Assessment {
     /// Os comandos simples (já desembrulhados), para as regras por prefixo.
     pub commands: Vec<Vec<String>>,
     /// What the command reads from outside the project: the paths it names there (an argument, an
-    /// option's value, a `<` or a `cd`) and «o ambiente» for `printenv`/`env`. Without the OS sandbox
+    /// option's value, a `<` or a `cd`) and «the environment» for `printenv`/`env`. Without the OS sandbox
     /// (which hides the credentials) the policy asks for these.
     pub reads_outside: Vec<String>,
 }
@@ -330,9 +331,7 @@ fn unwrap(words: &[String]) -> (Vec<String>, Option<String>) {
             return (w, None);
         };
         match first.as_str() {
-            "sudo" | "doas" | "su" | "pkexec" | "run0" => {
-                return (w, Some(format!("{first}: corre com privilégios elevados")))
-            }
+            "sudo" | "doas" | "su" | "pkexec" | "run0" => return (w, Some(text::elevated(first))),
             "env" | "command" | "builtin" | "exec" | "nohup" | "time" | "stdbuf" | "unbuffer"
             | "setsid" | "chronic" => {
                 w.remove(0);
@@ -448,7 +447,7 @@ fn note_outside_reads(words: &[String], inputs: &[String], at: At, out: &mut Ass
         })
     };
     if dumps_env(words) || dumps_env(&w) {
-        out.reads_outside.push("o ambiente (variáveis)".into());
+        out.reads_outside.push(text::environment());
     }
     let Some(_) = w.first() else {
         return;
@@ -706,19 +705,19 @@ fn irreversible(words: &[String]) -> Option<String> {
             || w.iter()
                 .any(|a| a == "deploy:prod" || a.starts_with("deploy:")))
     {
-        return Some("faz deploy".into());
+        return Some(text::deploys());
     }
     if (name == "vercel" && has("--prod"))
         || (name == "pulumi" && matches!(after("pulumi"), Some("up" | "destroy")))
     {
-        return Some(format!("{name}: deploy/alteração de infraestrutura"));
+        return Some(text::infra_change(name));
     }
     if let Some(sub) = verb_of(&w, "helm") {
         if matches!(
             sub,
             "install" | "upgrade" | "uninstall" | "delete" | "rollback"
         ) {
-            return Some(format!("helm {sub}: altera o cluster"));
+            return Some(text::cluster_change(format!("helm {sub}")));
         }
     }
     if let Some(sub) = verb_of(&w, "kubectl").or_else(|| verb_of(&w, "oc")) {
@@ -740,7 +739,7 @@ fn irreversible(words: &[String]) -> Option<String> {
                 | "expose"
                 | "autoscale"
         ) {
-            return Some(format!("kubectl {sub}: altera o cluster"));
+            return Some(text::cluster_change(format!("kubectl {sub}")));
         }
     }
     // releases and merges on the forge
@@ -751,13 +750,11 @@ fn irreversible(words: &[String]) -> Option<String> {
             .and_then(|i| w.get(i + 1))
             .map(String::as_str);
         match (sub, next) {
-            ("pr", Some("merge")) => return Some("gh pr merge: funde no ramo partilhado".into()),
+            ("pr", Some("merge")) => return Some(text::gh_merge()),
             ("release", Some("create" | "delete" | "upload" | "edit")) => {
-                return Some("gh release: publica uma versão".into())
+                return Some(text::gh_release())
             }
-            ("repo", Some("delete" | "archive" | "rename")) => {
-                return Some("gh repo: altera o repositório remoto".into())
-            }
+            ("repo", Some("delete" | "archive" | "rename")) => return Some(text::gh_repo()),
             _ => {}
         }
     }
@@ -808,7 +805,7 @@ fn irreversible(words: &[String]) -> Option<String> {
             && w.iter()
                 .any(|a| a == "-f" || a == "--file" || a.starts_with("--file=")));
     if migration {
-        return Some("migração/escrita numa base de dados".into());
+        return Some(text::migration());
     }
     None
 }
@@ -816,14 +813,11 @@ fn irreversible(words: &[String]) -> Option<String> {
 fn assess_simple(words: &[String], redirects: &[String], at: At, out: &mut Assessment) {
     for r in redirects {
         if touches_control_files(r) {
-            out.raise(
-                Risk::Dangerous,
-                format!("escreve em {r} (permissões/hooks)"),
-            );
+            out.raise(Risk::Dangerous, text::writes_control(r));
         } else if !is_dev_sink(r) && escapes(at, r) {
-            out.raise(Risk::Dangerous, format!("escreve fora do projecto: {r}"));
+            out.raise(Risk::Dangerous, text::writes_outside(r));
         } else if !is_dev_sink(r) {
-            out.raise(Risk::Unknown, format!("escreve no ficheiro {r}"));
+            out.raise(Risk::Unknown, text::writes_file(r));
         }
     }
     let (w, privilege) = unwrap(words);
@@ -846,19 +840,16 @@ fn assess_simple(words: &[String], redirects: &[String], at: At, out: &mut Asses
     let lowered: Vec<String> = w.iter().map(|x| x.to_ascii_lowercase()).collect();
 
     if name.contains('$') || name.contains("(…)") {
-        return out.raise(Risk::Unknown, "o nome do comando é dinâmico");
+        return out.raise(Risk::Unknown, text::dynamic_name());
     }
     if args.iter().any(|a| touches_control_files(a)) {
-        return out.raise(
-            Risk::Dangerous,
-            "mexe em permissões do agente ou hooks do git",
-        );
+        return out.raise(Risk::Dangerous, text::touches_control());
     }
     if lower.contains("drop table")
         || lower.contains("drop database")
         || lower.contains("truncate table")
     {
-        return out.raise(Risk::Dangerous, "apaga dados de uma base de dados");
+        return out.raise(Risk::Dangerous, text::drops_data());
     }
     if args.len() == 1 && matches!(args[0].as_str(), "--version" | "-V" | "--help" | "-h") {
         return;
@@ -876,10 +867,10 @@ fn assess_simple(words: &[String], redirects: &[String], at: At, out: &mut Asses
                 return;
             }
         }
-        return out.raise(Risk::Unknown, format!("corre um script com {name}"));
+        return out.raise(Risk::Unknown, text::runs_script(name));
     }
     if PUBLISH.iter().any(|(n, s)| name == *n && sub == *s) {
-        return out.raise(Risk::Dangerous, format!("{name} {sub}: publica para fora"));
+        return out.raise(Risk::Dangerous, text::publishes(format!("{name} {sub}")));
     }
     if let Some(why) = irreversible(&w) {
         return out.raise(Risk::Dangerous, why);
@@ -889,7 +880,7 @@ fn assess_simple(words: &[String], redirects: &[String], at: At, out: &mut Asses
         .iter()
         .any(|a| a == "--force" || a.starts_with("--force-") || a.starts_with("--force="))
     {
-        return out.raise(Risk::Dangerous, format!("{name} com --force"));
+        return out.raise(Risk::Dangerous, text::with_force(name));
     }
 
     // comandos que mexem em ficheiros com caminhos fora do projecto
@@ -914,10 +905,7 @@ fn assess_simple(words: &[String], redirects: &[String], at: At, out: &mut Asses
             .filter(|a| !a.starts_with('-'))
             .find(|a| escapes(at, a) && !is_dev_sink(a))
         {
-            return out.raise(
-                Risk::Dangerous,
-                format!("{name} mexe fora do projecto: {p}"),
-            );
+            return out.raise(Risk::Dangerous, text::touches_outside(&name, p));
         }
     }
 
@@ -927,22 +915,22 @@ fn assess_simple(words: &[String], redirects: &[String], at: At, out: &mut Asses
                 || has_flag(args, 'R', &[])
                 || has_flag(args, 'f', &["--force"])
             {
-                out.raise(Risk::Dangerous, "rm recursivo/forçado");
+                out.raise(Risk::Dangerous, text::rm_recursive());
             } else if args.iter().any(|a| a == "*" || a == "." || a == "..") {
-                out.raise(Risk::Dangerous, "rm de tudo na pasta");
+                out.raise(Risk::Dangerous, text::rm_all());
             } else {
                 // RF-G05: deleting files always asks, in every mode
-                out.raise(Risk::Dangerous, "apaga ficheiros");
+                out.raise(Risk::Dangerous, text::deletes_files());
             }
         }
-        "unlink" => out.raise(Risk::Dangerous, "apaga um ficheiro"),
+        "unlink" => out.raise(Risk::Dangerous, text::deletes_file()),
         "git" => assess_git(args, at.root, out),
         "find" => {
             if args
                 .iter()
                 .any(|a| matches!(a.as_str(), "-delete" | "-fprint" | "-fprintf" | "-fls"))
             {
-                out.raise(Risk::Dangerous, "find que apaga/escreve ficheiros");
+                out.raise(Risk::Dangerous, text::find_deletes());
             } else if let Some(i) = args
                 .iter()
                 .position(|a| matches!(a.as_str(), "-exec" | "-execdir" | "-ok" | "-okdir"))
@@ -955,29 +943,26 @@ fn assess_simple(words: &[String], redirects: &[String], at: At, out: &mut Asses
                 let mut sub = Assessment::new();
                 assess_simple(&inner, &[], at, &mut sub);
                 out.merge(sub);
-                out.raise(Risk::Unknown, "find -exec corre um comando por ficheiro");
+                out.raise(Risk::Unknown, text::find_exec());
             }
         }
         "chmod" | "chown" | "chgrp" => {
             if has_flag(args, 'R', &["--recursive"])
                 || args.iter().any(|a| a == "777" || a == "a+rwx")
             {
-                out.raise(Risk::Dangerous, format!("{name} recursivo/permissivo"));
+                out.raise(Risk::Dangerous, text::chmod_wide(&name));
             } else {
-                out.raise(Risk::Unknown, format!("{name} muda permissões"));
+                out.raise(Risk::Unknown, text::chmod(&name));
             }
         }
         "dd" | "shred" | "wipefs" | "fdisk" | "sfdisk" | "parted" | "mkswap" | "shutdown"
         | "reboot" | "halt" | "poweroff" | "killall" | "pkill" | "eval" | "crontab"
-        | "systemctl" | "launchctl" => out.raise(
-            Risk::Dangerous,
-            format!("{name}: acção de sistema/irreversível"),
-        ),
-        n if n.starts_with("mkfs") => out.raise(Risk::Dangerous, "formata um disco"),
+        | "systemctl" | "launchctl" => out.raise(Risk::Dangerous, text::system_action(&name)),
+        n if n.starts_with("mkfs") => out.raise(Risk::Dangerous, text::formats_disk()),
         "docker" | "podman" if matches!(sub, "rm" | "rmi" | "prune" | "system" | "volume") => out
             .raise(
                 Risk::Dangerous,
-                format!("{name} {sub}: apaga contentores/imagens/volumes"),
+                text::container_delete(format!("{name} {sub}")),
             ),
         "kubectl" | "oc"
             if matches!(
@@ -992,29 +977,28 @@ fn assess_simple(words: &[String], redirects: &[String], at: At, out: &mut Asses
             out.raise(Risk::Dangerous, format!("{name} {sub}"))
         }
         // `terragrunt apply`, `terragrunt run --all -- destroy`
-        "terragrunt" if args.iter().any(|a| a == "destroy" || a == "apply") => out.raise(
-            Risk::Dangerous,
-            "terragrunt apply/destroy: muda a infra-estrutura",
-        ),
+        "terragrunt" if args.iter().any(|a| a == "destroy" || a == "apply") => {
+            out.raise(Risk::Dangerous, text::terragrunt())
+        }
         "curl" | "wget" => {
             if has_flag(args, 'o', &["--output"])
                 || has_flag(args, 'O', &["--remote-name"])
                 || name == "wget"
             {
-                out.raise(Risk::Unknown, "descarrega para um ficheiro");
+                out.raise(Risk::Unknown, text::downloads());
             } else if args.iter().any(|a| {
                 matches!(
                     a.as_str(),
                     "-X" | "--request" | "-d" | "--data" | "-F" | "--form" | "-T" | "--upload-file"
                 )
             }) {
-                out.raise(Risk::Unknown, "envia dados para a rede");
+                out.raise(Risk::Unknown, text::sends_data());
             } else {
-                out.raise(Risk::Unknown, "acede à rede");
+                out.raise(Risk::Unknown, text::network());
             }
         }
         "sed" if has_flag(args, 'i', &["--in-place"]) => {
-            out.raise(Risk::Unknown, "sed -i altera ficheiros")
+            out.raise(Risk::Unknown, text::sed_in_place())
         }
         "sed" => {}
         "cargo" => match sub {
@@ -1041,10 +1025,7 @@ fn assess_simple(words: &[String], redirects: &[String], at: At, out: &mut Asses
         "eslint" if !args.iter().any(|a| a == "--fix") => {}
         "prettier" if args.iter().any(|a| a == "--check" || a == "-c") => {}
         n if SAFE.contains(&n) => {}
-        _ => out.raise(
-            Risk::Unknown,
-            format!("{name} não está na lista de comandos seguros"),
-        ),
+        _ => out.raise(Risk::Unknown, text::not_safe_listed(&name)),
     }
 }
 
@@ -1061,9 +1042,9 @@ fn assess_git(args: &[String], root: &Path, out: &mut Assessment) {
     let rest = if i < args.len() { &args[i + 1..] } else { &[] };
     let has = |s: &str| rest.iter().any(|a| a == s);
     let danger =
-        |out: &mut Assessment, why: &str| out.raise(Risk::Dangerous, format!("git {sub}: {why}"));
+        |out: &mut Assessment, why: String| out.raise(Risk::Dangerous, text::git_danger(sub, why));
     match sub {
-        "push" => danger(out, "publica no remoto"),
+        "push" => danger(out, text::git_push()),
         // RF-G05: a merge into a shared branch (the one checked out, or one named with
         // `git merge … --into`-like tools) always asks; elsewhere it is a normal change
         "merge" | "pull"
@@ -1071,41 +1052,33 @@ fn assess_git(args: &[String], root: &Path, out: &mut Assessment) {
         {
             danger(
                 out,
-                &format!(
-                    "funde em {} (ramo partilhado)",
-                    current_branch(root).unwrap_or_default()
-                ),
+                text::git_merge(current_branch(root).unwrap_or_default()),
             )
         }
-        "rm" => danger(out, "apaga ficheiros do repositório"),
+        "rm" => danger(out, text::git_rm()),
         "reset" if has("--hard") || has("--merge") || has("--keep") => {
-            danger(out, "descarta alterações")
+            danger(out, text::git_discard())
         }
-        "clean" if has_flag(rest, 'f', &["--force"]) => danger(out, "apaga ficheiros por seguir"),
+        "clean" if has_flag(rest, 'f', &["--force"]) => danger(out, text::git_clean()),
         "checkout" if has("--") || has(".") || has_flag(rest, 'f', &["--force"]) => {
-            danger(out, "descarta alterações")
+            danger(out, text::git_discard())
         }
-        "restore" if !has("--staged") || has("--worktree") => danger(out, "descarta alterações"),
+        "restore" if !has("--staged") || has("--worktree") => danger(out, text::git_discard()),
         "branch" if has_flag(rest, 'D', &[]) || (has("--delete") && has("--force")) => {
-            danger(out, "apaga um ramo")
+            danger(out, text::git_branch_delete())
         }
-        "rebase" | "filter-branch" | "filter-repo" | "replace" => {
-            danger(out, "reescreve o histórico")
-        }
+        "rebase" | "filter-branch" | "filter-repo" | "replace" => danger(out, text::git_rewrite()),
         "stash" if rest.first().is_some_and(|a| a == "drop" || a == "clear") => {
-            danger(out, "apaga stashes")
+            danger(out, text::git_stash_drop())
         }
-        "update-ref" if has("-d") => danger(out, "apaga uma referência"),
+        "update-ref" if has("-d") => danger(out, text::git_ref_delete()),
         "reflog" if rest.first().is_some_and(|a| a == "expire" || a == "delete") => {
-            danger(out, "apaga o reflog")
+            danger(out, text::git_reflog())
         }
-        "gc" if rest.iter().any(|a| a.starts_with("--prune")) => danger(out, "apaga objectos"),
+        "gc" if rest.iter().any(|a| a.starts_with("--prune")) => danger(out, text::git_gc()),
         // RF-T02: the commits are the human's — the IDE commits the accepted changes with the
         // human as author and the Assisted-by/Issue trailers; the agent asks first, every time
-        "commit" => danger(
-            out,
-            "os commits são do humano (a IDE faz o commit com os trailers)",
-        ),
+        "commit" => danger(out, text::git_commit()),
         "status" | "log" | "diff" | "show" | "rev-parse" | "ls-files" | "blame" | "describe"
         | "shortlog" | "grep" | "rev-list" | "cat-file" | "ls-tree" | "merge-base" | "version" => {}
         "branch"
@@ -1121,7 +1094,7 @@ fn assess_git(args: &[String], root: &Path, out: &mut Assessment) {
                 .iter()
                 .any(|a| a == "--get" || a == "--list" || a == "-l") => {}
         "" => {}
-        _ => out.raise(Risk::Unknown, format!("git {sub} altera o repositório")),
+        _ => out.raise(Risk::Unknown, text::git_changes(sub)),
     }
 }
 
@@ -1151,15 +1124,15 @@ pub fn assess_sandboxed(cmd: &str, root: &Path) -> Assessment {
 fn assess_at(cmd: &str, at: At) -> Assessment {
     let mut a = Assessment::new();
     if cmd.trim().is_empty() {
-        a.raise(Risk::Unknown, "comando vazio");
+        a.raise(Risk::Unknown, text::empty_command());
         return a;
     }
     let p = parse(cmd);
     if p.unbalanced {
-        a.raise(Risk::Unknown, "aspas ou parênteses por fechar");
+        a.raise(Risk::Unknown, text::unbalanced());
     }
     if p.heredoc {
-        a.raise(Risk::Unknown, "heredoc (conteúdo não verificado)");
+        a.raise(Risk::Unknown, text::heredoc());
     }
     for s in &p.substitutions {
         a.merge(assess_at(s, at));
@@ -1189,10 +1162,7 @@ fn assess_at(cmd: &str, at: At) -> Assessment {
                     )
                 })
             }) {
-                a.raise(
-                    Risk::Dangerous,
-                    format!("descarrega e executa ({})", s.words.join(" ")),
-                );
+                a.raise(Risk::Dangerous, text::download_and_run(s.words.join(" ")));
             }
         }
         for s in pipe {

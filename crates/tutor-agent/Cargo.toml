@@ -22,6 +22,8 @@ getrandom = "0.4"
 tutor-llm = { path = "../tutor-llm" }
 # r23 F4a: the redaction (re-exported as `redact`), the secret scan before an agent's commit
 tutor-protect = { path = "../tutor-protect" }
+# ADR-0023: what the person reads comes from catalogues, in the interface's language
+tutor-text = { path = "../tutor-text" }
 # glob/grep das ferramentas: o motor do ripgrep (respeita .gitignore) e regex
 ignore = "0.4"
 regex = "1"

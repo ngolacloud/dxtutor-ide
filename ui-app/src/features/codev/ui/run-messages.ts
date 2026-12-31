@@ -87,7 +87,7 @@ export const CODEV_RUN_NEW_MESSAGES = {
     meterTitle: "Tokens the model read in the last request (prompt, history and cache)",
     meter: "{n} tokens in context",
     meterOf: "{n} tokens in context of {win} ({pct}%)",
-    noPlan: "No plan yet. Start with <code>/plano &lt;request&gt;</code>: Co-Dev investigates read-only and proposes a plan for you to approve.",
+    noPlan: "No plan yet. Start with <code>/plan &lt;request&gt;</code>: Co-Dev investigates read-only and proposes a plan for you to approve.",
     userRules: "Your rules for every project",
     folderRules: "Your «Allow always» for this folder",
     neverInRepo: "never in the repository",

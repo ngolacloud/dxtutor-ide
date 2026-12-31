@@ -9,19 +9,19 @@ fn key(k: &'static str) -> impl Fn(&str) -> Option<String> {
 fn the_review_says_who_wrote_the_file() {
     assert_eq!(
         via_label(Some("command"), "cargo fmt"),
-        "o comando `cargo fmt` mudou este ficheiro"
+        "the command `cargo fmt` changed this file"
     );
     assert_eq!(
         via_label(None, "sed -i x a.txt"),
-        "o comando `sed -i x a.txt` mudou este ficheiro"
+        "the command `sed -i x a.txt` changed this file"
     );
     assert_eq!(
         via_label(Some("mcp"), "mcp__fs__write_file"),
-        "a ferramenta MCP `mcp__fs__write_file` mudou este ficheiro"
+        "the MCP tool `mcp__fs__write_file` changed this file"
     );
     assert_eq!(
         via_label(Some("hook"), "npx prettier --write a.ts"),
-        "o hook do projecto `npx prettier --write a.ts` mudou este ficheiro"
+        "the project hook `npx prettier --write a.ts` changed this file"
     );
 }
 
@@ -1906,6 +1906,23 @@ fn approval_waits_for_the_ui_or_gives_up_on_cancel() {
 }
 
 #[test]
+fn what_the_session_says_has_both_languages() {
+    assert_eq!(tutor_text::check(super::text::ALL), Vec::<String>::new());
+    let assist = || match hunk_gate(Verdict::Allow, Mode::Assist, true) {
+        HunkGate::Review { reason, .. } => reason,
+        g => panic!("{g:?}"),
+    };
+    assert_eq!(
+        assist(),
+        "Assisted mode: you accept each change in the editor"
+    );
+    assert_eq!(
+        tutor_text::with(tutor_text::Lang::PtAo, assist),
+        "modo Assistido: aceitas cada alteração no editor"
+    );
+}
+
+#[test]
 fn hunk_gate_reviews_in_manual_and_assist_and_validates_in_auto() {
     let ask = Verdict::Ask {
         reason: "ficheiro protegido".into(),
@@ -2432,7 +2449,10 @@ fn the_ide_requires_a_request_and_logs_turns_and_mode_changes() {
 fn outcomes_for_the_audit_log() {
     assert_eq!(outcome_of(&Decision::Allow), "allowed");
     assert_eq!(
-        outcome_of(&Decision::Deny(DeniedBy::Rule, NO_REQUEST.into())),
+        outcome_of(&Decision::Deny(
+            DeniedBy::Rule,
+            tutor_agent::permissions::text::no_request()
+        )),
         "blocked"
     );
     assert_eq!(

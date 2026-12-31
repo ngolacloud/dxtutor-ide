@@ -352,6 +352,20 @@ Texto emitido por `domain/`/`application/` não importa o `translator` (lê o `w
 `translator(CATÁLOGO)` (é assim no quadro e na infra). Catálogos de texto NOVO (sem par no motor) ficam num
 ficheiro à parte (p.ex. `git-messages.ts`): o teste verifica-lhes só a estrutura.
 
+### O texto que nasce no Rust (`crates/tutor-text`, ADR-0023)
+
+O que o backend diz à pessoa no momento (a razão de uma aprovação, um aviso, um erro) sai já na língua da interface, inglês
+por omissão. A página diz a língua uma vez, antes de qualquer outro pedido (`ui_language_set`, no arranque do `bridge.ts`), e
+mostra o texto como vem.
+
+- Cada área tem um catálogo `text.rs` com `tutor_text::texts!`: uma função por texto, inglês e português lado a lado. Um
+  texto sem uma das línguas não compila. Cada catálogo passa pelo `tutor_text::check` num teste (parâmetros iguais, nenhum
+  português do lado inglês). Já lá estão as permissões (`tutor_agent::permissions::text`) e a revisão das alterações
+  (`codev_agent/text.rs`).
+- Nenhum código decide pelo texto: compara um código (o «bloqueada» do registo usa `permissions::text::is_no_request`).
+- Um teste em português usa `tutor_text::with(Lang::PtAo, …)`, só na thread dele; nunca o `set`, que é do processo inteiro.
+- Testes: `cargo test -p tutor-text`, `cargo test -p tutor-agent the_reasons_come_in`, passo `acpTools` do auto-teste.
+
 ## Globais e o registo de serviços (`ui-app/src/app/services.ts`, ADR-0004 U7)
 
 Função ou estado de outro módulo lê-se por **import**, não pelo `window`; nada de `Object.assign(window, …)` novo
@@ -464,7 +478,8 @@ do auto-teste prova que todos chegam à paleta e que se encontram pelo texto que
 
 **O compositor do Co-Dev (C2f):** o `domain/composer.ts` só tem identificadores; o texto de uma acção do «/» é o
 `act_<id>` do `codev/ui/composer-messages.ts`, o de um modo o `mode_<id>`, o de um modelo o `model_<desc>` (`composerText`).
-Uma acção nova no `SLASH_ACTIONS` só compila com o seu `act_<id>`. **Um módulo que desenha ao avaliar** (o `codev.ts` monta
+Uma acção nova no `SLASH_ACTIONS` só compila com o seu `act_<id>`. Um comando com um nome por língua
+(`/plan` e `/plano`) entra no `COMMAND_NAMES`: a lista vem do `slashActions(língua)` e o `namedCommand` aceita os dois sempre. **Um módulo que desenha ao avaliar** (o `codev.ts` monta
 o compositor assim) importa o `features/i18n` primeiro: é ele que lê a língua guardada. Passo `composerTexts`.
 
 **Tabelas de rótulos lidas ao desenhar (C2g1):** o `RIGHTS`, os templates `HT` e o `LT_BADGE` têm `get`s que lêem o

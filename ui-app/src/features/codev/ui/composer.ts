@@ -18,7 +18,8 @@ import {
   EFFORTS,
   MODEL_CATALOG,
   MODES,
-  SLASH_ACTIONS,
+  commandName,
+  slashActions,
   DICTATION_LANGS,
   WRITE_PACES,
   buildPrompt,
@@ -52,7 +53,7 @@ import { dictationProblem, installCommand, speechLocale, type DictationMissing }
 import { dictationText } from "./dictation-messages";
 import { bus } from "../../../app/bus";
 import { PATH_DRAG, parsePathDrag } from "../../../app/drag";
-import { translator } from "../../../app/i18n";
+import { currentLocale, translator } from "../../../app/i18n";
 import { CODEV_CHAT_MESSAGES } from "./chat-messages";
 import { CODEV_MENTION_MESSAGES } from "./mention-messages";
 import { AGENT_MAP_MESSAGES } from "./agent-map-messages";
@@ -617,7 +618,7 @@ function slashRows(): SlashRow[] {
         : a.id === "dictlang"
           ? langLabel(DICTATION_LANGS.find((l) => l.id === h.dictationLang()))
           : a.hint;
-  const own = filterActions(SLASH_ACTIONS, q, slashText)
+  const own = filterActions(slashActions(currentLocale()), q, slashText)
     .filter((a) => a.id !== "effort" || effort) // quem responde não tem esforço: não há o que escolher
     .map((a) => ({ action: "cc-do", on: a.id, group: slashText(a).group, title: slashText(a).label, desc: "", right: right(a), name: commandOf(a)?.slice(1) ?? null }));
   const theirs = filterCommands(agentCommands(), q).map((c) => ({
@@ -729,7 +730,7 @@ export function submit(): void {
     return;
   }
   if (images.length && q.startsWith("/")) host.toast(ti("imagesNotWithCommand"));
-  if (planNext && !q.startsWith("/")) q = "/plano " + q;
+  if (planNext && !q.startsWith("/")) q = `${commandName("plan", currentLocale())} ${q}`;
   i.value = "";
   tag = null;
   slashDismissed = false;
@@ -1172,7 +1173,7 @@ function doAction(id: string): void {
   if (!host) return;
   const h = host;
   close();
-  const cmd = SLASH_ACTIONS.find((a) => a.id === id && commandOf(a));
+  const cmd = slashActions(currentLocale()).find((a) => a.id === id && commandOf(a));
   if (cmd) {
     pickCommand({ cmd: commandOf(cmd)!, agent: false });
     return;

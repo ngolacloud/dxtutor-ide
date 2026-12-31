@@ -295,7 +295,7 @@ export const CODEV_NOTES_EN: FeatureText = {
         'If the organization has already defined the gateway (/etc/dxtutor/llm.json), the URL is locked; otherwise type the URL and the API (Anthropic or OpenAI) and click "Save".',
         'In the "Gateway" card paste the gateway key (it is kept in the keychain).',
         'Click "Load routes" and choose the route; in the Co-Dev chat, with the Gateway active, the model list shows the same routes.',
-        'A project .dxtutor/llm.json that brings another gateway only counts after you trust it in "/comandos".',
+        'A project .dxtutor/llm.json that brings another gateway only counts after you trust it in "/commands".',
       ],
       flow: [
         "The policy belongs to Rust (`tutor_llm::gateway`): the organization's file rules, the project's can only tighten, and every model call is checked in the backend (Co-Dev, reviewer, chat, assistant and study); a refused call never leaves the machine.",
@@ -307,7 +307,7 @@ export const CODEV_NOTES_EN: FeatureText = {
     {
       key: "codev:hx-trust",
       title: "Integrity scan of the project's skills, commands, hooks and MCP",
-      where: ['"Co-Dev run" tab › "MCP and hooks" › "Integrity scan"', 'Co-Dev chat › "/comandos" (says what is held back and what has findings)'],
+      where: ['"Co-Dev run" tab › "MCP and hooks" › "Integrity scan"', 'Co-Dev chat › "/commands" (says what is held back and what has findings)'],
       what:
         "A cloned repository may bring skills, commands, hooks and MCP servers that tell Co-Dev what to do. Before they reach the model, dxtutor reads each of their files — and the scripts the hooks and MCP name — looking for prompt injection, reading of secrets or personal data, sends to the network, destructive commands without confirmation and hidden code. A skill or a command with a high finding is held back (the model does not get it) until you trust it as it is.",
       howTo: [
@@ -327,11 +327,11 @@ export const CODEV_NOTES_EN: FeatureText = {
     {
       key: "codev:hx-mcp-signin",
       title: "Remote MCP servers: sign in with OAuth and review tools that changed",
-      where: ['"Co-Dev run" tab › "MCP and hooks" (the lines of each remote server or with pending tools)', 'Co-Dev chat › "/comandos" (says which need attention)'],
+      where: ['"Co-Dev run" tab › "MCP and hooks" (the lines of each remote server or with pending tools)', 'Co-Dev chat › "/commands" (says which need attention)'],
       what:
         'An MCP server may be on another machine ("url" in mcp.json, Streamable HTTP transport). If it asks for an account, "Sign in" opens the browser on its page and the tokens are kept in the system keychain. And Co-Dev only uses a server\'s tools as it saw them the first time: if a description or a schema changes (or a new tool appears), that tool is left out until you review and approve it.',
       howTo: [
-        'Add the server to ~/.config/dxtutor/mcp.json (or to the project\'s .dxtutor/mcp.json, which you have to trust in "/comandos"): {"mcpServers": {"docs": {"url": "https://mcp.example.com/mcp"}}}.',
+        'Add the server to ~/.config/dxtutor/mcp.json (or to the project\'s .dxtutor/mcp.json, which you have to trust in "/commands"): {"mcpServers": {"docs": {"url": "https://mcp.example.com/mcp"}}}.',
         'Open a conversation: if the server answers that it needs a sign-in, the "Co-Dev run" tab shows "needs sign-in" and the "Sign in" button. Click, confirm in the browser and come back: the next conversation already has its tools.',
         'When a tool changes, the server line shows it with "Review changes": the dialog shows the old and the new description, whether the schema changed and the full definition. Approving pins that definition; the tool is back in the next conversation.',
         '"Sign out" deletes the tokens from the keychain.',
@@ -450,9 +450,11 @@ export const CODEV_NOTES_EN: FeatureText = {
       ],
       tips: [
         "A command typed in full and followed by a space, or pasted, also becomes a tag.",
+        "/plan, /revert, /resume and /commands also have a Portuguese name (/plano, /reverter, /retomar, /comandos). Both work in either language; the list shows the one of the interface.",
         'The "/" button works with text already typed: that text becomes the arguments.',
       ],
       limits: [
+        "A project command (`.dxtutor/commands/`) named plan, revert, resume or commands does not run from the box: the dxtutor one answers. Give it another name.",
         "An agent's commands are only known after the first conversation with it; they are remembered.",
         'A "/" that is not of a known command (`/usr/bin`) is text like any other.',
       ],
@@ -499,7 +501,7 @@ export const CODEV_NOTES_EN: FeatureText = {
       key: "codev:auto-project",
       title: "Co-Dev creates and opens the project folder, and says when it works without tools",
       where: [
-        'Co-Dev chat, with no folder open › a code request ("create a CLI in Rust that…") or a "/backlog", "/project", "/plano", "/debug", "/pricing"',
+        'Co-Dev chat, with no folder open › a code request ("create a CLI in Rust that…") or a "/backlog", "/project", "/plan", "/debug", "/pricing"',
         'Co-Dev chat › the card with the reason › "Choose a model", "Use the agent", "Open Folder…"',
         'Settings › Co-Dev › Co-Dev projects folder › "Change…" / "Use the default"',
       ],
@@ -511,7 +513,7 @@ export const CODEV_NOTES_EN: FeatureText = {
         'For another projects folder: Settings › Co-Dev › Co-Dev projects folder › "Change…".',
         "If the card says Co-Dev answers without tools, click its button: choose a model with tools, turn on the agent, or open a folder.",
         '"/project" without a backlog says that "/backlog" comes first: "Write /backlog" puts it in the composer for you to add the context.',
-        'With a folder open, ask "create a new project for…": Co-Dev creates it empty in the projects folder, opens it and continues there. The previous conversation stays with the previous folder (reopen it and use "/retomar").',
+        'With a folder open, ask "create a new project for…": Co-Dev creates it empty in the projects folder, opens it and continues there. The previous conversation stays with the previous folder (reopen it and use "/resume").',
       ],
       flow: [
         "`agentGateway.missing()` says what the v2 agent lacks (`browser`, `legacy`, `provider`, `folder`); the use case adds `tools` when the model has no native tool calling (`domain/engine-reason.ts`).",
@@ -553,7 +555,7 @@ export const CODEV_NOTES_EN: FeatureText = {
       ],
       tips: [
         'A conversation in an account agent appears on the Co-Devs strip, in "Sessions" and in the "Needs you" box like the others.',
-        '"/retomar" also shows the conversations with account agents of this folder, with the agent name. The conversation is kept in its program; those of an issue restart from the Project.',
+        '"/resume" also shows the conversations with account agents of this folder, with the agent name. The conversation is kept in its program; those of an issue restart from the Project.',
         "/backlog, /project, /debug, /pricing and architecture requests run in this agent, without an API key: the proposals appear in the conversation or in the Studio, and /debug uses the IDE debugger in your view. Launching a program in the debugger always asks you.",
         "Attached images go with the message, if the agent accepts them; if not, the conversation says it went without them.",
         "When you accept code changes, the project's tests and lint run at the end of the turn, in dxtutor's sandbox (in Manual it asks first). If they fail, the agent proposes a fix, only once. Nothing is undone.",
@@ -571,14 +573,14 @@ export const CODEV_NOTES_EN: FeatureText = {
       title: "Who does each role: the Coder and the Planner in an agent of your account",
       where: ["Settings › Agents › Who does each role"],
       what:
-        "With the switch on and at least one agent installed, you choose who does each Co-Dev role: the Coder (the conversations) and the Planner (the /plano command and Plan mode). That way you can plan with an agent of your account and write with the model with a key, or the other way round, or keep both in the same agent.",
+        "With the switch on and at least one agent installed, you choose who does each Co-Dev role: the Coder (the conversations) and the Planner (the /plan command and Plan mode). That way you can plan with an agent of your account and write with the model with a key, or the other way round, or keep both in the same agent.",
       howTo: [
         'Coder: "The model of the chip (API key)" or an installed agent — it is the same choice as the model chip, and the chip changes with it.',
         'Planner: "The same as the conversation" (what it already was), "The model with an API key", or an installed agent.',
-        "Start a new conversation with /plano (or in Plan mode): it runs in the Planner's engine; the following messages stay in that conversation.",
+        "Start a new conversation with /plan (or in Plan mode): it runs in the Planner's engine; the following messages stay in that conversation.",
       ],
       flow: [
-        "`domain/role-engines.ts`: `roleOf` gives the role of a start (`/plano` arrives with `planning`); `engineForRole` gives the chosen engine — `dx2.codevEngine` for the Coder, `dx2.codevPlanEngine` for the Planner.",
+        "`domain/role-engines.ts`: `roleOf` gives the role of a start (`/plan` arrives with `planning`); `engineForRole` gives the chosen engine — `dx2.codevEngine` for the Coder, `dx2.codevPlanEngine` for the Planner.",
         "`routedGateway` (application/acp-engine.ts) calls it on each `start`; /backlog, /project, /debug, /pricing and the architecture follow the Coder role.",
         "Before starting, `application/role-choice.ts` rereads the installed agents and asks the program whether you are signed in (`agents_check`); when something is missing, or the agent only says so when opening the session, it opens the list with the alternatives. Closing it starts nothing.",
         "Turning off the switch forgets the choices of the four roles.",
@@ -587,7 +589,7 @@ export const CODEV_NOTES_EN: FeatureText = {
         "If a role's agent is not installed or needs you to sign in, nothing changes silently: when starting, dxtutor asks whether you want to install it or sign in, use another agent, or the model with a key. The answer applies only to that conversation.",
       ],
       limits: [
-        "It applies to new conversations: a /plano in an already open conversation stays in its engine.",
+        "It applies to new conversations: a /plan in an already open conversation stays in its engine.",
         "The reviews the autonomy asks for stay on the model with an API key (issues and the reviewer have their own roles, below).",
         '"Provider for each role", in Settings › Co-Dev, does not choose models yet: it only shows the color and the usage estimate of each role.',
       ],

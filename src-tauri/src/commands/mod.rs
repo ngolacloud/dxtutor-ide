@@ -27,6 +27,7 @@ pub mod git_ai;
 pub mod git_bisect;
 pub mod hood;
 pub mod iac;
+pub mod language;
 pub mod llm_policy;
 pub mod lsp_install;
 pub mod metrics;

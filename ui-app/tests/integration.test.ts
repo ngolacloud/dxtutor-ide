@@ -193,6 +193,39 @@ describe("the panel", () => {
     expect(document.querySelector(".ig-cond[data-cond=reviewer]")!.textContent).toContain("The reviewer found no security weakness in the diff.");
   });
 
+  it("R1: shows the reviewer's defects, the serious first; a high one keeps Integrate off, and an old verdict says nobody looked", () => {
+    const base = review().verdict;
+    const findings = [
+      { severity: "low", kind: "test", file: "src/pay.rs", lines: "4", issue: "<b>no</b> test for a refused card" },
+      { severity: "high", kind: "bug", file: "src/pay.rs", lines: "2-3", issue: "it charges twice", scenario: "two clicks: two charges", fix: "check it is unpaid" },
+      { severity: "medium", kind: "from_the_future", file: "src/pay.rs", lines: "1", issue: "x" },
+    ];
+    const show = (s: ReviewState): Element => {
+      document.body.innerHTML = renderPanel(t, { key: "DX-2", state: s, error: null, stage: null, busy: false, detected: null });
+      return document.querySelector(".ig-cond[data-cond=reviewer]")!;
+    };
+    const rv = show(
+      state({
+        review: review({ verdict: { ...base, findings } }),
+        gate: { checks: ok(["tests"]), reviewer: no("defects", ["bug src/pay.rs:2-3"]), functional: ok(["Rita"]), ok: false },
+      }),
+    );
+    expect(rv.textContent).toContain("Blocked by a serious defect the reviewer found: bug src/pay.rs:2-3.");
+    const rows = [...rv.querySelectorAll(".ig-findings tr.bad, .ig-findings tr.ok")];
+    expect(rows.map((r) => [r.className, r.children[0].textContent, r.children[1].textContent])).toEqual([
+      ["bad", "high", "bug"],
+      ["ok", "medium", "from_the_future"],
+      ["ok", "low", "missing test"],
+    ]);
+    expect(rows[0].textContent).toContain("When it fails: two clicks: two charges");
+    expect(rv.querySelector(".ig-findings b")).toBeNull();
+    expect((document.querySelector('[data-action="integration:integrate"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(show(state({ review: review({ verdict: { ...base, findings: [] } }) })).textContent).toContain("looked for defects in the change and found none");
+    // kept before R1: never «none found»
+    expect(state().review!.verdict!.findings).toBeNull();
+    expect(show(state()).textContent).toContain("before the reviewer looked for defects");
+  });
+
   it("S4a: shows the security analysis — tools and findings —, a blocking finding offers «Accept risk…» and an accepted one «Revoke»", () => {
     const security = {
       files: 2,

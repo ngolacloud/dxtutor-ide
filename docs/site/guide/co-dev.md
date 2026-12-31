@@ -66,21 +66,23 @@ Type `/` at the start of the composer to see the list.
 
 | Command | What it is for |
 |---|---|
-| `/plano` | Investigate and propose a plan before editing |
+| `/plan` | Investigate and propose a plan before editing |
 | `/spec` | Write the requirements and the decisions before the code |
 | `/reverse` | Specify the code that already exists |
 | `/backlog` and `/project` | Create the issues and the Project |
 | `/debug` | Find the cause of a bug in the real debugger |
 | `/pricing` | Estimate the cost and price of the software |
-| `/reverter` | Restore the files to how they were before a request |
-| `/retomar` | Continue an earlier conversation |
+| `/revert` | Restore the files to how they were before a request |
+| `/resume` | Continue an earlier conversation |
 | `/compact` | Summarize a long conversation to free up context |
-| `/comandos` | See the project's commands, hooks and servers |
+| `/commands` | See the project's commands, hooks and servers |
+
+`/plan`, `/revert`, `/resume` and `/commands` also have a Portuguese name: `/plano`, `/reverter`, `/retomar` and `/comandos`. Both names work in either language, and the list shows the one of the interface.
 
 ## Undo
 
 - In a hunk you accepted, <kbd>Ctrl</kbd> <kbd>Z</kbd> undoes it.
-- `/reverter` restores the files to how they were before a request. It needs a git repository, and the conversation stays.
+- `/revert` restores the files to how they were before a request. It needs a git repository, and the conversation stays.
 
 ## Dictate instead of typing
 

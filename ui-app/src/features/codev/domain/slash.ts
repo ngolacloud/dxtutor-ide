@@ -3,7 +3,7 @@
    da conta da pessoa anuncia pelo ACP; um comando escolhido fica na caixa como uma etiqueta e o que se escreve a seguir
    são os argumentos. Puro: sem DOM, sem window. */
 
-import { SLASH_ACTIONS, fold, type SlashAction } from "./composer";
+import { SLASH_ACTIONS, fold, namedCommand, type SlashAction } from "./composer";
 
 /** Um comando do próprio agente (`available_commands_update` do ACP), sem a «/». */
 export interface AgentCommand {
@@ -52,7 +52,7 @@ export function splitCommand(text: string, agent: AgentCommand[]): { tag: Comman
   const m = /^(\/\S+)(?:\s([\s\S]*))?$/.exec(text);
   if (!m) return null;
   const rest = m[2] ?? "";
-  if (SLASH_ACTIONS.some((a) => commandOf(a) === m[1])) return { tag: { cmd: m[1], agent: false }, rest };
+  if (namedCommand(m[1]) || SLASH_ACTIONS.some((a) => commandOf(a) === m[1])) return { tag: { cmd: m[1], agent: false }, rest };
   return agent.some((c) => "/" + c.name === m[1]) ? { tag: { cmd: m[1], agent: true }, rest } : null;
 }
 

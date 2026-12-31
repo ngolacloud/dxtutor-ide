@@ -51,15 +51,6 @@ function tokensLabel(n: number): string {
   return n < 1000 ? String(n) : n < 1_000_000 ? `${Math.round(n / 1000)}k` : `${(n / 1_000_000).toFixed(1)}M`;
 }
 
-/** Why the change waits for the person: the backend's fixed sentences (`codev_agent/hunk_gate.rs`, `permissions::plan_scope`), in the interface's
- *  language, also after «who wrote it — »; any other reason (a rule's, the policy's) goes as it came. */
-function reviewReason(reason: string, copy: CodevCopy): string {
-  return reason
-    .replace(/(^| — )modo Assistido: aceitas cada alteração no editor$/, (_all, by: string) => by + copy("reviewAssist"))
-    .replace(/(^| — )modo Manual: aceitas cada alteração no editor$/, (_all, by: string) => by + copy("reviewManual"))
-    .replace(/(^| — )(\S.*) não está no plano que aprovaste$/, (_all, by: string, path: string) => by + copy("outsidePlan", { path }));
-}
-
 /** One line for the validation of Auto's provisional changes. */
 function validationNote(e: Extract<AgentEvent, { kind: "validation" }>, copy: CodevCopy): string {
   const note = validationStatus(e, copy);
@@ -173,7 +164,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
       case "hunk_review": {
         const path = t.hunkPaths.get(e.call) ?? "";
         const ref = toolRef(t, e.call, "edit", path);
-        const reason = reviewReason(e.reason, copy);
+        const reason = e.reason;
         presenter.toolReason?.(ref, reason, false);
         const sink = deps.hunks;
         if (sink && presenter.hunkReview) {
@@ -621,7 +612,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
           list: flagged.map((r) => `\`${r.key}\` (${r.findings.length})`).join(", "),
         }));
       }
-      lines.push("`/plano <pedido>` · `/reverter` · `/retomar` · `/comandos` · `/mcp`");
+      lines.push(copy("builtinCommands"));
       presenter.assistantText(card, lines.join("\n\n"));
       const pending: Array<{ l: string; v: TrustKind | "" }> = [];
       // a config with a high finding is trusted only in Co-Dev run, where the findings are shown and a reason asked

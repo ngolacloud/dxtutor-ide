@@ -66,7 +66,7 @@ import { BOARD_MESSAGES } from "../../features/board/ui/messages";
 import { badges } from "../../features/shell";
 import { checkpoint, restoreCkpt } from "../../features/checkpoint";
 import { STOP, newChat, provState } from "../../features/codev";
-import { SLASH_ACTIONS } from "../../features/codev/domain/composer";
+import { SLASH_ACTIONS, commandName } from "../../features/codev/domain/composer";
 import { composerText } from "../../features/codev/ui/composer-messages";
 import { agentStore, editorStore } from "../../app/store";
 import { LS } from "../../app/store/storage";
@@ -452,7 +452,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       type(kept);
     }
     const out = { locale: currentLocale(), plus: q("#cc-plus")?.title, shown: shown.length, missing: want.filter((w) => !shown.includes(w)), walked, filtered, tag, untagged, closed: q("#cc-pop")?.hidden };
-    if (out.plus !== composerText("plusTitle") || out.missing.length || !walked || !filtered.includes(composerText("act_rewind")) || tag !== "/reverter" || !untagged || !out.closed) throw new Error("composer texts: " + JSON.stringify(out));
+    if (out.plus !== composerText("plusTitle") || out.missing.length || !walked || !filtered.includes(composerText("act_rewind")) || tag !== commandName("rewind", currentLocale()) || !untagged || !out.closed) throw new Error("composer texts: " + JSON.stringify(out));
     return out;
   });
   /* ADR-0011 C2g1: o separador Team & harness desenha os templates, os direitos e o router com os textos do catálogo, na
@@ -3380,6 +3380,57 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         await sh("git", ["-C", dir, "worktree", "remove", "--force", "--", w.dir], { cwd: dir }).catch(() => undefined);
       }
     });
+    // ADR-0021 R1: o revisor fino, com o agente FALSO da conta (nunca o verdadeiro) — esquece a lista dos achados e é-lhe
+    // devolvida; um bug grave fecha a porta com os critérios cumpridos e o painel mostra-o; corrigido, um médio só se mostra.
+    await step("reviewFindings", async () => {
+      const { agents } = await import("../../features/agents/index");
+      const cli = (await agents.detect(true)).find((c) => c.id === "gemini-cli");
+      if (!cli?.found?.includes("/dxtutor-fake-agent/")) return { skipped: "no fake ACP agent on the PATH (a dxtutor-fake-agent/gemini)" };
+      const fakeDir = cli.found.replace(/\/gemini$/, "");
+      const raw = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+      const inv = (c: string, a?: Record<string, unknown>) => raw(c, a).catch((e) => { throw new Error(`${c}: ${String((e as { message?: string })?.message ?? e)}`); });
+      const root = R.root as string, dir = root.replace(/\/$/, "");
+      type St = { running: boolean; request: string | null; gate: { reviewer: { ok: boolean; code: string; items: string[] }; ok: boolean }; review: { candidate: string; error: string | null } | null };
+      const pc = projectClient(inv as <T>(c: string, a?: Record<string, unknown>) => Promise<T>);
+      const p = (await pc.apply(root, { op: "create_issue", title: "Selftest findings" })) as { issues: Array<{ key: string; title: string }> };
+      const key = p.issues.filter((i) => i.title === "Selftest findings").slice(-1)[0].key;
+      await pc.apply(root, { op: "set_acceptance", key, items: [{ text: "Given two numbers When I add them Then I get the sum", done: false }] });
+      const savedChecks = await inv("project_checks", { root });
+      const plan = await inv("codev_worktree_plan", { root, key }) as { command: string };
+      const w = await inv("codev_worktree_create", { root, key, command: plan.command, decidedAt: 1 }) as { dir: string };
+      const state = () => inv("codev_review_state", { root, key, account: "gemini-cli" }) as Promise<St>;
+      const review = async (line: string): Promise<St> => {
+        await sh("sh", ["-c", 'printf "%s\\n" "$2" > "$1/SELFTEST-RF.js"', "sh", w.dir, line], { cwd: dir });
+        await inv("codev_worktree_commit", { root, key, message: `${key}: selftest findings` });
+        await inv("codev_review_request", { root, key, command: (await state()).request, decidedAt: 1, provider: "selftest-none", model: null, language: "en", account: "gemini-cli" });
+        for (let i = 0; i < 480; i++) { const s = await state(); if (!s.running) return s; await new Promise((r) => setTimeout(r, 250)); }
+        throw new Error("the review did not finish");
+      };
+      try {
+        await sh("sh", ["-c", `rm -f '${fakeDir}/review.jsonl'; : > '${fakeDir}/signed-in'`], { cwd: dir });
+        await pc.apply(root, { op: "settings", checks: [{ name: "selftest", command: "test -f SELFTEST-RF.js" }] });
+        await pc.apply(root, { op: "approve_functional", key, note: "selftest" });
+        const high = await review("const add = (a, b) => a + b; // BROKEN");
+        if (high.gate.reviewer.code !== "defects" || high.gate.ok) return `FAIL: the gate says ${high.gate.reviewer.code} (${high.review?.error ?? ""})`;
+        const refused = await inv("codev_review_integrate", { root, key, command: `git -C ${dir} merge --ff-only ${high.review?.candidate}`, decidedAt: 1 }).then(() => "integrated", (e) => String(e));
+        if (!refused.includes("reviewer: defects")) return `FAIL: integrate said ${refused}`;
+        const asked = (await sh("cat", [`${fakeDir}/review.jsonl`], { cwd: dir })).stdout.trim().split("\n").map((l) => JSON.parse(l) as { first: boolean; back: boolean });
+        if (asked.length !== 2 || !asked[0].first || !asked[1].back) return `FAIL: the forgotten list was not sent back: ${JSON.stringify(asked)}`;
+        services.integration!.open(key);
+        let row: Element | null = null;
+        for (let i = 0; i < 60 && !row; i++) { await new Promise((r) => setTimeout(r, 100)); row = document.querySelector("#ig-panel .ig-findings tr.bad"); }
+        const shown = (row?.textContent ?? "").includes("add('1', 2) gives '12'"), off = (document.querySelector('#ig-panel [data-action="integration:integrate"]') as HTMLButtonElement | null)?.disabled;
+        (document.querySelector('#ig-panel [data-action="integration:close"]') as HTMLElement | null)?.click();
+        if (!shown || !off) return `FAIL: the panel shows the bug: ${shown}, Integrate off: ${off}`;
+        const medium = await review("const add = (a, b) => Number(a) + Number(b);");
+        if (!medium.gate.reviewer.ok || !medium.gate.ok) return `FAIL: a medium finding shut the gate: ${JSON.stringify(medium.gate)}`;
+        return { high: high.gate.reviewer.items, refusedInRust: true, sentBack: true, shown, medium: medium.gate.reviewer.code, gateOpen: medium.gate.ok };
+      } finally {
+        await sh("sh", ["-c", `rm -f '${fakeDir}/signed-in'`], { cwd: dir }).catch(() => undefined);
+        await pc.apply(root, { op: "settings", checks: Array.isArray(savedChecks) ? savedChecks : [] }).catch(() => undefined);
+        await sh("git", ["-C", dir, "worktree", "remove", "--force", "--", w.dir], { cwd: dir }).catch(() => undefined);
+      }
+    });
     // ADR-0013 S6.2b: o clippy na revisão do candidato — uma crate com um erro grave de memória e um `build.rs` que tenta
     // escrever no checkout. Só compila dentro da sandbox e sem rede; sem ela, a revisão diz que não correu.
     await step("clippyReview", async () => {
@@ -4731,7 +4782,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       await run("debug", () => codevEngine.agentDebug("/debug it crashes"), async () => {
         const gate = () => [...document.querySelectorAll<HTMLElement>("#ag-msgs .gate")].find((g) => g.querySelector(".gb.pri"));
         await wait(() => !!gate(), 20000);
-        asked = (gate()?.parentElement?.textContent ?? "").slice(0, 400);
+        asked = (gate()?.parentElement?.textContent ?? "").slice(0, 800);
         [...(gate()?.querySelectorAll<HTMLElement>(".gb") ?? [])].find((b) => !b.classList.contains("pri"))?.click();
       });
       codevEngine.agentReset();
@@ -4753,9 +4804,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const out = { starts, cards, saved: onDisk.includes("Selftest shop"), asked, designs: designs.length, said, last: turns.map((t) => t.calls.map((c) => c.text.slice(0, 160))), rows: rows.slice(-8) };
     const want = ["ide+backlog_propose+project_propose → backlog_propose:ok", "ide+backlog_propose+project_propose → project_propose:ok",
       "ide+pricing → pricing:ok", "ide+debugger → debugger:ok,debugger:error", "ide+arch_propose → arch_propose:ok"];
+    /* ADR-0023: the reason of the question is written in Rust, in the interface's language */
+    const why = currentLocale() === "ptAO" ? "o Co-Dev lança o teste selftest_never_runs no depurador" : "Co-Dev launches the test selftest_never_runs in the IDE's debugger";
     const all = Object.entries(starts);
     if (all.length !== 5 || all.some(([n, s]) => s.session !== "codev-acp:acp-" || !s.ended || (n !== "project" && (!s.cmd.includes("dxtutor-fake-agent/gemini --acp") || !s.tools)))
-      || !cards.backlog || !cards.project || !out.saved || !/debugger start selftest_never_runs/.test(asked) || designs.length !== 1
+      || !cards.backlog || !cards.project || !out.saved || !/debugger start selftest_never_runs/.test(asked) || !asked.includes(why) || designs.length !== 1
       || JSON.stringify(said) !== JSON.stringify(want) || !rows.some((r) => r.startsWith("denied") && r.includes("debugger start")))
       throw new Error("acpTools: " + JSON.stringify(out));
     return out;
