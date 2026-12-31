@@ -421,11 +421,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const said = await invoke("codev_agent_rewind", { sessionId: "selftest-none", checkpoint: 1, conversation: false }).then(() => "no error", String);
     const want = currentLocale() === "ptAO" ? "sessão desconhecida: selftest-none" : "unknown session: selftest-none";
     if (said !== want) throw new Error(`the backend said «${said}» (wanted «${want}»)`);
-    /* T6: um agendamento com uma hora que não existe (o plano só lê; nada se grava) */
-    const input = { name: "selftest-lang", when: "never", prompt: "x" };
-    const when = await invoke("schedule_plan", { root: "/", input }).then(() => "no error", String);
-    if (!when.startsWith(currentLocale() === "ptAO" ? "«never»: usa hourly" : '"never": use hourly')) throw new Error(`the schedule's plan said «${when}»`);
-    return { locale: currentLocale(), said, when };
+    return { locale: currentLocale(), said };
   });
   /* ADR-0011 C2f: o compositor do Co-Dev nasce com os textos do catálogo na língua guardada (monta-se quando o módulo
      avalia, antes do arranque), e o «/» filtra pelo texto que se vê. Abre e fecha o menu; não envia nada. */
@@ -3950,6 +3946,9 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   await step("schedules", async () => {
     const inv = window.__TAURI__!.core.invoke as <T>(c: string, a?: Record<string, unknown>) => Promise<T>;
     const st = await inv<{ available: boolean; reason: string | null }>("schedules_status");
+    /* ADR-0023 T6: uma hora que não existe é recusada na língua da interface (o plano só lê; nada se grava) */
+    const bad = await inv("schedule_plan", { root: R.root, input: { name: "selftest", when: "never", prompt: "x", write: false } }).then(() => "no error", String);
+    if (!bad.startsWith(currentLocale() === "ptAO" ? "«never»: usa hourly" : '"never": use hourly')) throw new Error(`the schedule's plan said «${bad}»`);
     const plan = await inv<{ files: { name: string; text: string }[]; commands: string[] }>("schedule_plan", { root: R.root, input: { name: "selftest", when: "daily@07:30", prompt: "x", write: false } });
     const out = { os: R.info.os, available: st.available, reason: st.reason, files: plan.files.map((f) => f.name.split(".").pop()), commands: plan.commands.length };
     const mac = R.info.os === "macos";
@@ -4473,7 +4472,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const removeCmd = await approve();
     await cleaning;
     const gone = (await sh("sh", ["-c", `test -d '${run.worktree.path}' && echo yes || echo no`])).stdout.trim() === "no";
-    const out = { cmd: cmd?.slice(0, 200), term, ready, answered, exited, code: run.code, card, same, branch, inTree, removeCmd, gone, sessions: { sx, sxClass, sxBranch, sxOpened } };
+    const out = { cmd: cmd?.slice(0, 200), said: agents.backlog(run.id).slice(-400), term, ready, answered, exited, code: run.code, card, same, branch, inTree, removeCmd, gone, sessions: { sx, sxClass, sxBranch, sxOpened } };
     if (!sx || !/st-failed/.test(sxClass) || !sxBranch.includes(run.worktree.branch) || !sxOpened) throw new Error("agents (sessions sidebar): " + JSON.stringify(out));
     if (!cmd || !/worktree add -b agent\/claude-code-\d+ -- /.test(cmd) || !cmd.includes("dxtutor-fake-agent/claude") || !term || !ready || !answered || !exited || run.code !== 3 || !/st-failed/.test(card) || !same || !branch || inTree !== "yes" || !/worktree remove -- /.test(removeCmd ?? "") || !gone)
       throw new Error("agents: " + JSON.stringify(out));
