@@ -73,7 +73,7 @@ Escreve `/` no início da caixa para ver a lista.
 | `/debug` | Procurar a causa de um bug no depurador real |
 | `/pricing` | Estimar o custo e o preço do software |
 | `/reverter` | Repor os ficheiros como estavam antes de um pedido |
-| `/retomar` | Continuar uma conversa anterior |
+| `/retomar` | Continuar uma conversa anterior, na issue em que estava |
 | `/compact` | Resumir uma conversa longa para libertar contexto |
 | `/comandos` | Ver os comandos, hooks e servidores do projecto |
 

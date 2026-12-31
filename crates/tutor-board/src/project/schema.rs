@@ -556,7 +556,15 @@ const MIGRATIONS: &[&str] = &[
         at      INTEGER NOT NULL,
         issues  INTEGER NOT NULL
     );",
+    // 27 — ADR-0022 W1: the issue's stable id (`project::uid`), and the id of the issue each audit row is about (the
+    // key is a counter of this store: another machine's may give the same one to another issue). The issues that
+    // exist get theirs in Rust, right after ([`UID_VERSION`]); the audit rows of before keep none.
+    "ALTER TABLE issues ADD COLUMN uid TEXT NOT NULL DEFAULT '';
+    ALTER TABLE audit ADD COLUMN issue_uid TEXT;",
 ];
+
+/// The migration that adds `issues.uid`: the issues of before get theirs in the same transaction.
+const UID_VERSION: u32 = 27;
 
 /// The schema version this code expects.
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -601,6 +609,9 @@ pub fn migrate(conn: &mut Connection) -> Result<(), String> {
             .map_err(|e| format!("migration {v}: {e}"))?;
         if v == 1 {
             import_legacy_board(&tx).map_err(|e| format!("migration 1 (legacy board): {e}"))?;
+        }
+        if v == UID_VERSION {
+            super::uid::fill(&tx).map_err(|e| format!("migration {v}: {e}"))?;
         }
         tx.execute(
             "INSERT INTO schema_version (version) VALUES (?1)",
@@ -930,7 +941,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(r, "[]");
-        assert_eq!(SCHEMA_VERSION, 26);
+        assert_eq!(SCHEMA_VERSION, 27);
     }
 
     #[test]
@@ -983,5 +994,54 @@ mod tests {
                 .unwrap();
             assert_eq!(got, (want.to_string(), d.to_string()), "{k}");
         }
+    }
+
+    /// Migration 27: every issue of before gets an id — the same on another machine with the same issue — and the
+    /// audit rows of before keep none.
+    #[test]
+    fn migration_27_gives_the_issues_of_before_a_stable_id() {
+        let base = |root: &str| {
+            let mut c = Connection::open_in_memory().unwrap();
+            c.execute_batch("CREATE TABLE schema_version (version INTEGER NOT NULL)")
+                .unwrap();
+            for (i, sql) in MIGRATIONS.iter().take(26).enumerate() {
+                c.execute_batch(sql).unwrap();
+                c.execute(
+                    "INSERT INTO schema_version (version) VALUES (?1)",
+                    params![i as u32 + 1],
+                )
+                .unwrap();
+            }
+            for k in ["P-1", "P-2"] {
+                c.execute(
+                    "INSERT INTO issues (root, key, title, kind, priority, rank, state, created, updated)
+                     VALUES (?1, ?2, 't', 'story', 'medium', 0, 'todo', 7, 7)",
+                    params![root, k],
+                )
+                .unwrap();
+            }
+            c.execute(
+                "INSERT INTO audit (root, at, session, event, origin, issue_key, actor, mode)
+                 VALUES (?1, 1, 's', 'call', 'issue', 'P-1', 'Ana', 'manual')",
+                params![root],
+            )
+            .unwrap();
+            migrate(&mut c).unwrap();
+            let audit: Option<String> = c
+                .query_row("SELECT issue_uid FROM audit", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(audit, None);
+            let mut st = c.prepare("SELECT uid FROM issues ORDER BY key").unwrap();
+            let ids: Vec<String> = st
+                .query_map([], |r| r.get(0))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect();
+            ids
+        };
+        let (here, there) = (base("/home/u/shop"), base("/home/ana/shop"));
+        assert_eq!(here, there);
+        assert_ne!(here[0], here[1]);
+        assert!(here.iter().all(|i| super::super::uid::valid(i)));
     }
 }

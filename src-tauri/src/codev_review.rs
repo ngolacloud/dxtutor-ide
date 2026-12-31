@@ -675,6 +675,12 @@ fn request_inner(
         tips.target,
         f.data.title.chars().take(120).collect::<String>()
     );
+    // ADR-0022 W1: the merge says its issue by the id that does not change
+    let uid = crate::board::saved_issue(Some(db), &at.board, key).uid;
+    let message = match uid.is_empty() {
+        true => message,
+        false => crate::board::with_issue_line(&message, key, &uid),
+    };
     let now = now_ms();
     let mut review = Review {
         id: 0,

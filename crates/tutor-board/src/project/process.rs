@@ -519,6 +519,7 @@ mod tests {
 
     fn issue() -> Issue {
         Issue {
+            uid: String::new(),
             key: "PRJ-1".into(),
             title: "Checkout".into(),
             kind: "story".into(),

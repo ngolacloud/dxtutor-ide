@@ -75,6 +75,8 @@ aceitação da issue e (3) o responsável REGISTOU a aprovação funcional. A fa
   o confiado. Fechar remove a worktree se estiver limpa (auditado: `worktree` `removed`/`kept`), depois de esperar até
   10 s que o turno cancelado pare e nunca se outra sessão aberta lá trabalha (`worktree_lock` com o `start`); «recomeçar a
   mesma issue» fecha com `keep_worktree`.
+- **De que issue é** (ADR-0022 W1): o ficheiro `dxtutor-issue`, na pasta git da própria worktree, guarda a chave e o id. Uma
+  worktree feita para outra issue que tinha a mesma chave é recusada, com o id dela; uma de antes ganha a marca ao ser usada.
 - **Reservas** (`tutor_board::project::claims`, migração 18 `file_claims`: raiz, caminho, sessão, issue, pid, quando):
   o `claim_gate` do `codev_agent` reserva o ficheiro de cada `write`/`edit`/`edit_lines` antes da decisão (transacção
   imediata) e recusa-o se outra sessão aberta o tem, com a issue e a sessão dona; uma escrita recusada devolve a reserva

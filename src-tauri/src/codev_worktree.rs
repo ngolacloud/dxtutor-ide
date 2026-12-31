@@ -203,7 +203,33 @@ pub fn plan(
     let name = worktree_name(db, base, &at, key);
     let p = wt::plan_with(Path::new(root), base, &name, &branch, opts)?;
     not_of_another_project(db, root, board, key, recorded, &p)?;
+    if p.exists {
+        not_of_another_issue(db, board, key, &p.path)?;
+    }
     Ok(p)
+}
+
+/// ADR-0022 W1: is the worktree at `path` of the issue that has `key` now? One made for another issue that had the
+/// same key (the Project was imported again, on another machine's numbers) is refused: its work is not this one's.
+fn not_of_another_issue(db: &Path, board: &str, key: &str, path: &str) -> Result<(), String> {
+    let now = crate::board::saved_issue(Some(db), board, key);
+    match wt::issue_of(Path::new(path)) {
+        Some((_, uid)) if !now.uid.is_empty() && uid != now.uid => Err(
+            crate::codev_agent::text::worktree_of_another_issue(key, uid),
+        ),
+        _ => Ok(()),
+    }
+}
+
+/// The worktree `w` is of the issue `key` from now on: checked, and written in it when it does not say yet.
+pub fn keep_issue(db: &Path, board: &str, key: &str, w: &WorktreeInfo) -> Result<(), String> {
+    not_of_another_issue(db, board, key, &w.path)?;
+    let now = crate::board::saved_issue(Some(db), board, key);
+    let top = Path::new(&w.path);
+    if !now.uid.is_empty() && wt::issue_of(top).is_none() {
+        wt::set_issue(top, &now.key, &now.uid)?;
+    }
+    Ok(())
 }
 
 /// Two Projects of a workspace may have the same key: the branch another Project recorded on its own `key`
@@ -314,7 +340,9 @@ pub fn create_reporting(
             .unwrap_or_else(|| "sem worktrees nesta pasta".into()));
     }
     if p.exists {
-        return wt::find(dir, base, &name)?.ok_or_else(|| format!("a worktree de {key} sumiu"));
+        let w = wt::find(dir, base, &name)?.ok_or_else(|| format!("a worktree de {key} sumiu"))?;
+        keep_issue(db, board, key, &w)?;
+        return Ok(w);
     }
     if p.command != command.trim() {
         // nothing runs, so nothing to record: the human approves the new plan instead
@@ -358,6 +386,10 @@ pub fn create_reporting(
         decided_at,
     );
     let info = r?;
+    // the worktree is made: one that could not be marked works as those of before the ids
+    if let Err(e) = keep_issue(db, board, key, &info) {
+        eprintln!("[codev] the worktree of {key} was not marked: {e}");
+    }
     if !recorded {
         // the issue keeps the branch its Co-Dev works on (as «Create branch» does)
         let op = serde_json::from_value(
@@ -533,6 +565,12 @@ pub fn commit(
     let at = match &found {
         Some(w) => issue_of(db, root, w),
         None => Place::workspace(root),
+    };
+    // ADR-0022 W1: the commit says its issue by the id that does not change (only when the Project has it)
+    let saved = crate::board::saved_issue(Some(db), &at.board, &at.key_of(key));
+    let message = &match saved.uid.is_empty() {
+        true => message.to_string(),
+        false => crate::board::with_issue_line(message, &saved.key, &saved.uid),
     };
     let r = wt::commit(Path::new(root), base, key, message);
     // ADR-0014 P2b: the commit links to the issue on the worktree's branch (only with a Project; never creates one)
@@ -947,6 +985,50 @@ mod tests {
 
     /// The same key with the same title in two projects: two branches; and a worktree made under the plain
     /// key, before projects had their own name, is still its project's.
+    /// ADR-0022 W1: the worktree says its issue by the id, its commits too, and another issue with the key does not
+    /// get it.
+    #[test]
+    fn a_worktree_is_of_an_issue_by_its_id_and_its_commits_say_it() {
+        let (_r, data, db, root) = setup();
+        let i = store(&db).unwrap().load(&root, 2).unwrap().issues[0].clone();
+        let base = data.path().join("worktrees");
+        let p = plan(&db, &base, &root, &root, &i.key, &Default::default()).unwrap();
+        let w = create(
+            &db,
+            &base,
+            &root,
+            &root,
+            &i.key,
+            &p.command,
+            Some(5),
+            &Default::default(),
+        )
+        .unwrap();
+        let top = Path::new(&w.path);
+        assert_eq!(wt::issue_of(top), Some((i.key.clone(), i.uid.clone())));
+        assert!(
+            w.dirty.is_empty(),
+            "the mark is not a change of the project"
+        );
+        std::fs::write(top.join("a.txt"), "a\n").unwrap();
+        commit(&db, &base, &root, &w.key, "feat: a").unwrap();
+        let log = std::process::Command::new("git")
+            .args(["-C", &w.path, "log", "-1", "--format=%B"])
+            .output()
+            .unwrap();
+        let body = String::from_utf8_lossy(&log.stdout).trim().to_string();
+        assert_eq!(body, format!("feat: a\n\nIssue: {} {}", i.key, i.uid));
+        let mut st = store(&db).unwrap();
+        let text = st
+            .export_board(&root)
+            .unwrap()
+            .unwrap()
+            .replace(&i.uid, "zzzzzzzzzz");
+        st.import_board(&root, &text, &|_| Ok(())).unwrap();
+        let e = plan(&db, &base, &root, &root, &i.key, &Default::default()).unwrap_err();
+        assert!(e.contains(&i.uid), "{e}");
+    }
+
     #[test]
     fn the_same_key_and_title_in_two_projects_never_share_a_branch() {
         let (r, data, db, root) = setup();

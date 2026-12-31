@@ -26,7 +26,7 @@ function fakeBackend(opts?: { worktrees?: boolean; twoBlocks?: boolean }): void 
   const agent = (session: string, event: unknown) => emit("codev-agent://event", { session, event });
   const now = Date.now();
   const issue = (key: string, title: string, scope: string) => ({
-    key, title, kind: "story", priority: "medium", points: 2, assignee: "e2e", pair: "", epic: "", cos: "standard", blocked: null, rank: Number(key.slice(3)), state: "todo", sprint: null, ready: true, description: "", branch: null,
+    key, uid: `k7f3q9x2m${key.slice(3)}`, title, kind: "story", priority: "medium", points: 2, assignee: "e2e", pair: "", epic: "", cos: "standard", blocked: null, rank: Number(key.slice(3)), state: "todo", sprint: null, ready: true, description: "", branch: null,
     acceptance: [{ text: `Given ${title} When it runs Then it works`, done: false }], dodDone: [], links: [], changeSets: 0, created: now, updated: now, since: now,
     storyAs: "a", storyWant: "b", storySo: "c", scope: [scope], deps: [], readyBy: "e2e", attempts: 0, criteriaReport: null, templateVersion: null, missing: [], budgetUsd: null, spentUsd: 0, functional: null as unknown,
   });
@@ -38,6 +38,8 @@ function fakeBackend(opts?: { worktrees?: boolean; twoBlocks?: boolean }): void 
   const fileOf: Record<string, string> = { "DX-1": "src/a/cart.rs", "DX-2": "src/b/pay.rs" };
   let sessions = 0;
   const issueOf: Record<string, string> = {};
+  // ADR-0022 W1: what each session was saved with, as the backend keeps it in the session's file
+  const savedIssue: Record<string, string | null> = {};
   // phase 3: the worktrees the fake repository has, and the sessions open in them
   const wts: Record<string, { branch: string; session: string | null }> = {};
   const branchOf: Record<string, string> = { "DX-1": "feature/dx-1-cart", "DX-2": "feature/dx-2-pay", "DX-3": "feature/dx-3-everything" };
@@ -109,15 +111,26 @@ function fakeBackend(opts?: { worktrees?: boolean; twoBlocks?: boolean }): void 
         };
       }
       case "codev_agent_start": {
+        if (args.resume) {
+          open.add(String(args.resume));
+          return args.resume;
+        }
         const id = `S${++sessions}`;
         open.add(id);
         const key = args.issue as string | null;
+        savedIssue[id] = key;
         if (args.worktree && key && wts[key]) wts[key].session = id;
         return id;
       }
       case "codev_agent_close":
         open.delete(String(args.sessionId));
         return true;
+      case "codev_agent_sessions":
+        return Object.keys(savedIssue).map((id) => ({ id, title: "work", messages: 2, model: "m", created: 1, updated: 1, issue: savedIssue[id] }));
+      case "codev_agent_live":
+        return [...open].map((id) => ({ id, root: "/proj", board: "/proj", model: "m", issue: savedIssue[id] ?? null, busy: false, opened: 1, worktree: null, branch: null }));
+      case "codev_agent_history":
+        return [{ role: "user", text: "earlier request", tools: [] }];
       case "codev_worktree_plan": {
         const key = String(args.key);
         if (!opts?.worktrees) return { available: false, reason: "not a git repository", key, branch: "", path: "", exists: false, newBranch: false, base: null, command: "" };
@@ -154,7 +167,7 @@ function fakeBackend(opts?: { worktrees?: boolean; twoBlocks?: boolean }): void 
       },
     },
   };
-  w.__fake = { calls };
+  w.__fake = { calls, done: (session: string) => agent(session, { kind: "done", outcome: { type: "done", truncated: false }, usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } }) };
 }
 
 async function boot(page: Page, opts: { worktrees?: boolean; twoBlocks?: boolean } = {}): Promise<void> {
@@ -274,6 +287,27 @@ test("phase 3: a second Co-Dev gets its own worktree (approved), starts despite 
   await page.locator("#ag-codevs .cdv-card", { hasText: "DX-2" }).locator(".cdv-x").click();
   await expect.poll(async () => (await calls(page, "codev_agent_close")).map((a) => a.sessionId)).toContain("S2");
   await expect(page.locator("#ag-codevs .cdv-card.st-kept")).toContainText("DX-2");
+});
+
+test("/resume brings the conversation back to its issue, not to the one of the conversation before it (ADR-0022 W1)", async ({ page }) => {
+  await boot(page);
+  await work(page, "DX-1");
+  await expect(page.locator("#ag-msgs")).toContainText("Working on DX-1");
+  // the turn ends and the conversation closes (as when the app closes)
+  await page.evaluate(() => (window as unknown as { __fake: { done(s: string): void } }).__fake.done("S1"));
+  await expect(page.locator("#cc-send.stop")).toHaveCount(0);
+  await page.locator('[data-action="chrome:newChat"]').first().click();
+  await expect.poll(async () => (await calls(page, "codev_agent_close")).length).toBe(1);
+  await page.locator("#ag-input").fill("/resume");
+  await page.locator("#ag-input").press("Enter"); // the command becomes a chip
+  await page.locator("#ag-input").press("Enter");
+  const line = page.locator("#ag-msgs .gate .gb", { hasText: "DX-1 · work" });
+  await line.click();
+  await expect(page.locator("#ag-msgs")).toContainText("Conversation resumed on issue DX-1");
+  await page.locator("#ag-input").fill("go on");
+  await page.locator("#ag-input").press("Enter");
+  await expect.poll(async () => (await calls(page, "codev_agent_send")).length).toBe(2);
+  expect((await calls(page, "codev_agent_send"))[1]).toMatchObject({ sessionId: "S1", origin: { kind: "issue", issue: "DX-1" } });
 });
 
 test("the functional approval is recorded on the issue with its note", async ({ page }) => {

@@ -503,6 +503,29 @@ pub fn find(root: &Path, base: &Path, key: &str) -> Result<Option<WorktreeInfo>,
         .find(|w| w.key == key && !w.prunable))
 }
 
+/// Which issue a worktree was made for (ADR-0022 W1): in the worktree's own git folder, so no tool of the project and
+/// no `git status` sees it, and `git worktree remove` takes it away. The folder's name is the key, which another
+/// issue may have one day; the id is the issue's for good.
+const ISSUE_FILE: &str = "dxtutor-issue";
+
+fn issue_file(top: &Path) -> Option<PathBuf> {
+    trimmed(top, &["rev-parse", "--absolute-git-dir"]).map(|d| Path::new(&d).join(ISSUE_FILE))
+}
+
+/// Writes that the worktree at `top` is of the issue `key` with the stable id `uid`.
+pub fn set_issue(top: &Path, key: &str, uid: &str) -> Result<(), String> {
+    let f = issue_file(top).ok_or_else(|| format!("not a git worktree: {}", top.display()))?;
+    std::fs::write(&f, format!("{} {uid}\n", check_key(key)?))
+        .map_err(|e| format!("could not write {}: {e}", f.display()))
+}
+
+/// The key and the id of the issue the worktree at `top` was made for (`None`: made before the ids).
+pub fn issue_of(top: &Path) -> Option<(String, String)> {
+    let text = std::fs::read_to_string(issue_file(top)?).ok()?;
+    let (key, uid) = text.trim().split_once(' ')?;
+    Some((key.to_string(), uid.to_string()))
+}
+
 /// The main tree's top (where the setup's paths are read from).
 fn main_top(root: &Path) -> Result<PathBuf, String> {
     trimmed(root, &["rev-parse", "--show-toplevel"])

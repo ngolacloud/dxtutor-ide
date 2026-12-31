@@ -3338,6 +3338,111 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         await sh("git", ["-C", dir, "worktree", "remove", "--force", "--", w.dir], { cwd: dir }).catch(() => undefined);
       }
     });
+    /* ADR-0022 W1: uma issue a meio, a conversa fecha (como ao fechar a app: o backend larga a sessão e só o ficheiro
+       fica), e o `/retomar` devolve-a à issue dela — com um modelo falso nesta máquina: os blocos aceites antes e depois
+       e o `finish_issue` contam para a issue certa, pelo id, e o painel mostra-o. */
+    await step("issueResume", async () => {
+      const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 100)); return f(); };
+      const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+      type Saved = { key: string; uid: string; title: string; state: string; changeSets: number };
+      const { codevEngine, codevSessions, hunkReview } = await import("../../features/codev/index");
+      const root = R.root as string, pj = projectClient(), pc = providersClient();
+      const apply = async (op: Record<string, unknown>) => (await pj.apply(root, op as never)) as unknown as { method: string; issues: Saved[] };
+      const model = `import json,re,sys
+from http.server import BaseHTTPRequestHandler,HTTPServer
+class H(BaseHTTPRequestHandler):
+    def log_message(self,*a): pass
+    def do_GET(self): self.send_error(404)
+    def do_POST(self):
+        b=json.loads(self.rfile.read(int(self.headers.get("content-length",0))) or b"{}")
+        if self.path!="/api/chat": return self.send_error(404)
+        ms=b.get("messages") or [{}]; users=[i for i,x in enumerate(ms) if x.get("role")=="user" and re.search(r"WRITE |FINISH-NOW",str(x.get("content","")))]
+        k=users[-1] if users else 0; t=str(ms[k].get("content","")); w=re.findall(r"WRITE ([a-z-]+[.]txt)",t); m={"role":"assistant","content":"Done."}
+        did=[c["function"]["name"] for x in ms[k+1:] for c in (x.get("tool_calls") or [])]
+        def call(n,a): return {"role":"assistant","content":"","tool_calls":[{"function":{"name":n,"arguments":a}}]}
+        if users and b.get("tools"):
+            if w and "exit_plan" not in did: m=call("exit_plan",{"plan":"Write "+w[-1],"steps":[{"text":"write it","files":[{"path":w[-1]}]}]})
+            elif w and "write" not in did: m=call("write",{"path":w[-1],"content":"by the fake model\\n"})
+            elif not w and "finish_issue" not in did: m=call("finish_issue",{"criteria":[{"index":1,"met":True,"evidence":"resume-one.txt"}],"dod":[]})
+        out=(json.dumps({"model":"fake","message":m,"done":True,"done_reason":"stop","prompt_eval_count":1,"eval_count":1})+"\\n").encode()
+        self.send_response(200); self.send_header("content-type","application/x-ndjson"); self.send_header("content-length",str(len(out))); self.end_headers(); self.wfile.write(out)
+s=HTTPServer(("127.0.0.1",0),H); open(sys.argv[1]+"/port","w").write(str(s.server_port)); s.serve_forever()
+`;
+      const up = await sh("sh", ["-c", 'd=$(mktemp -d) && printf "%s" "$1" > "$d/m.py" && { nohup python3 -I "$d/m.py" "$d" >/dev/null 2>&1 & echo $! > "$d/pid"; } && for i in $(seq 100); do [ -s "$d/port" ] && break; sleep 0.1; done; echo "$d $(cat "$d/port")"', "_", model]);
+      const [dir, port] = up.stdout.trim().split(" ");
+      const cfg = await pc.getConfig(), before = await pj.load(root) as unknown as { method: string };
+      const prev = { provider: agentStore.provider, model: agentStore.providers.ollama.model, on: agentStore.providers.ollama.on, acp: localStorage.getItem("dx2.codevAcp"), legacy: localStorage.getItem("dx2.codevLegacy") };
+      const seen: Record<string, unknown> = {}, codev = await import("../../features/codev"), mode = agentStore.mode;
+      /* one turn: accepts each block as a person does, and ends */
+      const turn = async (p: Promise<unknown> | null, path?: string): Promise<boolean> => {
+        if (path) {
+          const mine = () => hunkReview.state().hunks.filter((h) => h.path === path && h.status === "review");
+          let planned = false;
+          seen[path] = await wait(() => {
+            const yes = planned ? null : [...document.querySelectorAll<HTMLElement>("#ag-msgs .gate .gb.pri")].pop();
+            if (yes) { planned = true; yes.click(); }
+            return mine().length > 0;
+          }, 20000);
+          for (const h of mine()) hunkReview.decide(h.id, true);
+        }
+        let over = false;
+        void Promise.resolve(p).then(() => { over = true; });
+        const t0 = Date.now();
+        while (!over && Date.now() - t0 < 30000) { [...document.querySelectorAll<HTMLElement>("#ag-msgs .gate .gb:not(.pri)")].pop()?.click(); await new Promise((r) => setTimeout(r, 200)); }
+        return over;
+      };
+      try {
+        if (!dir || !port) throw new Error("the fake model did not start");
+        await pc.saveConfig({ ...cfg, ollamaHost: `http://127.0.0.1:${port}` });
+        localStorage.removeItem("dx2.codevAcp"); localStorage.removeItem("dx2.codevLegacy");
+        agentStore.provider = "ollama"; Object.assign(agentStore.providers.ollama, { model: "fake", on: true });
+        await apply({ op: "settings", method: "kanban", dor: [] });
+        const made = async (title: string): Promise<string> => (await apply({ op: "create_issue", title, kind: "task", acceptance: ["Given the app closed, when resumed, then the issue is kept"] })).issues.filter((i) => i.title === title).slice(-1)[0].key;
+        const key = await made("Selftest resume"), other = await made("Selftest other");
+        await apply({ op: "update_issue", key, scope: ["resume-one.txt", "resume-two.txt"], points: 1 });
+        await apply({ op: "update_issue", key, ready: true });
+        codevEngine.agentReset();
+        codev.setMode("manual"); // the plan and each block wait for the person
+        const first = await turn(codevEngine.agentIssue({ key, text: "WRITE resume-one.txt", scope: ["resume-one.txt", "resume-two.txt"], template: "v1" }), "resume-one.txt");
+        const live = async () => ((await inv("codev_agent_live")) as Array<{ id: string; issue: string | null }>);
+        const id = codevSessions.sessionId();
+        codevEngine.agentReset();
+        for (let i = 0; i < 50 && (await live()).some((l) => l.id === id); i++) await new Promise((r) => setTimeout(r, 100));
+        const closed = !(await live()).some((l) => l.id === id) && codevSessions.current().issueKey() === null;
+        const resumed = codevEngine.agentResume();
+        const line = () => [...document.querySelectorAll<HTMLElement>("#ag-msgs .gate .gb")].find((b) => (b.textContent ?? "").startsWith(`${key} · `));
+        const listed = await wait(() => !!line(), 8000);
+        line()?.click();
+        await resumed;
+        const same = codevSessions.sessionId() === id, issue = codevSessions.current().issueKey();
+        const backend = (await live()).find((l) => l.id === id)?.issue ?? null;
+        const second = await turn(codevEngine.chat("WRITE resume-two.txt"), "resume-two.txt");
+        const third = await turn(codevEngine.chat("FINISH-NOW"));
+        const issues = ((await pj.load(root)) as unknown as { issues: Saved[] }).issues;
+        const mine = issues.find((i) => i.key === key)!, its = issues.find((i) => i.key === other)!;
+        const rows = (await pj.audit(root, key)) as unknown as Array<{ issueUid: string | null }>;
+        services.project!.openProject("board");
+        const { projectService } = await import("../../features/project");
+        await projectService.open();
+        await wait(() => !!document.querySelector(`.pj-card[data-on="${key}"]`), 5000);
+        document.querySelector<HTMLElement>(`.pj-card[data-on="${key}"]`)?.click();
+        const shown = () => document.querySelector(".pj-issue .pj-key")?.textContent ?? "";
+        await wait(() => shown().includes(mine.uid), 5000);
+        const out = { ...seen, first, closed, listed, same, issue: issue === key, backend: backend === key, second, third, changeSets: mine.changeSets, state: mine.state, otherChangeSets: its.changeSets, uid: /^[0-9a-hjkmnp-tv-z]{10}$/.test(mine.uid), audited: rows.length > 0 && rows.every((r) => r.issueUid === mine.uid), panel: shown() === `${key} · ${mine.uid}` };
+        if (Object.entries(out).some(([k, v]) => (typeof v === "boolean" ? !v : k === "changeSets" ? v !== 2 : k === "state" ? v !== "review" : v !== 0))) throw new Error("issueResume: " + JSON.stringify({ ...out, shown: shown(), msgs: (document.querySelector("#ag-msgs")?.textContent ?? "").slice(-600) }));
+        return out;
+      } finally {
+        codevEngine.agentReset();
+        codev.setMode(mode);
+        await pc.saveConfig(cfg);
+        agentStore.provider = prev.provider; Object.assign(agentStore.providers.ollama, { model: prev.model, on: prev.on });
+        if (prev.acp !== null) localStorage.setItem("dx2.codevAcp", prev.acp);
+        if (prev.legacy !== null) localStorage.setItem("dx2.codevLegacy", prev.legacy);
+        await apply({ op: "settings", method: before.method }).catch(() => undefined);
+        if (dir) await sh("sh", ["-c", 'kill "$(cat "$1/pid")" 2>/dev/null; rm -rf "$1"; rm -f "$2/resume-one.txt" "$2/resume-two.txt"', "_", dir, root]).catch(() => undefined);
+        await R.open!(root);
+      }
+    });
     // Multi Co-Dev, fase 4: a porta de integração contra o git real, sem modelo — uma verificação que falha (o revisor
     // não corre), depois verde (o revisor sem provedor não dá veredicto: nenhum pedido sai), a aprovação funcional, e o
     // «Integrate» recusado no Rust porque a condição do revisor não vale; o ramo por omissão fica onde estava.

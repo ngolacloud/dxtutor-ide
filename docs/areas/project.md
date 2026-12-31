@@ -181,3 +181,17 @@ cada código em `ui/reports-messages.ts` (en + ptAO) e desenha-os em `ui/reports
 - Importar SUBSTITUI o Project numa transacção e só na versão que a pessoa viu; o de agora fica em `board-backups/`, na
   pasta de dados. O `board_file.rs` mascara os segredos à saída e nunca segue uma ligação para fora da pasta.
 - Testes: `portable_tests.rs`, `board_file::tests`, `tests/project.board-file.test.ts`, passo `projectBoardFile` do auto-teste.
+
+## O id estável da issue (ADR-0022 W1, `tutor_board::project::uid`)
+
+- `issues.uid` (migração 27): 10 caracteres de base32 de Crockford, aleatórios, feitos uma vez no `insert_issue` e nunca
+  recalculados. A chave é o nome das pessoas e pode mudar; o id não. As issues de antes ganham-no da chave e da data em que
+  nasceram (`of_before`): duas máquinas com o mesmo `board.json` chegam ao mesmo id. Um ficheiro com um id inválido ou
+  repetido é recusado.
+- Vai no `board.json`, na auditoria (`audit.issue_uid`; as linhas de antes ficam sem ele), na sessão gravada, na worktree e
+  na última linha dos commits que a app faz para a issue (`Issue: SHOP-12 k7f3q9x2ma`, `board::with_issue_line`); o prompt da
+  issue pede-a ao modelo para os que ele faz. O painel mostra-o ao lado da chave enquanto a issue está em actividade.
+- **O ponto da situação** (`board::situation`) faz-se do que está gravado: estado, plano aprovado, tarefas do último turno,
+  ficheiros, commits, última corrida de testes, revisor e critérios por confirmar. Vai no prompt de uma issue já começada
+  (outra sessão, outro motor) e numa nota ao retomar. É dado, nunca pedido.
+- Testes: `cargo test -p tutor-board uid portable schema`, `cargo test -p dxtutor-ide --lib situation`, passo `issueResume`.

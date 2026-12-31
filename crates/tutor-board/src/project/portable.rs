@@ -318,6 +318,20 @@ pub(super) fn parse(c: &Connection, text_in: &str) -> Result<Board, ProjectError
         };
         tables.push((table, rows));
     }
+    // a file of before the ids: each issue gets the one every machine reaches from it
+    for i in tables
+        .iter_mut()
+        .filter(|(t, _)| *t == "issues")
+        .flat_map(|(_, rows)| rows)
+        .filter(|i| !i.contains_key("uid"))
+    {
+        let created = match i.get("created") {
+            Some(Sql::Integer(n)) => *n,
+            _ => 0,
+        };
+        let id = uid::of_before(&text(i, "key"), created);
+        i.insert("uid".into(), Sql::Text(id));
+    }
     let mut b = Board { tables };
     let top = check(&b)?;
     // a counter behind the issues that exist would give a new one the key of another
@@ -357,11 +371,19 @@ fn check(b: &Board) -> Result<i64, ProjectError> {
         return Err(bad("tem mais do que uma sprint activa"));
     }
     let mut keys = BTreeSet::new();
+    let mut ids = BTreeSet::new();
     let mut top: i64 = 0;
     for i in b.of("issues") {
         let key = text(i, "key");
         if !key_ok(&key) {
             return Err(bad(format!("chave de issue inválida: {key}")));
+        }
+        let id = text(i, "uid");
+        if !uid::valid(&id) {
+            return Err(bad(format!("{key}: id inválido")));
+        }
+        if !ids.insert(id.clone()) {
+            return Err(bad(format!("{key}: o id {id} é o de outra issue")));
         }
         one_of(&text(i, "kind"), &KINDS, "tipo")?;
         one_of(&text(i, "priority"), &PRIORITIES, "prioridade")?;

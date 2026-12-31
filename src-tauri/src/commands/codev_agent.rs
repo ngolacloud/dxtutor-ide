@@ -33,7 +33,11 @@ pub(crate) async fn issue_worktree(
             let (db, k) = (crate::board::db_path(app)?, key.to_string());
             let found = tauri::async_runtime::spawn_blocking(move || {
                 let name = crate::codev_worktree::worktree_name(&db, &base, &at, &k);
-                tutor_eval::gitwork::codev::find(at.dir(), &base, &name)
+                let found = tutor_eval::gitwork::codev::find(at.dir(), &base, &name)?;
+                if let Some(w) = &found {
+                    crate::codev_worktree::keep_issue(&db, &at.board, &k, w)?;
+                }
+                Ok::<_, String>(found)
             })
             .await
             .map_err(|e| format!("worktree task failed: {e}"))??;

@@ -2449,6 +2449,7 @@ fn blocks_tests_and_cost_feed_the_insights() {
     assert_eq!(rw.keys, vec![a.clone()]);
     // one Co-Dev turn with a cost is not enough for a cost per point
     let turn = |key: &str, usd: f64| AuditEntry {
+        issue_uid: None,
         id: 0,
         at: T0,
         session: "s".into(),

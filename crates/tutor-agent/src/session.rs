@@ -67,6 +67,19 @@ pub struct SessionMeta {
     /// the whole workspace (as before).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
+    /// ADR-0022 W1: the Project issue the session works on, so a resume is still about it. It is not part of the
+    /// request prefix: it changes with [`SessionLog::set_issue`]. Older files do not have it → none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue: Option<SessionIssue>,
+}
+
+/// The issue of a saved session: the stable id finds it again; the key is the name it had (the only one there is
+/// when the folder has no Project).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionIssue {
+    pub key: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub uid: String,
 }
 
 /// O conjunto extra das sessões que trabalham numa issue do Project (`finish_issue`).
@@ -192,6 +205,9 @@ pub struct SessionSummary {
     pub created: u64,
     /// Última modificação do ficheiro (segundos desde a época).
     pub updated: u64,
+    /// ADR-0022 W1: the key of the issue it works on, for the list (absent: none).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub issue: Option<String>,
 }
 
 /// Uma vista simplificada do histórico, para a UI redesenhar a conversa retomada.
@@ -383,6 +399,45 @@ impl SessionLog {
         self.redactor = Some(r);
     }
 
+    /// The issue the file says the session works on.
+    pub fn issue(&self) -> Option<&SessionIssue> {
+        self.meta.issue.as_ref()
+    }
+
+    /// ADR-0022 W1: the session works on `issue` from now on (`None`: on none). Only the header line changes — the
+    /// messages stay byte for byte — in a temporary file that takes the place of the old one, so a crash never leaves
+    /// a half-written session.
+    pub fn set_issue(&mut self, issue: Option<SessionIssue>) -> Result<(), String> {
+        if self.meta.issue == issue {
+            return Ok(());
+        }
+        let mut meta = self.meta.clone();
+        meta.issue = issue;
+        let old = std::fs::read(&self.path).map_err(|e| e.to_string())?;
+        let messages = old
+            .iter()
+            .position(|b| *b == b'\n')
+            .map_or(&[][..], |n| &old[n + 1..]);
+        let tmp = self.path.with_extension("jsonl.tmp");
+        let _ = std::fs::remove_file(&tmp);
+        {
+            let mut f = open_append(&tmp, true).map_err(|e| format!("{}: {e}", tmp.display()))?;
+            write_line(
+                &mut f,
+                &Line::Meta {
+                    meta: Box::new(meta.clone()),
+                },
+                None,
+            )
+            .map_err(|e| e.to_string())?;
+            f.write_all(messages).map_err(|e| e.to_string())?;
+            f.sync_all().map_err(|e| e.to_string())?;
+        }
+        std::fs::rename(&tmp, &self.path).map_err(|e| e.to_string())?;
+        self.meta = meta;
+        Ok(())
+    }
+
     /// Replaces the file with the header and `t` ("Rewind to here" cuts the conversation back
     /// to a checkpoint). Written to a temporary file and renamed, so a crash never leaves a
     /// half-written session.
@@ -447,6 +502,7 @@ pub fn list(dir: &Path) -> Vec<SessionSummary> {
                 model: meta.model,
                 created: meta.created,
                 updated,
+                issue: meta.issue.map(|i| i.key),
             })
         })
         .collect();
@@ -501,7 +557,45 @@ mod tests {
             scopes: vec![],
             worktree: None,
             project: None,
+            issue: None,
         }
+    }
+
+    /// ADR-0022 W1: the issue goes into the header and comes back; the messages stay as they were, those written
+    /// after it too, and the request prefix does not change.
+    #[test]
+    fn the_issue_is_saved_in_the_header_without_touching_the_messages() {
+        let d = tempfile::tempdir().unwrap();
+        let mut log = SessionLog::create(d.path(), &meta("s")).unwrap();
+        let mut t = Transcript::new();
+        t.push(Message::user_text("olá"));
+        log.sync(&t).unwrap();
+        let lines = |p: &Path| -> Vec<String> {
+            let s = std::fs::read_to_string(p).unwrap();
+            s.lines().map(str::to_string).collect()
+        };
+        let before = lines(log.path());
+        assert!(!before[0].contains("\"issue\""));
+        let issue = SessionIssue {
+            key: "SHOP-12".into(),
+            uid: "k7f3q9x2ma".into(),
+        };
+        log.set_issue(Some(issue.clone())).unwrap();
+        assert_eq!(lines(log.path())[1..], before[1..]);
+        t.push(Message::user_text("outra"));
+        log.sync(&t).unwrap();
+        let (m, back, mut log) = SessionLog::open(d.path(), "s").unwrap();
+        assert_eq!((m.issue.as_ref(), back.len()), (Some(&issue), 2));
+        assert_eq!(list(d.path())[0].issue.as_deref(), Some("SHOP-12"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(log.path()).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        log.set_issue(None).unwrap();
+        let (m, _, _) = SessionLog::open(d.path(), "s").unwrap();
+        assert_eq!(m, meta("s"));
     }
 
     #[test]

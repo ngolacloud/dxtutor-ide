@@ -11,6 +11,8 @@ use std::path::Path;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct IssueData {
     pub key: String,
+    /// The stable id (ADR-0022 W1): it goes with the key where the work is recorded.
+    pub uid: String,
     pub title: String,
     pub kind: String,
     pub story_as: String,
@@ -445,6 +447,7 @@ pub struct Rendered {
 pub const BUILTIN_PT: &str = "# Papel
 És o Co-Dev deste projecto. Segues o developer, o arquitecto e o backlog. Não decides âmbito.
 Respondes em português; o código, os comentários e as mensagens de commit são sempre em inglês.
+Cada commit que fizeres acaba com a linha `Issue: {{id}} {{uid}}`.
 
 # Issue {{id}} — {{titulo}}
 Como {{persona}} quero {{objectivo}} para {{valor}}.
@@ -487,6 +490,7 @@ Ficheiros/pastas: {{ambito}}. Fora disto: pede autorização.
 pub const BUILTIN_EN: &str = "# Role
 You are this project's Co-Dev. You follow the developer, the architect and the backlog. You do not decide scope.
 Code, comments and commit messages are always in English.
+Every commit you make ends with the line `Issue: {{id}} {{uid}}`.
 
 # Issue {{id}} — {{titulo}}
 As {{persona}} I want {{objectivo}} so that {{valor}}.
@@ -1027,6 +1031,7 @@ pub fn render_in(
     };
     let text = template_text
         .replace("{{id}}", &i.key)
+        .replace("{{uid}}", &i.uid)
         .replace("{{metodologia}}", &method)
         .replace("{{titulo}}", &dash(&i.title))
         .replace("{{persona}}", &dash(&i.story_as))
@@ -1077,6 +1082,7 @@ mod tests {
 
     fn issue() -> IssueData {
         IssueData {
+            uid: "k7f3q9x2ma".into(),
             key: "DX-12".into(),
             title: "Paginação na API".into(),
             kind: "story".into(),

@@ -7,7 +7,7 @@ export const CODEV_NOTES_EN: FeatureText = {
   title: "Co-Dev: the assistant writes in the editor and shows who is working",
   summary:
     'When Co-Dev creates or edits code, it writes it in the editor itself: it opens the file, writes only the lines that change, where they belong (the old ones struck through, the new ones appearing), and at the end you accept or reject each change block with the differences in view. Nothing stays in the file without your "Accept".',
-  updated: "2026-12-20",
+  updated: "2026-12-31",
   actions: [
     {
       key: "codev:slash-spec",
@@ -556,6 +556,7 @@ export const CODEV_NOTES_EN: FeatureText = {
       ],
       tips: [
         'A conversation in an account agent appears on the Co-Devs strip, in "Sessions" and in the "Needs you" box like the others.',
+        '"/resume" brings the conversation back to the issue it was on: what you accept and the end of the issue count for it. If the issue is no longer in the Project, the conversation continues without an issue and says so.',
         '"/resume" also shows the conversations with account agents of this folder, with the agent name. The conversation is kept in its program; those of an issue restart from the Project.',
         "/backlog, /project, /debug, /pricing and architecture requests run in this agent, without an API key: the proposals appear in the conversation or in the Studio, and /debug uses the IDE debugger in your view. Launching a program in the debugger always asks you.",
         'With "/plan" the agent only investigates: dxtutor refuses every edit and, at the end, asks you with "Approve plan" and "Keep planning". It starts only after you approve. Until then, a command that may change something is refused and said in the conversation; the ones that only read still ask you.',

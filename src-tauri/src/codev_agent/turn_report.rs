@@ -23,6 +23,18 @@ pub(super) fn report_turn(
     });
     if let Some(db) = &s.change_log {
         let issue = s.issue_key.lock().unwrap().clone();
+        // ADR-0022 W1: with the plan the person approved, for whoever takes the issue up after this session
+        let plan = s
+            .flow
+            .plan
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|p| s.redactor.mask(p.text.trim()));
+        let markdown = match plan.filter(|p| !p.is_empty() && issue.is_some()) {
+            Some(p) => format!("{markdown}\n\n{}\n{p}", crate::board::PLAN_HEAD),
+            None => markdown,
+        };
         let root = s.board_root.display().to_string();
         let r = tutor_board::project::ProjectStore::open(db).and_then(|mut st| {
             let id = s

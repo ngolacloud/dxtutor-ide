@@ -180,6 +180,7 @@ mod tests {
     fn issue(key: &str, state: &str, priority: &str, rank: f64) -> Issue {
         Issue {
             key: key.into(),
+            uid: String::new(),
             title: format!("t {key}"),
             kind: "story".into(),
             priority: priority.into(),

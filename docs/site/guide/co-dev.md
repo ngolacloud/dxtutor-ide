@@ -73,7 +73,7 @@ Type `/` at the start of the composer to see the list.
 | `/debug` | Find the cause of a bug in the real debugger |
 | `/pricing` | Estimate the cost and price of the software |
 | `/revert` | Restore the files to how they were before a request |
-| `/resume` | Continue an earlier conversation |
+| `/resume` | Continue an earlier conversation, on the issue it was working on |
 | `/compact` | Summarize a long conversation to free up context |
 | `/commands` | See the project's commands, hooks and servers |
 

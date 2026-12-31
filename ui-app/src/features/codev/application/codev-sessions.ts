@@ -55,8 +55,9 @@ export interface CodevSessionsDeps {
   copy?: CodevCopy;
   wtCopy?: WorktreeCopy;
   /** Cria uma sessão: a conversa e a vista. `selected()` diz, no acto, se é a que está à vista;
-   *  `worktree()`, a worktree em que trabalha (fase 3; `null`: a árvore principal). */
-  make(ctx: { selected(): boolean; label(): string; worktree(): WorktreeRef | null }): { chat: AgentChat; view: SessionSlotView };
+   *  `worktree()`, a worktree em que trabalha (fase 3; `null`: a árvore principal); `resumed()` diz onde ficou a
+   *  conversa que o `/retomar` pôs nela (ADR-0022 W1). */
+  make(ctx: { selected(): boolean; label(): string; worktree(): WorktreeRef | null; resumed(at: { project: string | null; worktree: WorktreeRef | null }): void }): { chat: AgentChat; view: SessionSlotView };
   /** Fase 3: onde vai a sessão de uma issue (`application/worktrees.ts`) e o fim de uma sessão que
    *  tinha worktree. Sem ela (sem backend), a regra da fase 2. */
   worktree?: {
@@ -131,10 +132,19 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
   function newSlot(): Slot {
     const id = nextId++;
     const slot = {} as Slot;
-    const made = deps.make({ selected: () => selected === slot, label: () => labelOf(slot), worktree: () => slot.worktree });
+    const made = deps.make({ selected: () => selected === slot, label: () => labelOf(slot), worktree: () => slot.worktree, resumed: (at) => resumed(slot, at) });
     Object.assign(slot, { id, chat: made.chat, view: made.view, worktree: null, project: "" });
     slots.push(slot);
     return slot;
+  }
+  /** ADR-0022 W1: a conversa de `slot` passou a ser a retomada: o projecto e a worktree são os dela. */
+  function resumed(slot: Slot, at: { project: string | null; worktree: WorktreeRef | null }): void {
+    const before = slot.worktree;
+    slot.project = at.project ?? "";
+    slot.worktree = at.worktree;
+    if (before && before.key !== at.worktree?.key) closed(before);
+    deps.hunks.visibilityChanged();
+    changed();
   }
   const labelOf = (s: Slot): string => (s.chat.issueKey() ? `Co-Dev · ${s.chat.issueKey()}` : "Co-Dev");
 

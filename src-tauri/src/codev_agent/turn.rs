@@ -98,7 +98,7 @@ pub fn send_with_images(
         s.flow.dod.lock().unwrap().clear();
         let mut o = o;
         if let Some(k) = o.as_ref().and_then(|o| o.issue.clone()) {
-            *s.issue_key.lock().unwrap() = Some(k.clone());
+            work_on(&s, &k);
             // RF-B02/G01: an issue request counts only when the issue is Ready
             let project = project_of(&s);
             let issue = project

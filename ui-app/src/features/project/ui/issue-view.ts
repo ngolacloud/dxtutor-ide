@@ -39,6 +39,9 @@ function fold(id: string, title: string, sum: string, hint: string, body: string
   return `<details class="pj-fold" data-sec="${id}"${open ? " open" : ""}><summary>${CHEVRON}<span class="pj-fold-t">${esc(title)}</span><span class="pj-fold-s">${esc(sum)}</span></summary><div class="pj-fold-b">${hint ? `<p class="pj-hint">${esc(hint)}</p>` : ""}${body}</div></details>`;
 }
 
+/** ADR-0022 (decision 5): the stable id shows while the issue is in activity. */
+const inActivity = (i: Issue): boolean => !!i.uid && i.state !== "todo" && i.state !== "done";
+
 const check = (action: string, on: string, checked: boolean, label: string): string =>
   `<label class="pj-check"><input type="checkbox"${checked ? " checked" : ""} data-action="${action}" data-on="${on}"><span>${esc(label)}</span></label>`;
 
@@ -247,7 +250,7 @@ export function issuePanel(st: ProjectState, p: Project, now: number): string {
 
   return `<aside class="pj-issue" data-key="${esc(i.key)}">
     <header class="pj-issue-head">
-      <div class="pj-issue-bar"><span class="pj-kind k-${i.kind}" title="${esc(t(`k_${i.kind}` as Key))}">${KIND_MARK[i.kind]}</span><span class="pj-key">${esc(i.key)}</span><span class="pj-pill s-${i.state}" title="${esc(t("inState", { n: daysIn(i, now) }))}">${esc(labels[i.state])}</span><span class="sp"></span>
+      <div class="pj-issue-bar"><span class="pj-kind k-${i.kind}" title="${esc(t(`k_${i.kind}` as Key))}">${KIND_MARK[i.kind]}</span><span class="pj-key">${esc(i.key)}${inActivity(i) ? ` · <span class="pj-uid" title="${esc(t("uidHint"))}">${esc(i.uid)}</span>` : ""}</span><span class="pj-pill s-${i.state}" title="${esc(t("inState", { n: daysIn(i, now) }))}">${esc(labels[i.state])}</span><span class="sp"></span>
         <button class="pj-icon" title="${esc(t("delete"))}" aria-label="${esc(t("delete"))}" data-action="pj-delete" data-on="${esc(i.key)}"><svg class="ico" viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.5 8.5h6l.5-8.5M7 7v3.5M9 7v3.5"/></svg></button><button class="pj-icon" title="${esc(t("close"))}" aria-label="${esc(t("close"))}" data-action="pj-close"><svg class="ico" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
       <textarea class="pj-issue-title" rows="1" aria-label="${esc(t("title"))}" data-action="pj-field" data-on="title">${esc(i.title)}</textarea>
       <div class="pj-move">${work}<div class="pj-steps">${back}${forward}</div></div>${why && work ? `<p class="pj-hint">${esc(why)}</p>` : ""}

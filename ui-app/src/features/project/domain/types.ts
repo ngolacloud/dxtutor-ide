@@ -28,6 +28,8 @@ export interface Link {
 
 export interface Issue {
   key: string;
+  /** ADR-0022 W1: its stable id (10 characters, made once): the key is the people's name and may change. */
+  uid: string;
   title: string;
   kind: Kind;
   priority: Priority;
@@ -301,6 +303,7 @@ const oneOf = <T extends string>(v: unknown, set: readonly T[], d: T): T => (set
 function parseIssue(o: Record<string, unknown>): Issue {
   return {
     key: str(o.key),
+    uid: str(o.uid),
     title: str(o.title),
     kind: oneOf(o.kind, KINDS, "story"),
     priority: oneOf(o.priority, PRIORITIES, "medium"),
