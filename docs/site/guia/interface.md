@@ -7,7 +7,7 @@ Se já usaste o Visual Studio Code, vais reconhecer quase tudo. A diferença est
 | N.º | Zona | Para que serve | Mostrar ou esconder |
 |---|---|---|---|
 | 1 | [Barra de título](#_1-barra-de-titulo) | Os menus, a pesquisa e os botões que arrumam a janela | |
-| 2 | [Barra de actividade](#_2-barra-de-actividade) | Escolher o que a barra lateral mostra | Personalizar o layout |
+| 2 | [Barra de actividade](#_2-barra-de-actividade) | Escolher a vista; a conta e a engrenagem estão ao fundo | Personalizar o layout |
 | 3 | [Barra lateral](#_3-barra-lateral) | A vista escolhida: ficheiros, pesquisa, git, testes… | <kbd>Ctrl</kbd> <kbd>B</kbd> |
 | 4 | [Separadores e acções do ficheiro](#_4-separadores-e-accoes-do-ficheiro) | O que tens aberto, e o que fazer com o ficheiro à vista | |
 | 5 | [Editor](#_5-editor) | Escrever código e decidir as alterações do Co-Dev | |
@@ -28,13 +28,25 @@ Onde se lê <kbd>Ctrl</kbd>, <kbd>⌘</kbd> também serve.
 |---|---|---|
 | **Ficheiro**, **Editar**, **Ver**, **Executar**, **Co-Dev**, **Projecto**, **Par**, **Ajuda** | Os comandos arrumados por tema | Cada linha mostra o atalho dela |
 | **dxtutor — ficheiros e comandos** | Abrir um ficheiro pelo nome | Um clique ou <kbd>Ctrl</kbd> <kbd>P</kbd>. Escreve `>` para procurar um comando e `:` para ir a uma linha |
-| **Pesquisar** | Procurar texto no projecto | Abre a vista Pesquisa |
-| **Mostrar/ocultar barra lateral** e **painel** | Ganhar espaço para o código | O ícone fica aceso com a zona à vista |
-| **Painel do Co-Dev** | Mostrar ou esconder a conversa | A conversa continua, mesmo escondida |
+| **Pesquisar** (a lupa) | O mesmo que a caixa | Só aparece quando a caixa não cabe na janela |
 | **Personalizar o layout…** | Escolher as zonas e onde ficam | Vê [Arrumar a janela](#arrumar-a-janela) |
-| **Conta** | Ir às definições | Abre as Definições |
+| **Mostrar/ocultar barra lateral** e **painel** | Ganhar espaço para o código | O ícone fica cheio com a zona à vista |
+| **Painel do Co-Dev** | Mostrar ou esconder a conversa | A conversa continua, mesmo escondida |
 
-O menu **Par** abre uma sessão PairCode, para programar a dois. No Linux e no Windows, os botões de minimizar, maximizar e fechar ficam à direita; no macOS são os do sistema.
+No Linux e no Windows, os botões de minimizar, maximizar e fechar ficam à direita. No macOS são os do sistema, e os menus estão na barra de menus do ecrã.
+
+### O que há em cada menu
+
+| Menu | O que encontras |
+|---|---|
+| **Ficheiro** | Novo projecto, abrir e fechar pastas, recentes, novo ficheiro, guardar, preferências |
+| **Editar** | Anular e refazer, procurar e substituir nos ficheiros, ir para uma linha ou um problema, enviar a selecção ao Co-Dev |
+| **Ver** | As vistas, os painéis, o zoom, o modo Zen e o layout |
+| **Executar** | Correr, depurar, visualizar, correr os testes, deploy e ambientes |
+| **Co-Dev** | Explicar, rever, nova conversa, modelo, modos, gestor de missões |
+| **Projecto** | Quadro, arquitectura, equipa e harness, grafo de commits, gitflow, percurso de aprendizagem |
+| **Par** | Abrir, entrar e terminar uma sessão [PairCode](./paircode), pedir e dar o controlo |
+| **Ajuda** | A página de boas-vindas, os atalhos e a versão |
 
 ## 2. Barra de actividade
 
@@ -46,8 +58,9 @@ Um clique num ícone abre a vista dele na barra lateral. **Projecto** e **Studio
 | **Pesquisa** | Procurar e substituir em todos os ficheiros | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd> | [Editar](./editar) |
 | **Source Control** | Ver o que mudou, fazer commits e gerir ramos | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>G</kbd> | [Git](./git) |
 | **Executar e depurar** | Parar o programa numa linha e ver as variáveis | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>D</kbd> | [Depurar](./depurar) |
+| **Explorador remoto** | Hosts SSH, contentores e volumes | | [Explorador remoto](#explorador-remoto) |
+| **Extensões** | Instalar temas, linguagens e snippets do VS Code | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>X</kbd> | [Linguagens](./linguagens#extensoes-do-vs-code) |
 | **Testes** | Correr os testes e ver os que falham | | [Testes](./testes) |
-| **Extensões** | Instalar temas, linguagens e snippets do VS Code | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>X</kbd> | [Estender](./estender) |
 | **Co-Dev** | A equipa de assistentes, o que o Co-Dev sabe do projecto e os pontos de restauro | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>A</kbd> | [Co-Dev](./co-dev) |
 | **Sessões e worktrees** | Os projectos, as conversas e os agentes num só sítio | | [Vários agentes](./varios-agentes) |
 | **Tarefas** | As issues do projecto, ao lado do código | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>T</kbd> | [Quadro Tasks](/referencia/accoes/board) |
@@ -55,13 +68,32 @@ Um clique num ícone abre a vista dele na barra lateral. **Projecto** e **Studio
 | **Studio** | Desenhar os serviços e as tecnologias do projecto | | [Planear](./planear) |
 | **Infra e ambientes** | O que corre na máquina e os ambientes do projecto | | [Ops](./ops) |
 | **Percurso de aprendizagem** | Os cursos, com lições e exercícios avaliados | | [Learning Track](./learning-track) |
-| **Definições** | Modelos, agentes, tema, língua e atalhos | <kbd>Ctrl</kbd> <kbd>,</kbd> | [Ligar um modelo](./modelos) |
+| **Conta** (ao fundo) | O teu utilizador, a identidade do git, o estado dos fornecedores e o uso | | [Ligar um modelo](./modelos) |
+| **Gerir** (a engrenagem) | O menu das definições, dos temas e das actualizações | <kbd>Ctrl</kbd> <kbd>,</kbd> abre logo as Definições | [A engrenagem](#a-engrenagem) |
 
-Um número em cima de um ícone conta o que lá tens à espera, como os ficheiros alterados no Source Control.
+Um número em cima de um ícone conta o que lá tens à espera, como os ficheiros alterados no Source Control. Um clique no ícone da vista aberta recolhe a barra lateral. Numa janela baixa, as vistas que não cabem ficam no **…**.
+
+### A engrenagem
+
+Abre um menu com a paleta de comandos, as Definições, as extensões, os atalhos de teclado, os temas, o layout e **Procurar actualizações…**.
+
+![O menu da engrenagem, ao fundo da barra de actividade](/img/engrenagem.png)
+
+As **Definições** têm cinco categorias:
+
+| Categoria | O que lá está |
+|---|---|
+| **Geral** | A língua e as cores da aplicação |
+| **Modelos** | Os fornecedores, as chaves e o modelo de cada papel |
+| **Co-Dev** | A autonomia e o que cada modo decide sozinho |
+| **Agentes** | Os agentes de outros fabricantes que tens instalados |
+| **Atalhos** | Todos os atalhos de teclado |
 
 ## 3. Barra lateral
 
-Mostra a vista que escolheste na barra de actividade. O **Explorer** tem quatro partes:
+Mostra a vista que escolheste na barra de actividade.
+
+### Explorer
 
 | Etiqueta | Para que serve | Como funciona |
 |---|---|---|
@@ -71,6 +103,61 @@ Mostra a vista que escolheste na barra de actividade. O **Explorer** tem quatro 
 | **Histórico** | Ver as versões do ficheiro aberto | Está fechado; um clique abre-o |
 
 Arrasta um ficheiro ou uma pasta para a caixa de escrita e o Co-Dev recebe-o como contexto.
+
+### Pesquisa
+
+Escreve o texto e os resultados aparecem por ficheiro. Um clique abre a linha. Podes substituir em todos os ficheiros.
+
+### Source Control
+
+![A vista Source Control: o ramo, a mensagem, as alterações, os ramos e os commits](/img/git.png)
+
+De cima para baixo:
+
+| Parte | Para que serve |
+|---|---|
+| **O cartão do ramo** | O ramo, a distância ao remoto e os botões de fetch, pull e push |
+| **Mensagem de commit** | Escreves a mensagem, ou a estrela pede uma ao Co-Dev |
+| **Commit em…** | Grava o commit no ramo que o botão diz |
+| **Alterações** | Os ficheiros mudados e as linhas de cada um. Um clique abre as diferenças |
+| **Gitflow — próximo passo** | O que falta para fechar o ramo |
+| **Ramos** e **Commits** | Mudar de ramo e ver a história |
+
+### Executar e depurar
+
+Tem os botões **Começar a depurar**, **Anexar…** e **Depurar um teste…**, a lista dos breakpoints e as excepções em que o programa deve parar. Com o programa parado, mostra as variáveis, a pilha e os threads.
+
+### Explorador remoto
+
+![O Explorador remoto com os contentores e os volumes do projecto](/img/explorador-remoto.png)
+
+| Parte | Para que serve | Como funciona |
+|---|---|---|
+| **SSH** | Os hosts do teu `~/.ssh/config` | Um clique abre um terminal no host. Escreve `utilizador@host` para juntar outro |
+| **Contentores** | Os do Docker ou do Podman | O ponto verde diz que está a correr; o ícone abre um terminal lá dentro |
+| **Volumes** | Os volumes do mesmo motor | Só leitura |
+
+Sem ligação ao motor de contentores, o botão **Ligar** faz a ligação. O IDE ainda não abre pastas de uma máquina remota.
+
+### Testes
+
+Mostra os runners encontrados, com botões para correr tudo, só o que mudou ou a cobertura. **Vigiar** repete os testes quando um ficheiro muda. Por baixo ficam os resultados e o histórico.
+
+### Co-Dev
+
+| Parte | Para que serve |
+|---|---|
+| **Equipa** | Os assistentes e os caminhos em que cada um pode escrever |
+| **Backlog** e **Studio** | Atalhos para o trabalho e para o desenho |
+| **Checkpoints** | Os pontos a que podes voltar |
+| **Modelo por papel** | Que modelo planeia, programa, revê e decide |
+
+### Sessões, Tarefas, Infra e Percurso
+
+- **Sessões e worktrees** lista cada projecto, os ramos dele e o que lá está a correr.
+- **Tarefas** mostra as issues do quadro por estado, para as abrires sem sair do código.
+- **Infra e ambientes** mostra o que corre, os ambientes e o que falta para entregar.
+- **Percurso de aprendizagem** mostra as unidades do curso e o teu progresso.
 
 ## 4. Separadores e acções do ficheiro
 
@@ -142,12 +229,14 @@ O agente da tua conta usa esta mesma conversa: não há um segundo chat. Vê [O 
 
 | Etiqueta | Para que serve | Um clique |
 |---|---|---|
-| **Infra** (o canto azul) | Contentores, dev container e Kubernetes | Abre a Infra |
+| **Ligação** (o canto esquerdo) | Contentores, dev container e Kubernetes. Fica azul dentro de um dev container | Abre a Infra |
 | **Ramo** | O ramo do git em que estás | Muda de ramo |
+| **0↓ 1↑** | Quantos commits tens por receber e por enviar, desde o último fetch | Abre o Source Control |
 | **Problemas** | Quantos erros e avisos há | Abre os Problemas |
 | **▶ Executar** | Correr o projecto e saber se está a correr | Corre-o, ou mostra o que corre |
 | **Testes** | O resultado da última corrida | Abre os Testes |
 | **Ln, Col** | Onde está o cursor | Vai a uma linha |
+| **Espaços** e **UTF-8** | A indentação e a codificação do ficheiro | |
 | **Linguagem** | A linguagem do ficheiro aberto | |
 | **ctx** | Quanto da memória do modelo a conversa já ocupa | Abre o gestor de missões |
 | **Modelo da conversa** | O fornecedor em uso | Escolhe outro |
@@ -183,4 +272,4 @@ Detalhes em [Layout](/referencia/accoes/layout).
 
 ## Tema e língua
 
-Em **Definições** (<kbd>Ctrl</kbd> <kbd>,</kbd>) escolhes o tema e a língua da interface, português ou inglês. Os temas também estão na paleta.
+Em **Definições** (<kbd>Ctrl</kbd> <kbd>,</kbd>) escolhes a língua, português ou inglês, e o tema: **Grafite laranja**, o de origem, **Papel claro**, **Slate índigo** ou **VS Code escuro**. Os temas também estão na engrenagem e na paleta.

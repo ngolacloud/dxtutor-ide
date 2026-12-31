@@ -58,7 +58,7 @@ Por omissão, o Co-Dev só muda código de produção para uma issue ou para um 
 2. pede-te para ligares a conversa a esse requisito;
 3. escreve o código.
 
-Testes e documentos não precisam disto. Para desligar a regra num projecto, abre **Project** e, nas definições, desmarca **Co-Dev guiado**.
+Testes e documentos não precisam disto. Para desligar a regra num projecto, abre **Projecto** e, nas definições, desmarca **Co-Dev guiado**.
 
 ## Os comandos com /
 

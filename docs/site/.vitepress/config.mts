@@ -5,8 +5,8 @@ const REPO = "https://github.com/ngolacloud/dxtutor-ide";
 const g = (text: string, items: [string, string][]) => ({ text, collapsed: false, items: items.map(([t, l]) => ({ text: t, link: `/guia/${l}` })) });
 
 const guia = [
-  g("Começar", [["Visão geral", "visao-geral"], ["Instalar", "instalar"], ["Um projecto com um só prompt", "primeiro-projecto"], ["A interface", "interface"], ["Ligar um modelo", "modelos"]]),
-  g("Co-Dev", [["Trabalhar com o Co-Dev", "co-dev"], ["Rever as mudanças", "rever-mudancas"], ["Planear e especificar", "planear"], ["Vários agentes", "varios-agentes"], ["Estender o Co-Dev", "estender"]]),
+  g("Começar", [["Visão geral", "visao-geral"], ["Engenharia de software com IA", "ecossistema"], ["Tudo o que o dxtutor faz", "funcionalidades"], ["Instalar", "instalar"], ["Um projecto com um só prompt", "primeiro-projecto"], ["A interface", "interface"], ["Ligar um modelo", "modelos"]]),
+  g("Co-Dev", [["Trabalhar com o Co-Dev", "co-dev"], ["Rever as mudanças", "rever-mudancas"], ["Planear e especificar", "planear"], ["Vários agentes", "varios-agentes"], ["Programar a dois", "paircode"], ["Estender o Co-Dev", "estender"]]),
   g("Editor", [["Editar código", "editar"], ["Linguagens", "linguagens"], ["Controlo de versões", "git"]]),
   g("Correr e verificar", [["Correr o projecto", "correr"], ["Depurar", "depurar"], ["Testes", "testes"]]),
   g("Projecto e aprendizagem", [["Gerir o trabalho", "project"], ["Learning Track", "learning-track"]]),

@@ -10,8 +10,16 @@ O dxtutor IDE é um ambiente de desenvolvimento para macOS, Windows e Linux. Jun
 - **Decidir cada mudança.** As alterações aparecem no ficheiro, bloco a bloco, e [aceitas ou rejeitas cada uma](./rever-mudancas).
 - **Correr, depurar e testar** com as ferramentas do próprio projecto: [RUN](./correr), [depurador](./depurar) e [testes ao vivo](./testes).
 - **Planear o trabalho** com issues, sprints e um quadro que [o Co-Dev também segue](./project).
+- **Desenhar, entregar e operar:** o [Studio](./planear#desenhar-a-arquitectura), o [deploy guiado e o Ops](./ops).
+- **Programar a dois** com o [PairCode](./paircode).
 - **Aprender uma linguagem** com [cursos interactivos](./learning-track) dentro do editor.
 - **Trabalhar com o modelo que quiseres:** Claude, OpenAI, Gemini, ou um [modelo local no Ollama](./modelos), sem nada sair da máquina.
+
+A lista completa está em [Tudo o que o dxtutor faz](./funcionalidades).
+
+## O que o torna diferente
+
+O Co-Dev não é uma janela de conversa ao lado do código. Trabalha com os requisitos, os testes, o git e as regras do projecto, e cada mudança que faz tem uma razão, uma prova e alguém que a aprovou. [Engenharia de software com IA](./ecossistema) explica como as peças se juntam.
 
 ## Por onde começar
 
@@ -19,7 +27,8 @@ O dxtutor IDE é um ambiente de desenvolvimento para macOS, Windows e Linux. Jun
 2. [Liga um modelo](./modelos). Para experimentar sem chave de API, usa o Ollama.
 3. [Cria o teu primeiro projecto](./primeiro-projecto).
 4. [Conhece a interface](./interface).
+5. [Percebe o ciclo completo](./ecossistema), do pedido à produção.
 
 ::: info Sobre esta documentação
-Descreve a versão em desenvolvimento (0.9). Se usas a última versão publicada, algumas funcionalidades podem ainda não estar lá. As imagens são da app em macOS, com a interface em português.
+Descreve a versão 0.10. A versão que tens está no canto direito da barra de estado. As imagens mostram projectos de exemplo, com a interface em português; algumas são de versões anteriores, com os ícones da barra de actividade noutra ordem.
 :::
