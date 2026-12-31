@@ -4,7 +4,7 @@
    das recusas, o secret scan que pede um motivo, o Co-Dev (o provedor/modelo do revisor e fechar a sessão
    da issue), o Project (gravar as verificações obrigatórias e reler) e os avisos. */
 
-import type { AcceptedRisk, Check, FindingIssue, Integrated, ReviewEvent, ReviewState, SentBack } from "../domain/types";
+import type { AcceptedRisk, Check, FindingIssue, Integrated, PersonReview, ReviewerScope, ReviewerSwitch, ReviewEvent, ReviewState, SentBack } from "../domain/types";
 import type { IntegrationKey } from "./messages";
 import type { Action, AutonomyNotice, Delegation, Opened, Overview, PrState, Switch } from "../domain/autonomy";
 import type { AutonomyKey } from "./autonomy-messages";
@@ -22,6 +22,9 @@ export interface ReviewGateway {
   /** R2: os achados graves voltam ao Co-Dev; os outros abrem uma issue cada (as regras e a auditoria são do Rust). */
   sendBack(root: string, key: string, decidedAt: number, language?: string, project?: string): Promise<SentBack>;
   openIssues(root: string, key: string, decidedAt: number, project?: string): Promise<FindingIssue[]>;
+  /** R3: o interruptor do revisor (`on: null`: a sprint segue o projecto) e a revisão de uma pessoa no lugar dele. */
+  setReviewer(root: string, key: string, scope: ReviewerScope, on: boolean | null, reason: string, decidedAt: number, project?: string): Promise<ReviewerSwitch>;
+  personReview(root: string, key: string, review: number, approved: boolean, note: string, decidedAt: number, project?: string): Promise<PersonReview>;
   /** Os passos das revisões a correr; devolve como deixar de ouvir. */
   onEvent(f: (e: ReviewEvent) => void): Promise<() => void>;
 }

@@ -160,7 +160,7 @@ pub fn find(id: &str, agent: &str, root: &Path) -> Result<Saved, String> {
         .into_iter()
         .find(|l| l.id == id && l.saved.agent == agent)
         .map(|l| l.saved)
-        .ok_or_else(|| "esta conversa já não está na lista desta pasta".into())
+        .ok_or_else(crate::agents::text::conversation_gone)
 }
 
 fn canonical(root: &Path) -> String {

@@ -585,7 +585,20 @@ const MIGRATIONS: &[&str] = &[
         at     INTEGER NOT NULL
     );
     CREATE INDEX idx_finding_issues ON finding_issues(root, kind, file);",
-    // 29 — ADR-0022 W1: the issue's stable id (`project::uid`), and the id of the issue each audit row is about (the
+    // 29 — ADR-0021 R3: the switch of the Co-Dev reviewer (`scope`: `project`, with an empty target, or `sprint`;
+    // no row: on, or as the project), and the review a person gave of a candidate in its place (`null`: none).
+    "CREATE TABLE reviewer_switch (
+        root   TEXT NOT NULL,
+        scope  TEXT NOT NULL,
+        target TEXT NOT NULL,
+        on_    INTEGER NOT NULL,
+        by     TEXT NOT NULL,
+        at     INTEGER NOT NULL,
+        reason TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (root, scope, target)
+    );
+    ALTER TABLE integration_reviews ADD COLUMN person TEXT NOT NULL DEFAULT 'null';",
+    // 30 — ADR-0022 W1: the issue's stable id (`project::uid`), and the id of the issue each audit row is about (the
     // key is a counter of this store: another machine's may give the same one to another issue). The issues that
     // exist get theirs in Rust, right after ([`UID_VERSION`]); the audit rows of before keep none.
     "ALTER TABLE issues ADD COLUMN uid TEXT NOT NULL DEFAULT '';
@@ -593,7 +606,7 @@ const MIGRATIONS: &[&str] = &[
 ];
 
 /// The migration that adds `issues.uid`: the issues of before get theirs in the same transaction.
-const UID_VERSION: u32 = 29;
+const UID_VERSION: u32 = 30;
 
 /// The schema version this code expects.
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -970,7 +983,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(r, "[]");
-        assert_eq!(SCHEMA_VERSION, 29);
+        assert_eq!(SCHEMA_VERSION, 30);
     }
 
     #[test]
@@ -1025,15 +1038,15 @@ mod tests {
         }
     }
 
-    /// Migration 29: every issue of before gets an id — the same on another machine with the same issue — and the
+    /// Migration 30: every issue of before gets an id — the same on another machine with the same issue — and the
     /// audit rows of before keep none.
     #[test]
-    fn migration_29_gives_the_issues_of_before_a_stable_id() {
+    fn migration_30_gives_the_issues_of_before_a_stable_id() {
         let base = |root: &str| {
             let mut c = Connection::open_in_memory().unwrap();
             c.execute_batch("CREATE TABLE schema_version (version INTEGER NOT NULL)")
                 .unwrap();
-            for (i, sql) in MIGRATIONS.iter().take(28).enumerate() {
+            for (i, sql) in MIGRATIONS.iter().take(29).enumerate() {
                 c.execute_batch(sql).unwrap();
                 c.execute(
                     "INSERT INTO schema_version (version) VALUES (?1)",

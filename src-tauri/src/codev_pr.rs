@@ -73,15 +73,12 @@ fn plan_of(
 ) -> Result<(Review, PushPlan, String), String> {
     let review = match (&f.review, gate.ok) {
         (Some(r), true) => r.clone(),
-        _ => return Err(format!("the gate does not hold: {}", gate_text(gate))),
+        _ => return Err(crate::codev_review::text::gate_shut(gate_text(gate))),
     };
     let st = store(db)?;
     if let Some(p) = st.pr_latest(&at.board, key).map_err(|e| e.message)? {
         if p.review == review.id && p.head == review.tips.head {
-            return Err(format!(
-                "pull request #{} is already open for exactly this review: {}",
-                p.number, p.pr_url
-            ));
+            return Err(crate::codev_review::text::pr_already(p.number, &p.pr_url));
         }
     }
     let push = publish::plan(
@@ -109,10 +106,7 @@ fn gh_ready(s: &gh::GhStatus) -> Result<(), String> {
         return Err(s.notes.clone());
     }
     if !s.signed_in {
-        return Err(
-            "gh is not signed in: run `gh auth login` yourself (dxtutor never logs in for you)"
-                .into(),
-        );
+        return Err(crate::codev_review::text::gh_signed_out());
     }
     Ok(())
 }
@@ -189,9 +183,7 @@ pub fn open_as(
     let gate = gate_of(&f, is_running(at, key));
     let (review, push, text) = plan_of(db, at, key, &f, &gate, gh_program)?;
     if text != command.trim() {
-        return Err(format!(
-            "the pull request changed since the approval: it is now\n{text}"
-        ));
+        return Err(crate::codev_review::text::pr_changed(&text));
     }
     at.learn();
     // before anything leaves the machine: gh must be able to open it
@@ -201,7 +193,7 @@ pub fn open_as(
         push.branch, review.tips.target, push.remote, push.head
     );
     audit_as(db, at, &by, key, "review.pr", command, &scope, "sent", None)
-        .map_err(|e| format!("not done: the audit log did not record it ({e})"))?;
+        .map_err(|e| crate::board::text::audit_failed(&e))?;
     let fail = |e: String| {
         let _ = audit_as(
             db,
@@ -229,7 +221,7 @@ pub fn open_as(
     let who = match &by {
         By::Human { .. } => actor(&at.board),
         By::Delegation { id, granted_by, .. } => {
-            format!("{AUTONOMY_ACTOR} — delegação #{id} de {granted_by}")
+            format!("{AUTONOMY_ACTOR} — delegation #{id} from {granted_by}")
         }
     };
     publish::push(dir, &push, &push.command).map_err(fail)?;
@@ -267,9 +259,10 @@ pub fn open_as(
         &redactor.mask(&body),
     )
     .map_err(|e| {
-        fail(format!(
-            "{} was pushed to {}, but the pull request was not opened: {e}",
-            push.branch, push.remote
+        fail(crate::codev_review::text::pushed_no_pr(
+            &push.branch,
+            &push.remote,
+            &e,
         ))
     })?;
     let rec = PullRequest {

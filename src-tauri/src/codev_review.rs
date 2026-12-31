@@ -37,6 +37,7 @@ use tutor_board::project::integration::{
     self as ig, ArchFinding, CheckRun, Evidence, Gate, GateFacts, Review, SecurityScan, Tips,
     Verdict,
 };
+use tutor_board::project::reviewer::AWAITING_PERSON;
 use tutor_board::project::risks::AcceptedRisk;
 use tutor_board::project::{spec, Check, GateData, ProjectStore};
 use tutor_eval::gitwork::{codev as wt, integrate as gi};
@@ -63,7 +64,7 @@ fn store(db: &Path) -> Result<ProjectStore, String> {
 /* ───── who decided (Multi Co-Dev, phase 5) ───── */
 
 /// Who the audit log says acted for an autonomous step.
-pub const AUTONOMY_ACTOR: &str = "Co-Dev (autonomia)";
+pub const AUTONOMY_ACTOR: &str = "Co-Dev (autonomy)";
 
 /// Who decided an action of the review: a human in the approval dialog, or a delegation (phase 5:
 /// the backend acts on what a human delegated; every audit row it writes goes to `audit`, for the
@@ -204,6 +205,8 @@ pub struct ReviewState {
     pub accepted: Vec<AcceptedRisk>,
     /// R2: what the review's findings still ask for (`None`: no verdict)
     pub follow_up: Option<tutor_board::project::followup::FollowUp>,
+    /// ADR-0021 R3: the Co-Dev reviewer's switch, of the project and of the issue's sprint
+    pub reviewer: tutor_board::project::reviewer::ReviewerSwitch,
 }
 
 /// The open session working on `key` of the Project of `root` (the same key may exist in another
@@ -257,9 +260,7 @@ pub(crate) fn facts(db: &Path, at: &Place, key: &str) -> Result<Facts, String> {
         .or_else(|| review.as_ref().map(|r| r.tips.branch.clone()));
     let tips = match branch {
         Some(b) => gi::tips(&at.git_dir(), &b),
-        None => Err(format!(
-            "{key} has no branch yet: start it with Co-Dev, or create its branch"
-        )),
+        None => Err(crate::codev_review::text::no_branch_yet(key)),
     };
     let candidate_ok = review.as_ref().is_some_and(|r| {
         !r.candidate.is_empty()
@@ -296,6 +297,7 @@ pub(crate) fn gate_of(f: &Facts, running: bool) -> Gate {
         functional: f.data.functional.as_ref(),
         functional_criteria: f.data.functional_criteria.as_deref(),
         accepted: &accepted,
+        reviewer_on: f.data.reviewer.on,
     })
 }
 
@@ -305,6 +307,10 @@ fn pairs(checks: &[Check]) -> Vec<(String, String)> {
         .map(|c| (c.name.clone(), c.command.clone()))
         .collect()
 }
+
+/// The line of an approved plan whose review waits for a person (part of the plan: turning the reviewer on or
+/// off between the approval and the click asks for a new approval).
+const PERSON_LINE: &str = "# the Co-Dev reviewer is off: a person reviews the change";
 
 /// Why «Request review» cannot run now, or the exact text of what it runs.
 fn request_plan(
@@ -317,19 +323,14 @@ fn request_plan(
 ) -> Result<String, String> {
     let t = f.tips.as_ref().map_err(|e| e.clone())?;
     if f.data.checks.is_empty() {
-        return Err(
-            "the project has no mandatory checks: set them in the Project's settings".into(),
-        );
+        return Err(crate::codev_review::text::no_mandatory_checks());
     }
     if f.data.criteria.is_empty() {
-        return Err(format!(
-            "{key} has no acceptance criteria: the reviewer confirms them"
-        ));
+        return Err(crate::codev_review::text::no_criteria(key));
     }
     if ahead == 0 {
-        return Err(format!(
-            "{} has no commit that {} does not have: nothing to review",
-            t.branch, t.target
+        return Err(crate::codev_review::text::nothing_to_review(
+            &t.branch, &t.target,
         ));
     }
     let plan = gi::request_command(
@@ -340,6 +341,10 @@ fn request_plan(
         &pairs(&f.data.checks),
         &at.in_repo(),
     )?;
+    // ADR-0021 R3: with the reviewer off no model runs, and the approval says so
+    if !f.data.reviewer.on {
+        return Ok(format!("{plan}\n{PERSON_LINE}"));
+    }
     // ADR-0010 G2c: the reviewer on an agent of the account is approved with its exact command
     Ok(match account {
         Some(a) => format!("{plan}\n{}", account::plan_line(a)),
@@ -416,7 +421,7 @@ pub fn state_for(
         .and_then(|t| gi::ahead(&at.git_dir(), t).ok())
         .unwrap_or(0);
     let (request, request_blocked) = if run {
-        (None, Some("a review of this issue is running".to_string()))
+        (None, Some(crate::codev_review::text::review_running()))
     } else {
         match request_plan(ibase, at, key, &f, ahead, account) {
             Ok(c) => (Some(c), None),
@@ -463,6 +468,7 @@ pub fn state_for(
         session,
         accepted: f.accepted,
         follow_up,
+        reviewer: f.data.reviewer,
     })
 }
 
@@ -484,7 +490,7 @@ pub fn process(
         .issues
         .iter()
         .find(|i| i.key == key)
-        .ok_or_else(|| format!("the issue {key} does not exist"))?;
+        .ok_or_else(|| tutor_board::project::text::no_issue(key))?;
     let detail = st.detail(&at.board, key).map_err(|e| e.message)?;
     let changed: Vec<String> = detail.change_sets.iter().map(|c| c.path.clone()).collect();
     let reds = st.tdd_reds(&at.board, key).map_err(|e| e.message)?;
@@ -549,6 +555,8 @@ pub struct Job {
     env: Option<HashMap<String, String>>,
     by: By,
     command: String,
+    /// ADR-0021 R3: the Co-Dev reviewer is off — after the checks the review waits for a person
+    by_person: bool,
     /// E4b: the project's guided gate is on — the review asks that the specification followed the change
     guided: bool,
     /// E4b: the ids the issue names (its title, description and criteria)
@@ -624,7 +632,7 @@ pub fn request_on_account(
     lang: ReplyLang,
     env: Option<HashMap<String, String>>,
 ) -> Result<Started, String> {
-    let never: MakeReviewer = Box::new(|| Err("the reviewer is an agent of the account".into()));
+    let never: MakeReviewer = Box::new(|| Err(crate::codev_review::text::reviewer_of_account()));
     request_inner(
         db,
         ibase,
@@ -654,7 +662,7 @@ fn request_inner(
 ) -> Result<Started, String> {
     let _serial = serial().lock().unwrap_or_else(|e| e.into_inner());
     if is_running(at, key) {
-        return Err("a review of this issue is already running".into());
+        return Err(crate::codev_review::text::review_already());
     }
     let f = facts(db, at, key)?;
     let tips = f.tips.clone()?;
@@ -663,9 +671,7 @@ fn request_inner(
     let plan = request_plan(ibase, at, key, &f, ahead, account.as_ref())?;
     if plan != command.trim() {
         // nothing runs, so nothing to record: the human approves the new plan instead
-        return Err(format!(
-            "the repository or the checks changed since the approval: the request is now\n{plan}"
-        ));
+        return Err(crate::codev_review::text::request_changed(&plan));
     }
     let scope = format!("review {key} · {} onto {}", tips.branch, tips.target);
     audit_as(
@@ -679,7 +685,7 @@ fn request_inner(
         "sent",
         None,
     )
-    .map_err(|e| format!("not done: the audit log did not record it ({e})"))?;
+    .map_err(|e| crate::board::text::audit_failed(&e))?;
     let message = format!(
         "Merge {} into {} ({key}: {})",
         tips.branch,
@@ -706,6 +712,7 @@ fn request_inner(
         arch: vec![],
         spec: vec![],
         security: None,
+        person: None,
         conflicts: vec![],
         scan: None,
         verdict: None,
@@ -818,6 +825,7 @@ fn request_inner(
             env,
             by,
             command: command.to_string(),
+            by_person: !f.data.reviewer.on,
             guided: f.data.guided,
             requirements: {
                 // E2b: the ones linked by hand, then the ones its text names
@@ -1138,6 +1146,11 @@ impl Job {
             };
             return self.finish(&emit, "failed", Some(why));
         }
+        if self.by_person {
+            self.review.state = AWAITING_PERSON.into();
+            let why = "the reviewer is off: waiting for a person's review".to_string();
+            return self.finish(&emit, "ok", Some(why));
+        }
         self.review.state = "reviewing".into();
         self.save();
         self.emit(&emit, json!({"stage": "reviewer"}));
@@ -1240,10 +1253,13 @@ impl Job {
 pub mod account;
 mod followup;
 mod integration;
+mod person;
 mod reviewer;
 mod risk;
+pub(crate) mod text;
 pub use followup::*;
 pub use integration::*;
+pub use person::*;
 pub use reviewer::*;
 pub use risk::*;
 

@@ -44,7 +44,7 @@ pub(super) const TABLES: [(&str, &str); 11] = [
 
 /// The tables that stay in this machine's store.
 #[cfg(test)]
-pub(super) const LOCAL_TABLES: [&str; 23] = [
+pub(super) const LOCAL_TABLES: [&str; 24] = [
     "artifacts",
     "audit",
     "autonomy_delegations",
@@ -63,6 +63,7 @@ pub(super) const LOCAL_TABLES: [&str; 23] = [
     "queue_events",
     "remote_branches",
     "review_returns",
+    "reviewer_switch",
     "runbook_runs",
     "schema_version",
     "test_cases",

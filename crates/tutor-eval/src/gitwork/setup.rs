@@ -51,10 +51,10 @@ impl Setup {
 pub fn check_entry(s: &str) -> Result<String, String> {
     let t = s.trim();
     if t.is_empty() {
-        return Err("an empty path".into());
+        return Err(super::text::entry_empty());
     }
     if t.contains('\0') || t.contains('\\') {
-        return Err(format!("{t}: not a plain path"));
+        return Err(super::text::entry_not_plain(t));
     }
     let p = Path::new(t);
     let mut parts: Vec<String> = vec![];
@@ -62,19 +62,17 @@ pub fn check_entry(s: &str) -> Result<String, String> {
         match c {
             Component::Normal(x) => parts.push(x.to_string_lossy().to_string()),
             Component::CurDir => {}
-            Component::ParentDir => return Err(format!("{t}: `..` leaves the repository")),
+            Component::ParentDir => return Err(super::text::entry_up(t)),
             Component::RootDir | Component::Prefix(_) => {
-                return Err(format!(
-                    "{t}: relative to the repository's top, not absolute"
-                ))
+                return Err(super::text::entry_absolute(t))
             }
         }
     }
     if parts.is_empty() {
-        return Err(format!("{t}: the repository's top itself"));
+        return Err(super::text::entry_top(t));
     }
     if parts[0] == ".git" {
-        return Err(format!("{t}: inside .git"));
+        return Err(super::text::entry_in_git(t));
     }
     Ok(parts.join("/"))
 }
@@ -84,7 +82,7 @@ pub fn validate(s: &Setup) -> Result<Setup, Vec<String>> {
     let mut problems = vec![];
     let mut clean = |list: &[String], what: &str| -> Vec<String> {
         if list.len() > MAX_ENTRIES {
-            problems.push(format!("{what}: at most {MAX_ENTRIES} paths"));
+            problems.push(super::text::entry_too_many(what, MAX_ENTRIES));
         }
         let mut out: Vec<String> = vec![];
         for e in list.iter().filter(|e| !e.trim().is_empty()) {
@@ -100,7 +98,7 @@ pub fn validate(s: &Setup) -> Result<Setup, Vec<String>> {
     let copy = clean(&s.copy, "copy");
     for p in &link {
         if copy.contains(p) {
-            problems.push(format!("{p}: both linked and copied — choose one"));
+            problems.push(super::text::entry_both(p));
         }
     }
     if problems.is_empty() {
@@ -350,7 +348,7 @@ fn run(top: &Path, common: &Path, wt: &Path, s: &Step) -> Result<bool, String> {
         _ => {
             let m = std::fs::symlink_metadata(&src).map_err(|e| e.to_string())?;
             if !m.file_type().is_file() || m.len() > MAX_COPY_BYTES {
-                return Err("no longer a small regular file".into());
+                return Err(super::text::entry_gone());
             }
             std::fs::copy(&src, &dst).map_err(|e| format!("{}: {e}", dst.display()))?;
             // a copied `.env`: its secrets go into the filter of every request to a model (the redaction
@@ -377,7 +375,7 @@ fn link(src: &Path, dst: &Path) -> Result<(), String> {
 
 #[cfg(not(unix))]
 fn link(_src: &Path, _dst: &Path) -> Result<(), String> {
-    Err("links need Linux or macOS".into())
+    Err(super::text::links_unix())
 }
 
 #[cfg(test)]

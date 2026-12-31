@@ -49,7 +49,7 @@ fica escrita com o que falhou até ser corrigida.
 | [0020](ADR-0020-codev-conduz-o-f5.md) | O Co-Dev conduz o depurador do F5 (a sessão que a pessoa vê) | **em curso** (L1–L5 feitas e provadas ao vivo em 2026-12-23; falta só um pormenor da L2) |
 | [0021](ADR-0021-equipa-de-codevs.md) | Uma equipa de Co-Devs que fecha o backlog, com um revisor que encontra defeitos | **em curso** (aceite em 2026-12-31) |
 | [0022](ADR-0022-workflow-visual-de-agentes.md) | Um workflow desenhado pela pessoa, que os agentes seguem para fechar o projecto | aceite (2026-12-31); a W1 em PR |
-| [0023](ADR-0023-lingua-do-backend.md) | O texto que nasce no Rust sai na língua da interface | aceite (2026-12-31); em curso: T1 a T4 feitas, a T5 em PR |
+| [0023](ADR-0023-lingua-do-backend.md) | O texto que nasce no Rust sai na língua da interface | aceite (2026-12-31); em curso: T1 a T5 feitas, a T6 em PR |
 
 **Ordem** (decisão do dono, 2026-12-16): 0009 → 0010 → 0011 → 0012 → 0013 → 0014 → 0015 → 0016; o 0018 e o 0019 vêm
 depois. A ordem fatia a fatia, com o que está travado posto de lado, é a do `PENDENTES.md`. Uma fatia de outro

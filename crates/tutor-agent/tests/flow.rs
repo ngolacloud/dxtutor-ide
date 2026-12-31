@@ -654,7 +654,7 @@ fn project_hooks_block_give_feedback_and_run_at_stop() {
     assert!(results[1]["content"]
         .as_str()
         .unwrap()
-        .ends_with("[hook do projecto] lembra-te de formatar sim.txt"));
+        .ends_with("[project hook] lembra-te de formatar sim.txt"));
     assert!(evs
         .iter()
         .any(|e| matches!(e, AgentEvent::Notice { text } if text == "hook stop: fim-do-turno")));

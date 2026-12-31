@@ -71,6 +71,11 @@ fn all() -> Vec<Said> {
         },
         Said::ReviewSentBack,
         Said::ReviewNeedsHelp { limit: 2 },
+        Said::PersonApproved { review: 3 },
+        Said::PersonRefused {
+            review: 3,
+            why: s("src/a.rs"),
+        },
         Said::FromReview {
             review: 3,
             origin: s("DX-2"),

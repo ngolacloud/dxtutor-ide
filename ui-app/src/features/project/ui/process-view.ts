@@ -41,6 +41,8 @@ export function itemText(it: ProcessItem, p: Project, fmt: (ms: number) => strin
       return say(`FOLLOW_${it.args[0] ?? ""}`, params, t("FOLLOW", params));
     case "REVIEW":
       return t("REVIEW", { state: say(`r_${it.subject}`, {}, it.subject), when: when(it.args[0]) });
+    case "PERSON_REVIEW":
+      return t(it.ok ? "PERSON_OK" : "PERSON_REFUSED", { subject: it.subject, when: when(it.args[0]) });
     case "FUNCTIONAL":
       return t("FUNCTIONAL", { subject: it.subject, when: when(it.args[0]) });
     case "GATE": {

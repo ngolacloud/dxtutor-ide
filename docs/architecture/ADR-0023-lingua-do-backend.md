@@ -1,6 +1,6 @@
 # ADR-0023 — O texto que nasce no Rust sai na língua da interface
 
-- **Estado:** aceite (2026-12-31); T1 a T4 feitas, T5 em PR
+- **Estado:** aceite (2026-12-31); T1 a T5 feitas, T6 em PR
 - **Data:** 2026-12-31
 - **Decisor:** responsável do projecto
 - **Relacionado:** ADR-0011 (os textos da página em catálogos), `docs/areas/ui-shell.md` («Textos por chave»),
@@ -56,6 +56,9 @@ A regra: **o que se diz no momento traduz-se no Rust; o que fica gravado guarda-
    *Na T5:* o que falta a uma issue para Ready é um `Lack` (código, o que está em causa e a frase). A página, o planeador e o
    `project.start` decidem pelo código. O que a validação do `/backlog` e do `/spec` diz ao modelo para se corrigir fica em inglês,
    e o motivo de uma linha da auditoria também, como o resto da linha: é um registo, não uma frase para o ecrã.
+   *Na T6:* o mesmo vale para o que uma revisão ou o registo da autonomia guardam (a página diz o código deles na língua certa e
+   mostra o pormenor como foi gravado) e para quem agiu («Co-Dev (autonomy)»). Saber que um servidor MCP pede início de sessão
+   deixou de depender da frase do erro. O que só o agente da conta lê (as recusas do ACP, a nota sobre a shell dele) fica em inglês.
 
 ### Porque não código e parâmetros em tudo
 
@@ -74,8 +77,8 @@ o fluxo em inglês e não encontra português.
 | T2 | O `tutor-text`, a língua dada pela página, e a primeira área: as razões das permissões (`permissions/`, `hunk_gate.rs`), com o fim do `reviewReason` | **feita** (#705) |
 | T3 | Os avisos e os erros da sessão e do turno (`codev_agent*`, `agent.rs`, `checkpoint.rs`), com os do provedor e do ficheiro da sessão | **feita** (#708) |
 | T4 | A actividade do Project em código e parâmetros, os relatórios a lerem o código, e as recusas das regras do fluxo (WIP, um passo, DoR, DoD, teste primeiro, capacidade), que são as mesmas frases | **feita** (#712) |
-| T5 | Os outros erros do Project (`tutor-board`, `board*.rs`, os testes de uma issue), o que falta para Ready em código (`project/lack.rs`), as recusas por papel (`roles.rs`) e as regras do arquitecto (`conformance.rs`, `arch_rules.rs`) | em PR |
-| T6 | Worktrees, autonomia, revisão, MCP, hooks e agentes da conta | por fazer |
+| T5 | Os outros erros do Project (`tutor-board`, `board*.rs`, os testes de uma issue), o que falta para Ready em código (`project/lack.rs`), as recusas por papel (`roles.rs`) e as regras do arquitecto (`conformance.rs`, `arch_rules.rs`) | **feita** (#715) |
+| T6 | Worktrees (com as regras em `gitwork/codev.rs`, `setup.rs` e `resources.rs`), autonomia, revisão, pull request, análise de segurança, MCP, plugins, hooks, agentes da conta e agendados | em PR |
 | T7 | Git, correr, testes, cursos, LSP e PairCode | por fazer |
 | T8 | Uma porta no `arch:check`: um literal português novo no Rust fora dos catálogos e da lista do modelo reprova; a lista só encolhe | por fazer |
 
