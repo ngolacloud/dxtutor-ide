@@ -21,6 +21,7 @@ const GROUPS_EN: Readonly<Record<string, string>> = Object.fromEntries(Object.en
 
 /** O título em português dos comandos registados em inglês, pelo rótulo com que se registam. */
 export const COMMAND_PT: Readonly<Record<string, string>> = {
+  "Debug: Step Into": "Entrar na função",
   "Git: Merge or Rebase with a Branch…": "Juntar ou rebasear com um ramo…",
   "Git: Find the Commit That Broke a Test (bisect)…": "Encontrar o commit que partiu um teste (bisect)…",
   "PairCode: Host a session": "Abrir uma sessão",

@@ -51,6 +51,12 @@ o histórico da fixture `tests/fixtures/sample-history.ts`, que o harness aplica
 `tests/scm.desktop-port.test.ts` (cada entrada do pane consulta a porta desktop) e
 `tests/scm.domain.test.ts` (domínio puro).
 
+**Acabar um ramo de gitflow (2026-12-31).** A paleta, o menu Project, o painel e o grafo chamam o `finishFlow`
+(`application/gitflow-finish.ts`): pede a aprovação com os comandos exactos, audita e só diz o resultado quando o git acabou
+(`MergeResult.done`). Sem `develop` (ou `main`, numa release) recusa; antes criava-o. No desktop é um só trabalho da fila, que
+pára no primeiro passo que falhe ou deixe conflitos: uma release nunca leva a tag sem o merge, e o ramo só se apaga no fim.
+Testes: `tests/scm.gitflow-finish.test.ts`.
+
 ### Git real da r23 F3 (`features/scm/`, `tutor_eval::gitwork`)
 
 O Commit Graph saiu de `features/graph.ts` para `features/scm/` (`domain/refs.ts`, `search.ts`, `activity.ts`,

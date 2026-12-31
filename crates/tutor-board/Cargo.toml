@@ -6,6 +6,7 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+tutor-text = { path = "../tutor-text" }
 serde = { workspace = true }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 rusqlite = { workspace = true }

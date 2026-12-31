@@ -15,7 +15,7 @@ import { bindActions, type ActionEvent, type ActionTable } from "./ui/actions";
 import { commitProjectFile, tauriProjectGateway, writeProjectFile } from "./infrastructure/tauri";
 import { codev, dialog, git, loadMe, notify, openAt, openDiff, openProjectFile, openTab, saveEditor, workspace } from "./infrastructure/legacy-bridge";
 import { problemsScope } from "../../app/problems-scope";
-import type { QuickFilter, Swim, View } from "./domain/board";
+import { viewsFor, type QuickFilter, type Swim, type View } from "./domain/board";
 import { parseError, type Method, type State } from "./domain/types";
 import { parseSprintNow, type Span } from "./domain/team";
 import { drawSprint } from "./ui/sprint-status";
@@ -103,7 +103,9 @@ pairState.onPoker((m) => poker.receive(m), () => poker.sessionChanged());
 
 /** Opens (or focuses) the Project tab. */
 export function openProject(sub?: View): void {
-  if (sub) projectService.setView(sub);
+  /* o Kanban não tem sprints: sem essa vista, abre o quadro */
+  const p = projectService.state().project;
+  if (sub) projectService.setView(sub === "planning" && p && !viewsFor(p.method).includes(sub) ? "board" : sub);
   openTab({ id: "project", title: lb("project"), kind: "project" });
 }
 /* ADR-0014 P4b1: the Tasks pane lists the Project's issues. It reads them here and draws them itself (features/tasks.ts). */

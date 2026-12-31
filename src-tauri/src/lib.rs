@@ -17,6 +17,7 @@ mod acp_tools;
 mod acp_turn;
 mod acp_verify;
 pub mod agent;
+mod agent_turns;
 mod agents;
 mod agents_setup;
 pub mod arch_rules;
@@ -77,8 +78,10 @@ pub mod search;
 mod shell_integration;
 pub mod shellenv;
 pub mod study;
+mod system_terminal;
 pub mod testexec;
 mod vsix;
+mod workflows;
 pub mod workspace;
 mod worktree_resources;
 mod worktree_setup;
@@ -750,6 +753,8 @@ pub fn run() {
             pty::pty_kill,
             pty::pty_shells,
             pty::pty_info,
+            pty::pty_ack,
+            system_terminal::open_system_terminal,
             problems_scan,
             protect_learn,
             llm_policy_status,
@@ -871,6 +876,9 @@ pub fn run() {
             board::project_issue,
             board::project_change_sets,
             board::project_reports,
+            agent_turns::agent_costs,
+            workflows::workflow_load,
+            workflows::workflow_save,
             board::project_sprint,
             board::project_team,
             board::project_audit,

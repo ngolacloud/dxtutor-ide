@@ -37,6 +37,20 @@ linha `#term` fica para o terminal partilhado do PairCode; (3) `features/shortcu
 `termOwnsKey(e)` nos atalhos globais — com o foco no xterm, as teclas são da shell excepto
 a lista curta de `isAppKey` (estilo `commandsToSkipShell` do VS Code).
 
+**O terminal como o do sistema (2026-12-31).** Regras:
+- **A saída** vai pelo `Channel` de cada terminal (`on_data` do `pty_spawn`), em lotes de 5 ms. A vista acusa o que o xterm já
+  desenhou (`pty_ack`); com mais de 384 Ki por desenhar o backend deixa de ler o programa até descer dos 96 Ki. Uma página que
+  não responde atrasa o programa, nunca o pára (`FLOW_STALL`, 1 s).
+- **As teclas** entram numa fila por terminal, escrita por uma thread: a ordem fica e a thread da UI não espera por um programa
+  que não lê. O `pty_write` continua síncrono, só para manter a ordem de chegada.
+- **De quem é cada tecla** decide-se só em `domain/keys.ts` (`terminalKey`). No macOS a IDE fica com as do Cmd e o Ctrl é da
+  shell. A Option escreve os caracteres do teclado; «Option Key as Meta», no menu ▾, muda-o.
+- **No macOS as shells são de login** (como no Terminal), e o histórico do zsh fica no ficheiro da pessoa.
+- **A altura do painel** é de `features/panel-size.ts` (régua, duplo clique, setas); maximizado é a classe `panel-max` do body.
+- **«Abrir no terminal do sistema»** (`src-tauri/src/system_terminal.rs`): só a pasta aberta ou uma dentro dela, programa de uma
+  lista fixa e a pasta como um argumento, sem shell.
+- Um terminal fechado desliga o seu `ResizeObserver`; o programa recebe a medida só quando ela muda e fica 60 ms.
+
 **Problems, Output e Services (2026-12-23).** Tudo assenta na mesma margem (`--gut`), a posição de um problema fica à direita e a
 ferramenta diz-se com o código («cargo check · E0308»). A tabela das portas cabe sempre: é o comando que encurta. O «Down» do
 Compose só existe com serviços a correr. Os textos e os nomes dos separadores vêm de `ui/views-messages.ts` (`nameTabs` no

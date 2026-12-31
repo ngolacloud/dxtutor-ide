@@ -7,7 +7,7 @@ export const CODEV_NOTES_EN: FeatureText = {
   title: "Co-Dev: the assistant writes in the editor and shows who is working",
   summary:
     'When Co-Dev creates or edits code, it writes it in the editor itself: it opens the file, writes only the lines that change, where they belong (the old ones struck through, the new ones appearing), and at the end you accept or reject each change block with the differences in view. Nothing stays in the file without your "Accept".',
-  updated: "2026-12-20",
+  updated: "2026-12-31",
   actions: [
     {
       key: "codev:slash-spec",
@@ -284,6 +284,27 @@ export const CODEV_NOTES_EN: FeatureText = {
       flow: ["`openSettings(category)` opens on the requested category: a key error in the conversation and the welcome steps go straight to the right one. The open category is kept when the page is redrawn."],
       tips: ["Each line says the provider's state (ready, key missing, stopped); open, it says what is left to do. Turning a provider on opens it."],
       limits: ['"Provider for each role" serves for the color and the usage estimate; it does not yet choose the model that answers.'],
+    },
+    {
+      key: "codev:set-cost-preset",
+      title: "Cost and performance of Co-Dev",
+      where: ["Settings › Cost and performance", '"Agents: cost and quality" tab › "Cost and performance settings"'],
+      what: "The parameters that change what Co-Dev spends and how much it works: three profiles (Economy, Balanced, Thorough) and each value on its own. They count for new Co-Dev conversations.",
+      howTo: [
+        'Choose a profile; or change a single value, and the profile becomes "Custom".',
+        "Effort: how much the model thinks before it acts. Lower it for simple tasks.",
+        "Limit per turn: Co-Dev stops before a turn costs more than that.",
+        "Tool output and summary of the conversation: how much is sent again with each request to the model.",
+      ],
+      flow: [
+        "What you choose goes with the conversation when it starts (`Tuning`) and is saved with it: resuming keeps the same values. What you do not choose keeps the original value.",
+        "The limit per turn also counts the sub-agents, and only works with a model whose price is known.",
+      ],
+      tips: [
+        'Change one value at a time and see the effect in "Agents: cost and quality".',
+        "Cutting the tool output nearly always saves, but the agent may have to ask for the part that was cut, and that turn costs more.",
+      ],
+      limits: ["An agent of your account (Claude Code, Codex…) does not use these values: it has its own model and effort, in Settings › Agents."],
     },
     {
       key: "desktop:gateway-settings",

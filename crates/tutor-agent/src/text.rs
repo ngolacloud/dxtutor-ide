@@ -23,6 +23,7 @@ tutor_text::texts! {
     }
     compaction_empty() { en: "compacting the context gave no summary: going on without it", pt: "a compactação do contexto não devolveu um resumo: continua sem ela" }
     compaction_failed(why) { en: "compacting the context failed ({why}): going on without it", pt: "a compactação do contexto falhou ({why}): continua sem ela" }
+    nothing_to_compact() { en: "nothing to compact: the conversation is empty or has just been summarised", pt: "nada para compactar: a conversa está vazia ou acabou de ser resumida" }
     compaction_on_server() {
         en: "this model compacts the context on the server when needed: /compact changes nothing",
         pt: "este modelo compacta o contexto no servidor quando é preciso: /compact não muda nada",

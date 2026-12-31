@@ -556,6 +556,33 @@ const MIGRATIONS: &[&str] = &[
         at      INTEGER NOT NULL,
         issues  INTEGER NOT NULL
     );",
+    // 27 — what each turn of an agent cost and how it ended (`project::turns`, «Cost & quality»): the Co-Dev's and
+    // the ones of the agents of the person's account. The earlier turns are not here: nothing recorded their outcome.
+    "CREATE TABLE agent_turns (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        root        TEXT NOT NULL,
+        at          INTEGER NOT NULL,
+        session     TEXT NOT NULL,
+        issue_key   TEXT,
+        agent       TEXT NOT NULL,
+        model       TEXT NOT NULL,
+        effort      TEXT NOT NULL,
+        mode        TEXT NOT NULL,
+        outcome     TEXT NOT NULL,
+        tokens_in   INTEGER NOT NULL,
+        tokens_out  INTEGER NOT NULL,
+        cache_read  INTEGER NOT NULL,
+        cache_write INTEGER NOT NULL,
+        cost_usd    REAL,
+        cost_source TEXT NOT NULL,
+        accepted    INTEGER NOT NULL,
+        rejected    INTEGER NOT NULL,
+        checks      TEXT NOT NULL,
+        repairs     INTEGER NOT NULL,
+        checkpoint  INTEGER,
+        undone      INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX idx_agent_turns ON agent_turns (root, at);",
 ];
 
 /// The schema version this code expects.
@@ -930,7 +957,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(r, "[]");
-        assert_eq!(SCHEMA_VERSION, 26);
+        assert_eq!(SCHEMA_VERSION, 27);
     }
 
     #[test]

@@ -819,6 +819,28 @@ fn the_pricing_tool_enters_only_pricing_sessions_of_toolset_23() {
 }
 
 #[test]
+fn only_a_workflow_conversation_gets_its_tool() {
+    let spec = StartSpec {
+        workflow: true,
+        ..Default::default()
+    };
+    assert_eq!(session_scopes(&spec), [session::SCOPE_WORKFLOW]);
+    let tool = |v: u32, scopes: &[&str]| -> Option<String> {
+        let meta: SessionMeta = serde_json::from_value(serde_json::json!({
+            "id": "s", "root": "/p", "model": "m", "effort": "high", "system": [],
+            "test_cmd": null, "lint_cmd": null, "compaction": true, "created": 1,
+            "toolset": v, "scopes": scopes,
+        }))
+        .unwrap();
+        session_workflow_tool(&meta, None, None).map(|t| t.name().to_string())
+    };
+    assert_eq!(tool(27, &["workflow"]).as_deref(), Some("workflow_propose"));
+    assert_eq!(tool(27, &["pricing"]), None);
+    // an old session has every scope, but never had this tool
+    assert_eq!(tool(8, &[]), None);
+}
+
+#[test]
 fn backlog_tools_enter_only_backlog_sessions_of_toolset_11() {
     struct T(&'static str);
     impl Tool for T {
@@ -3928,6 +3950,75 @@ fn a_model_that_ends_its_turn_without_a_word_gets_one_more_go_with_a_note() {
     assert!(text.contains("Fiz o teste do PING-3."), "{text}");
     assert!(!text.contains("sem resposta escrita"), "{text}");
     close(&id);
+}
+
+/// Settings › Cost and performance: the limit per turn stops the turn before the next request would pass it.
+#[test]
+fn the_persons_limit_per_turn_stops_it_before_the_next_request() {
+    // $0.20 a request at Opus 5.6's price (the model's name gives the price, whoever serves it)
+    let reads = concat!(
+        r#"{"model":"claude-opus-5-6","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"glob","arguments":{"pattern":"*.rs"}}}]},"done":true,"done_reason":"stop","prompt_eval_count":40000,"eval_count":1}"#,
+        "\n"
+    );
+    let price = tutor_agent::cost::request_cost_usd(
+        "claude-opus-5-6",
+        &tutor_agent::provider::Usage {
+            input_tokens: 40_000,
+            output_tokens: 1,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let ran = |turn_usd: Option<f64>| {
+        let (url, server) = serve_chat(vec![reads, reads, reads, reads]);
+        let (proj, base) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let spec = StartSpec {
+            root: proj.path().display().to_string(),
+            sessions_base: Some(base.path().to_path_buf()),
+            provider: Some("ollama".into()),
+            model: Some("claude-opus-5-6".into()),
+            ollama_host: Some(url),
+            tuning: tutor_agent::session::Tuning {
+                turn_usd,
+                max_requests: Some(5),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let id = start(spec, &key("sk"), None).unwrap();
+        let mut notices = vec![];
+        let _ = send(
+            &id,
+            Some("procura".into()),
+            None,
+            &mut |e| {
+                if let AgentEvent::Notice { text } = e {
+                    notices.push(text);
+                }
+            },
+            &mut |_| {},
+        );
+        close(&id);
+        (notices, server)
+    };
+    let (notices, server) = ran(Some(price * 2.5));
+    assert!(
+        notices
+            .iter()
+            .any(|n| n.contains("stopped before") || n.contains("parei antes")),
+        "{notices:?}"
+    );
+    drop(server); // two requests were enough: the server still waits for the others
+    let (notices, server) = ran(None);
+    assert!(
+        !notices.iter().any(|n| n.contains("stopped before")),
+        "{notices:?}"
+    );
+    assert_eq!(
+        server.join().unwrap().len(),
+        4,
+        "without a limit it goes on"
+    );
 }
 
 /// One NDJSON answer of Ollama that calls `todo_write` with a task in `status`.

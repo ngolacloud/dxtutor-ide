@@ -27,7 +27,7 @@ pub struct Info {
     pub zombie: bool,
 }
 
-pub use system::{command, cwd, info, pids, rss_kb};
+pub use system::{command, cwd, info, name, pids, rss_kb};
 
 #[cfg(target_os = "linux")]
 mod system {
@@ -70,6 +70,12 @@ mod system {
 
     pub fn cwd(pid: u32) -> Option<PathBuf> {
         std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
+    }
+
+    /// The program's name («bash», «cargo»), without its folder or arguments.
+    pub fn name(pid: u32) -> Option<String> {
+        let s = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
+        Some(s.trim().to_string()).filter(|s| !s.is_empty())
     }
 
     /// The command line, its arguments separated by spaces; `[name]` when it has none (a kernel thread).
@@ -143,6 +149,24 @@ mod system {
             .take_while(|c| **c != 0)
             .map(|c| *c as u8)
             .collect()
+    }
+
+    /// The program's name («zsh», «cargo»), without its folder or arguments. Another user's process (a `sudo`)
+    /// only gives its first 15 letters.
+    pub fn name(pid: u32) -> Option<String> {
+        let n = match bsd(pid) {
+            Some(b) => match text(&b.pbi_name) {
+                n if n.is_empty() => text(&b.pbi_comm),
+                n => n,
+            },
+            None => {
+                // SAFETY: `PROC_PIDT_SHORTBSDINFO` fills a `proc_bsdshortinfo`.
+                let b: libc::proc_bsdshortinfo =
+                    unsafe { pidinfo(pid, libc::PROC_PIDT_SHORTBSDINFO) }?;
+                text(&b.pbsi_comm)
+            }
+        };
+        Some(String::from_utf8_lossy(&n).into_owned()).filter(|s| !s.is_empty())
     }
 
     pub fn info(pid: u32) -> Option<Info> {
@@ -258,6 +282,9 @@ mod system {
     pub fn command(_pid: u32) -> Option<String> {
         None
     }
+    pub fn name(_pid: u32) -> Option<String> {
+        None
+    }
     pub fn rss_kb(_pid: u32) -> Option<u64> {
         None
     }
@@ -287,6 +314,10 @@ mod tests {
         assert_eq!(info(pid).unwrap().start, i.start, "the same process");
         assert_eq!(cwd(pid).unwrap(), d.path().canonicalize().unwrap());
         assert_eq!(command(pid).unwrap(), "sleep 30");
+        // (a `sleep` that is a link says what it points to: `gsleep`)
+        assert!(name(pid).unwrap().ends_with("sleep"));
+        // another user's process: init/launchd
+        assert!(!name(1).unwrap().is_empty());
         assert!(rss_kb(pid).unwrap() > 0);
         c.kill().unwrap();
         c.wait().unwrap();
