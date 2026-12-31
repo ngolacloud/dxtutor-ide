@@ -3,7 +3,7 @@
 //! What is said in the moment (an error, a notice, the reason of an approval) is written here in Rust, in a catalogue
 //! per area made with [`texts!`]: each text is a function with its parameters, in English and in Portuguese side by
 //! side. The language is one per process — the interface's, English until the page says otherwise ([`set`]). What is
-//! kept (the activity of a Project) is not said this way: it is stored as a code and rendered by the page.
+//! kept (the activity of a Project) is stored as a code and its parameters, and said when it is read.
 
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};

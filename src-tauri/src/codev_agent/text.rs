@@ -151,6 +151,8 @@ tutor_text::texts! {
 
     // ── the issue ──
     block_failed(key, why) { en: "{key} could not be marked as blocked: {why}", pt: "não foi possível marcar {key} como bloqueada: {why}" }
+    /// Why the issue is blocked: Co-Dev asked and waits.
+    question(q) { en: "question: {q}", pt: "dúvida: {q}" }
     stays_in(state) { en: "it stays in \"{state}\"", pt: "fica em «{state}»" }
     not_in_review(why) {
         en: "the issue did not move to Review ({why}); move it on the board, with a reason if it is an exception",

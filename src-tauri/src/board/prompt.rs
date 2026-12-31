@@ -25,15 +25,7 @@ pub fn issue_prompt_from(
     let detail = st.detail(root, key)?;
     // RF-B07: the error of the last failed test run goes with the next attempt
     let previous_failure = if i.attempts > 0 {
-        detail
-            .activity
-            .iter()
-            .find(|a| a.kind == "tests" && a.note.starts_with("os testes falharam"))
-            .map(|a| {
-                a.note
-                    .trim_start_matches("os testes falharam: ")
-                    .to_string()
-            })
+        detail.activity.iter().find_map(|a| a.failed_tests())
     } else {
         None
     };

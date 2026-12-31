@@ -77,7 +77,7 @@ export const PROJECT_NOTES: FeatureNotes = {
       howTo: ["Abre a issue.", "Marca cada item da Definition of Ready que a issue já cumpre.", "Marca «A person approves the start» quando a lista «Still missing» ficar vazia."],
       flow: [
         "A caixa manda `update_issue` com `dor_done` (uma marca por item, coluna `issues.dor_done`, migração 17).",
-        "A prontidão (`readiness`) junta às verificações fixas um «DoR: «item»» por cada item por marcar; o «Ready» só se aprova sem nada em falta.",
+        "A prontidão (`readiness`) junta às verificações fixas um «DoR: \"item\"» por cada item por marcar; o «Ready» só se aprova sem nada em falta.",
         "Um item acrescentado depois de a issue estar Ready faz a saída de To Do pedir um motivo (Scrum e XP).",
       ],
       limits: ["As marcas são por posição: reordenar a lista nas definições muda a que item cada marca corresponde (o mesmo que na DoD)."],
@@ -95,7 +95,7 @@ export const PROJECT_NOTES: FeatureNotes = {
       ],
       flow: [
         "O `project_apply` verifica `capacity_rule` em `plan_issue`, `create_issue` com sprint e `update_issue` com pontos: soma os pontos da sprint e recusa (`capacity`, ultrapassável) só quando a mudança acrescenta pontos e passa a capacidade.",
-        "Com `reason`, a mudança faz-se e fica uma entrada `override` com «excepção (capacity): motivo» na actividade.",
+        "Com `reason`, a mudança faz-se e fica uma entrada `override` com «excepção (capacity): motivo» na actividade, na língua da interface.",
       ],
       limits: [
         "Uma issue sem estimativa não conta pontos.",

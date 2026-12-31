@@ -163,7 +163,7 @@ pub(super) fn settle_flow(s: &Session, verified: &[Check], emit: &dyn Fn(AgentEv
         });
         let issue = s.issue_key.lock().unwrap().clone();
         if let Some(k) = &issue {
-            let blocked = format!("dúvida: {q}");
+            let blocked = text::question(&q);
             if let Err(e) =
                 apply(serde_json::json!({"op": "update_issue", "key": k, "blocked": blocked}))
             {

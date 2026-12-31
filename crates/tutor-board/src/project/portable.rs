@@ -69,7 +69,7 @@ pub(super) const LOCAL_TABLES: [&str; 21] = [
 ];
 
 /// The columns that hold JSON: they go as JSON, not as text with quotes inside.
-const JSON_COLUMNS: [&str; 10] = [
+const JSON_COLUMNS: [&str; 11] = [
     "wip",
     "dor",
     "dod",
@@ -80,6 +80,7 @@ const JSON_COLUMNS: [&str; 10] = [
     "deps",
     "requirements",
     "functional_criteria",
+    "said",
 ];
 
 fn bad(m: impl Into<String>) -> ProjectError {

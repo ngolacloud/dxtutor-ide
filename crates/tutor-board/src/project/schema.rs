@@ -556,6 +556,9 @@ const MIGRATIONS: &[&str] = &[
         at      INTEGER NOT NULL,
         issues  INTEGER NOT NULL
     );",
+    // 27 — ADR-0023 T4: what the activity says, as codes and parameters (JSON, `said::Said`); the note keeps the
+    // sentence in English. `NULL`: plain text, and the rows that exist, which stay as they were written.
+    "ALTER TABLE activity ADD COLUMN said TEXT;",
 ];
 
 /// The schema version this code expects.
@@ -930,7 +933,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(r, "[]");
-        assert_eq!(SCHEMA_VERSION, 26);
+        assert_eq!(SCHEMA_VERSION, 27);
     }
 
     #[test]

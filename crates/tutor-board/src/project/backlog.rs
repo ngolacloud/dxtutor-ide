@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     capacity_rule, err, insert_issue, is_gwt, json, log, read_project, readiness, record_scope, Op,
-    Project, ProjectError, ProjectStore, DOR_ITEM, KINDS, METHODS, PRIORITIES,
+    Project, ProjectError, ProjectStore, Said, DOR_ITEM, KINDS, METHODS, PRIORITIES,
 };
 
 /// Where the draft lives, inside the project folder.
@@ -593,7 +593,7 @@ fn description_of(i: &DraftIssue, lang: &str) -> String {
 }
 
 /// The evidence in words: in the description of an issue already built and in its `imported` activity.
-fn evidence_text(e: &Evidence, lang: &str) -> String {
+pub(super) fn evidence_text(e: &Evidence, lang: &str) -> String {
     let (head, files, tests, none) = if lang == "pt" {
         ("Já construída", "ficheiros", "testes", "nenhum")
     } else {
@@ -705,7 +705,7 @@ impl ProjectStore {
             let sprint = sprint_of.get(r).copied();
             if let Some(s) = sprint {
                 if let Some(e) = capacity_rule(&tx, root, s, "", 0, i.points)? {
-                    return Err(e);
+                    return Err(e.error());
                 }
             }
             let key = insert_issue(
@@ -775,13 +775,10 @@ impl ProjectStore {
                     "UPDATE issues SET dod_done = ?3 WHERE root = ?1 AND key = ?2",
                     params![root, key, json(&vec![true; dod_items])],
                 )?;
-                let note = format!(
-                    "importada como já feita, a partir do backlog — {}",
-                    evidence_text(e, "pt")
-                );
-                super::do_move(
-                    &tx, root, actor, now, key, "todo", "done", "imported", &note,
-                )?;
+                let note = vec![Said::ImportedDone {
+                    evidence: e.clone(),
+                }];
+                super::do_move(&tx, root, actor, now, key, "todo", "done", "imported", note)?;
                 imported.push(key.clone());
             }
         }
@@ -891,7 +888,7 @@ fn mark_ready(
         "edited",
         None,
         None,
-        "pronta (DoR) — aprovada ao criar o Project a partir do backlog",
+        Said::ReadyFromBacklog,
     )?;
     Ok(())
 }
@@ -1378,7 +1375,7 @@ mod tests {
         assert_eq!(moved.1, "todo");
         assert!(moved
             .2
-            .starts_with("importada como já feita, a partir do backlog — Já construída"));
+            .starts_with("imported as already done, from the backlog — Already built"));
         // the cycle time measures only what was worked here
         let r = s.reports("/w", now + DAY).unwrap();
         assert!(r.cycle.is_empty(), "{:?}", r.cycle);

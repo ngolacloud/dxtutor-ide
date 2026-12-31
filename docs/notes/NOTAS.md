@@ -1610,7 +1610,7 @@ Os itens da Definition of Ready que o projecto escreveu nas definições aparece
 **Fluxo (por dentro)**
 
 1. A caixa manda `update_issue` com `dor_done` (uma marca por item, coluna `issues.dor_done`, migração 17).
-2. A prontidão (`readiness`) junta às verificações fixas um «DoR: «item»» por cada item por marcar; o «Ready» só se aprova sem nada em falta.
+2. A prontidão (`readiness`) junta às verificações fixas um «DoR: "item"» por cada item por marcar; o «Ready» só se aprova sem nada em falta.
 3. Um item acrescentado depois de a issue estar Ready faz a saída de To Do pedir um motivo (Scrum e XP).
 
 **Limites**
@@ -1634,7 +1634,7 @@ Em Scrum, XP e Scrum + XP a capacidade da sprint é uma regra: planear uma issue
 **Fluxo (por dentro)**
 
 1. O `project_apply` verifica `capacity_rule` em `plan_issue`, `create_issue` com sprint e `update_issue` com pontos: soma os pontos da sprint e recusa (`capacity`, ultrapassável) só quando a mudança acrescenta pontos e passa a capacidade.
-2. Com `reason`, a mudança faz-se e fica uma entrada `override` com «excepção (capacity): motivo» na actividade.
+2. Com `reason`, a mudança faz-se e fica uma entrada `override` com «excepção (capacity): motivo» na actividade, na língua da interface.
 
 **Limites**
 

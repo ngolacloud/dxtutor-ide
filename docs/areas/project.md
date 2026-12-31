@@ -103,6 +103,13 @@ o mesmo nome substitui-as) e duas ferramentas do anfitrião (`src-tauri/src/back
 As regras vivem no Rust: `tutor_board::project::methods` (puro: defaults por método, a mudança de método,
 `is_test_change`) e o `move_check`/`capacity_rule`/`tdd_gap` do `project/mod.rs`. Toda a regra é ultrapassável com
 um motivo, gravado como `override` («excepção (código): motivo») na actividade da issue.
+- **O que a actividade diz é código, não frase** (ADR-0023 T4): `project/said.rs` (`Said`, os textos en/pt ao lado). O `log`
+  recebe um `Said` (ou texto simples, para o que uma pessoa escreveu e o que não tem língua); a coluna `activity.said`
+  (migração 27) guarda os códigos em JSON e a `note` a frase em inglês, para uma app antiga; o `detail` diz a nota na
+  língua da interface. Um nome de `Said` fica gravado: nunca se muda, só se acrescentam. Código nenhum lê a nota: um teste
+  que falhou é `Activity::failed_tests` (que ainda reconhece as notas antigas em português). As recusas das regras são os
+  mesmos `Said` (`Broken`). Testes: `cargo test -p tutor-board said::`, `the_activity_is_read_`, `the_reports_count_`, e o
+  passo `project` do auto-teste.
 - **Método:** escolher um aplica os seus valores (iteração, WIP de `progress`/`review`/`accept`, sugestões de DoR/DoD,
   na língua pedida) SÓ onde a definição ainda é a do método anterior (uma DoR/DoD vazia nunca é do utilizador). O
   `project_method_preview` (só leitura) mostra o que muda e o que fica; o `settings` com `method` aplica a mesma
