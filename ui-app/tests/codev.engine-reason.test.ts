@@ -127,6 +127,30 @@ describe("engine reason: na app, no browser", () => {
     expect(document.getElementById("ag-msgs")!.textContent).not.toContain("need the desktop app");
   });
 
+  it("sem pasta na app, o /reverse pede que a abras e não cria nenhuma; o /spec continua a poder criá-la", async () => {
+    const { agentGateway } = await import("../src/features/codev/infrastructure/agent-gateway");
+    const { autoProjectGateway } = await import("../src/features/codev/infrastructure/auto-project");
+    const missing = vi.spyOn(agentGateway, "missing").mockReturnValue("folder");
+    const intent = vi.spyOn(autoProjectGateway, "intent").mockResolvedValue({ project: true, name: "p", source: "guess" });
+    const create = vi.spyOn(autoProjectGateway, "create").mockRejectedValue(new Error("nada se cria no teste"));
+    try {
+      const { handlePrompt } = await import("../src/features/codev");
+      handlePrompt("/reverse a facturação");
+      await vi.runAllTimersAsync();
+      expect(create).not.toHaveBeenCalled();
+      expect(intent).not.toHaveBeenCalled();
+      expect(reasons()).toHaveLength(1);
+      expect(reasons()[0].textContent).toContain("/reverse runs in the Co-Dev with tools.");
+      expect(reasons()[0].querySelector('[data-action="engine-fix"][data-on="folder"]')).not.toBeNull();
+      expect(store().agentStore.sampler).not.toHaveBeenCalled();
+      handlePrompt("/spec uma loja");
+      await vi.runAllTimersAsync();
+      expect(create).toHaveBeenCalledTimes(1);
+    } finally {
+      missing.mockRestore(); intent.mockRestore(); create.mockRestore();
+    }
+  });
+
   it("the commands with two names reach the same place with either one", async () => {
     const all = ["/plan pages", "/plano páginas", "/revert", "/reverter", "/resume", "/retomar", "/commands", "/comandos"];
     const { handlePrompt } = await import("../src/features/codev");

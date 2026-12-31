@@ -88,7 +88,7 @@ function checkpointsSection(st: HarnessState, now: number): string {
           }</div>`,
         )
         .join("")
-    : empty(tr("noCheckpoints"));
+    : empty(st.noRewind ? esc(st.noRewind) : tr("noCheckpoints"));
   return sec(tr("checkpoints"), list);
 }
 

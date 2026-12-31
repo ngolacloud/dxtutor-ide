@@ -53,6 +53,10 @@ export const CODEV_ACP_MESSAGES = {
     rolesNote: "Applies to new conversations and reviews. /backlog, /project, /debug and /pricing follow the Coder. Only the reviews the autonomy asks for stay on the model with an API key.",
     acpNoImages: "{label} does not take images: the message went without them.",
     acpNotKept: "This conversation cannot be resumed later: the list could not be saved ({error}).",
+    acpNoRewind: "Conversations on {label} have no dxtutor checkpoints. To undo what it changed, open Source Control and discard the files, or press Ctrl+Z in the editor on a block you accepted.",
+    acpPlanRefused: "Plan mode: {label} tried to change {path} and it was refused. Nothing changes until you approve the plan.",
+    acpPlanCommand: "Plan mode: {label} wanted to run `{command}` and it was refused, because it may change something. Commands that only read still ask you.",
+    acpPlanAsk: "Nothing changes until you approve the plan",
     speakerAgent: "{name} · agent",
   },
   ptAO: {
@@ -105,6 +109,10 @@ export const CODEV_ACP_MESSAGES = {
     rolesNote: "Vale para as conversas e as revisões novas. O /backlog, o /project, o /debug e o /pricing seguem o Coder. Só as revisões que a autonomia pede ficam no modelo com chave de API.",
     acpNoImages: "O {label} não aceita imagens: a mensagem foi sem elas.",
     acpNotKept: "Esta conversa não se poderá retomar: não foi possível guardar a lista ({error}).",
+    acpNoRewind: "As conversas no {label} não têm pontos de restauro do dxtutor. Para desfazer o que ele mudou, abre o Source Control e descarta os ficheiros, ou carrega em Ctrl+Z no editor num bloco que aceitaste.",
+    acpPlanRefused: "Modo Plano: o {label} tentou mudar {path} e foi recusado. Nada muda até aprovares o plano.",
+    acpPlanCommand: "Modo Plano: o {label} quis correr `{command}` e foi recusado, porque pode mudar alguma coisa. Os comandos que só lêem continuam a perguntar-te.",
+    acpPlanAsk: "Nada muda até aprovares o plano",
     speakerAgent: "{name} · agente",
   },
 } satisfies Messages<string>;

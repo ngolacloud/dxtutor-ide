@@ -919,6 +919,13 @@ const chat = async (q: string, images?: AgentImage[]): Promise<void> => {
     return;
   }
   if (!c.available() && onlyFolderMissing()) {
+    // `/reverse`, `/compact`, `/mcp` come this way: with no folder there is nothing for them to work on, and none is made
+    if (!mayCreateFolder(q)) {
+      userBubble(q);
+      notice.first("folder");
+      chatCard("co-dev", engineReasonHtml(reasonT, "folder", { ...reasonParams(), command: q.trim().split(/\s/)[0] }));
+      return;
+    }
     const r = await autoProject.prepare(q, { showUser: true });
     if (r.kind === "opened") {
       aside.take(q); // already in the history
