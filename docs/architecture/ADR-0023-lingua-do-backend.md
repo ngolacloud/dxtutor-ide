@@ -28,7 +28,7 @@ separação foi feita por ficheiro e serve para dimensionar o trabalho; cada fat
 Três factos condicionam a solução:
 
 - **Há código que lê o texto português.** O relatório do Project conta uma falha dos testes quando a nota da actividade começa por
-  «os testes falharam» (`tutor-board`, `project/reports.rs`), e a avaliação dos cursos procura «sem sandbox» num aviso
+  «os testes falharam» (`tutor-board`, `project/reports.rs`), e a medição do Co-Dev (`evals/`) procura «sem sandbox» num aviso
   (`src-tauri/src/eval.rs`). A página já traduz três razões por expressão regular
   (`reviewReason`, em `agent-chat.ts`). Traduzir sem tratar isto estraga as métricas sem erro nenhum.
 - **O registo de actividade fica gravado** e viaja no ficheiro do quadro, que a equipa partilha. Se for gravado como frase, fica
