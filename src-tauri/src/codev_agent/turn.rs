@@ -28,7 +28,7 @@ pub fn send_with_images(
 ) -> Result<TurnOutcome, String> {
     let s = get(id)?;
     if s.busy.swap(true, Ordering::SeqCst) {
-        return Err("a sessão já está a correr um turno".into());
+        return Err(text::turn_running());
     }
     // H5d: the project's prompt_submit hooks see the request before anything else (an issue is not started, the
     // model is not asked): exit 2 refuses it; their output goes with it as an operator note
@@ -44,7 +44,7 @@ pub fn send_with_images(
             match outcome {
                 tutor_agent::hooks::PromptOutcome::Block(why) => {
                     (*on_event)(AgentEvent::Notice {
-                        text: format!("um hook do projecto recusou este pedido: {why}"),
+                        text: text::refused_by_hook(why),
                     });
                     let outcome = TurnOutcome::Done { truncated: false };
                     (*on_event)(AgentEvent::Done {
@@ -115,19 +115,14 @@ pub fn send_with_images(
             match issue {
                 Some(i) if !i.missing.is_empty() => {
                     (*on_event)(AgentEvent::Notice {
-                        text: format!(
-                            "{k} ainda não está Ready (falta: {}): as acções deste pedido ficam bloqueadas.",
-                            i.missing.join("; ")
-                        ),
+                        text: text::not_ready(k, i.missing.join("; ")),
                     });
                     o = None;
                 }
                 Some(_) if started.is_err() => {
                     let why = started.err().unwrap_or_default();
                     (*on_event)(AgentEvent::Notice {
-                        text: format!(
-                            "{k} não passou a Em curso ({why}): as acções deste pedido ficam bloqueadas. Move-a no quadro — com um motivo, se for uma excepção — e pede de novo."
-                        ),
+                        text: text::not_started(k, why),
                     });
                     o = None;
                 }
@@ -175,9 +170,10 @@ pub fn send_with_images(
         if let Some(b) = &budget {
             if b.left() <= 0.0 {
                 s.busy.store(false, Ordering::SeqCst);
-                return Err(format!(
-                    "O orçamento de {} está esgotado (${:.2} de ${:.2}): aumenta-o para o Co-Dev continuar.",
-                    b.label, b.spent, b.limit
+                return Err(text::budget_spent(
+                    &b.label,
+                    format!("{:.2}", b.spent),
+                    format!("{:.2}", b.limit),
                 ));
             }
         }
@@ -384,7 +380,7 @@ pub fn send_with_images(
                 .get(&call.id)
                 .cloned()
                 .unwrap_or_default();
-            notify_hooks(&session, format!("o Co-Dev espera que revejas: {reason}"));
+            notify_hooks(&session, text::waits_review(&reason));
             emit(AgentEvent::HunkReview {
                 call: call.id.clone(),
                 hunks: call.hunks.clone(),
@@ -416,10 +412,7 @@ pub fn send_with_images(
             .lock()
             .unwrap()
             .insert(call.id.clone(), (tx, suggested_rule.clone()));
-        notify_hooks(
-            &session,
-            format!("o Co-Dev espera pela tua decisão ({}): {reason}", call.name),
-        );
+        notify_hooks(&session, text::waits_decision(&call.name, &reason));
         on_approval(&ApprovalRequest {
             call: call.clone(),
             reason,
@@ -559,7 +552,7 @@ pub fn send_with_images(
     let mut t = s.transcript.lock().unwrap();
     turn_start.set(t.len());
     *turn_log.borrow_mut() = Some(tutor_agent::report::TurnLog::new(
-        text.as_deref().unwrap_or("(repetição do último pedido)"),
+        text.as_deref().unwrap_or(&text::last_request_again()),
         now_ms() as u64,
     ));
     // H7: an MCP prompt of the session (`/mcp__<server>__<prompt> args`), asked of its server once
@@ -600,10 +593,7 @@ pub fn send_with_images(
             // integridade retém não se expande (o do IDE com o mesmo nome, se houver, sim): a pessoa sabe porquê
             if let Some(name) = withheld_command(&s.project_root, &q) {
                 emit(AgentEvent::Notice {
-                    text: format!(
-                        "o comando /{name} do projecto tem achados altos na análise de integridade e não foi usado \
-                         até confiares nele (separador «Co-Dev run» ou /comandos)"
-                    ),
+                    text: text::command_withheld(name),
                 });
             }
             // H7: an MCP prompt of the session (`/mcp__<server>__<prompt> args`) is the request
@@ -771,7 +761,7 @@ pub fn send_with_images(
         if s.checks.is_empty() {
             if !s.told_no_checks.swap(true, Ordering::SeqCst) {
                 emit(AgentEvent::Notice {
-                    text: "Sem testes nem lint detectados neste projecto: as alterações ficaram por verificar.".into(),
+                    text: text::no_checks(),
                 });
             }
             break;
@@ -827,7 +817,7 @@ pub fn send_with_images(
                     ok: false,
                     summary: match decision {
                         Decision::Deny(_, why) => why,
-                        _ => "não correu".into(),
+                        _ => text::did_not_run(),
                     },
                     restored: vec![],
                     unfinished: true,
@@ -982,10 +972,7 @@ pub fn send_with_images(
     let late = s.agent.take_inbox();
     if !late.is_empty() {
         emit(AgentEvent::Notice {
-            text: format!(
-                "o turno acabou antes de ler: «{}» — envia-o outra vez",
-                late.join(" · ")
-            ),
+            text: text::message_too_late(late.join(" · ")),
         });
     }
     if let Some(done) = held_done.take() {

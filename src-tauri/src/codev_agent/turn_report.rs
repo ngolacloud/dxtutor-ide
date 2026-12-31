@@ -37,7 +37,7 @@ pub(super) fn report_turn(
         });
         if let Err(e) = r {
             emit(AgentEvent::Notice {
-                text: format!("não foi possível guardar o relatório do turno: {e}"),
+                text: text::report_not_saved(e),
             });
         }
     }
@@ -89,13 +89,10 @@ pub(super) fn validate(s: &Session, turn: AutoTurn, emit: &dyn Fn(AgentEvent)) {
         emit(AgentEvent::Notice {
             text: if turn.repairs > 0 {
                 *s.flow.finished.lock().unwrap() = None;
-                "Auto: paraste enquanto o Co-Dev corrigia o que as alterações partiram; ficam no disco e os testes ou o \
-                 lint podem estar a falhar (podes voltar ao checkpoint do turno)."
+                text::stopped_while_fixing()
             } else {
-                "Auto: a validação não correu porque paraste o turno; as alterações provisórias \
-                 ficam no disco (podes voltar ao checkpoint do turno)."
-            }
-            .into(),
+                text::stopped_unvalidated()
+            },
         });
         return;
     }
@@ -122,14 +119,11 @@ pub(super) fn validate(s: &Session, turn: AutoTurn, emit: &dyn Fn(AgentEvent)) {
     let mut what = said(&broken);
     if turn.repairs > 0 {
         let n = turn.repairs;
-        what.push_str(&format!(
-            ", depois de {n} tentativa{} de correcção",
-            if n == 1 { "" } else { "s" }
-        ));
+        what = text::after_attempts(&what, n);
     }
     let restored = match (turn.checkpoint, s.agent.checkpoints.as_ref()) {
         (Some(cp), Some(cps)) => cps.restore(cp),
-        _ => Err("este turno não tem checkpoint".to_string()),
+        _ => Err(text::no_turn_checkpoint()),
     };
     // the work the agent called finished is not there any more, or does not pass: the issue does not go to Review
     let unfinished = s.flow.finished.lock().unwrap().take().is_some();
@@ -138,7 +132,7 @@ pub(super) fn validate(s: &Session, turn: AutoTurn, emit: &dyn Fn(AgentEvent)) {
             emit(AgentEvent::HunkRejected {
                 hunk: hunk.clone(),
                 by: RejectedBy::Validation,
-                reason: format!("a validação falhou: {what}"),
+                reason: text::validation_failed(&what),
             });
         }
     }
@@ -150,14 +144,14 @@ pub(super) fn validate(s: &Session, turn: AutoTurn, emit: &dyn Fn(AgentEvent)) {
     });
     let (human, model) = match restored {
         Ok(_) => (
-            format!("Auto: a validação falhou ({what}); os ficheiros voltaram ao estado de antes do turno."),
+            text::validation_undone(&what),
             format!(
                 "A validação automática falhou depois das tuas alterações ({what}) e os ficheiros \
                  foram repostos como estavam antes do turno: volta a lê-los antes de continuar."
             ),
         ),
         Err(e) => (
-            format!("Auto: a validação falhou ({what}) e não foi possível repor os ficheiros: {e}. Revê as alterações."),
+            text::validation_kept(&what, e),
             format!(
                 "A validação automática falhou depois das tuas alterações ({what}); as alterações \
                  continuam no disco."
@@ -167,8 +161,7 @@ pub(super) fn validate(s: &Session, turn: AutoTurn, emit: &dyn Fn(AgentEvent)) {
     emit(AgentEvent::Notice { text: human });
     if unfinished {
         emit(AgentEvent::Notice {
-            text: "A issue não foi dada como acabada: o trabalho dela não passou na validação."
-                .into(),
+            text: text::issue_not_done(),
         });
     }
     s.notes.lock().unwrap().push(model);

@@ -11,6 +11,7 @@
 //! ignora `options`, e sem `num_ctx` o Ollama usa o contexto pequeno por omissão e corta o
 //! início do prompt em silêncio (o system prompt e as ferramentas!) — respostas sem sentido.
 
+use crate::text;
 use std::collections::BTreeMap;
 use std::io::BufRead;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -350,7 +351,7 @@ impl OllamaLines {
             return Ok(None);
         }
         let v: Value = serde_json::from_str(line)
-            .map_err(|e| ProviderError::Protocol(format!("linha do Ollama não é JSON ({e})")))?;
+            .map_err(|e| ProviderError::Protocol(text::not_json("Ollama", e)))?;
         if let Some(e) = v.get("error").filter(|e| !e.is_null()) {
             return Err(ProviderError::Stream {
                 kind: "error".into(),
@@ -410,7 +411,7 @@ pub fn parse_ollama_stream<I: IntoIterator<Item = std::io::Result<String>>>(
     let mut tr = OllamaLines::default();
     let mut acc = Accumulator::default();
     for line in lines {
-        let line = line.map_err(|e| ProviderError::Transport(format!("leitura do stream: {e}")))?;
+        let line = line.map_err(|e| ProviderError::Transport(text::stream_read(e)))?;
         if let Some(chunk) = tr.translate(&line)? {
             acc.on_data(&chunk, emit)?;
         }
@@ -442,7 +443,7 @@ impl Accumulator {
             return Ok(());
         }
         let v: Value = serde_json::from_str(data)
-            .map_err(|e| ProviderError::Protocol(format!("chunk não é JSON ({e})")))?;
+            .map_err(|e| ProviderError::Protocol(text::not_json("chunk", e)))?;
         let go = |ok: bool| {
             if ok {
                 Ok(())
@@ -539,9 +540,7 @@ impl Accumulator {
 
     pub fn finish(self) -> Result<Response, ProviderError> {
         let Some(finish) = self.finish else {
-            return Err(ProviderError::Protocol(
-                "o stream terminou antes do fim da resposta (sem finish_reason)".into(),
-            ));
+            return Err(ProviderError::Protocol(text::cut_stream("finish_reason")));
         };
         let mut content = vec![];
         if !self.text.is_empty() {
@@ -600,7 +599,7 @@ pub fn parse_stream<I: IntoIterator<Item = std::io::Result<String>>>(
     let mut sse = SseLines::default();
     let mut acc = Accumulator::default();
     for line in lines {
-        let line = line.map_err(|e| ProviderError::Transport(format!("leitura do stream: {e}")))?;
+        let line = line.map_err(|e| ProviderError::Transport(text::stream_read(e)))?;
         if let Some(data) = sse.push_line(&line) {
             acc.on_data(&data, emit)?;
         }

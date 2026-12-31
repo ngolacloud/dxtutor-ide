@@ -7,6 +7,7 @@
 
 pub mod sse;
 
+use crate::text;
 use std::io::BufRead;
 use std::sync::Arc;
 use std::time::Duration;
@@ -91,9 +92,7 @@ pub fn body(req: &Request) -> Result<Value, ProviderError> {
         .first()
         .ok_or_else(|| ProviderError::InvalidRequest("conversa vazia".into()))?;
     if first.role != Role::User {
-        return Err(ProviderError::InvalidRequest(
-            "a primeira mensagem tem de ser do utilizador".into(),
-        ));
+        return Err(ProviderError::InvalidRequest(text::first_not_user()));
     }
     let wire = wire_messages(&req.messages);
     // mensagens `system` a meio: depois de uma do utilizador, e últimas ou seguidas do assistente
@@ -102,23 +101,19 @@ pub fn body(req: &Request) -> Result<Value, ProviderError> {
             continue;
         }
         if i == 0 || wire[i - 1].0 != Role::User {
-            return Err(ProviderError::InvalidRequest(
-                "uma mensagem system tem de vir depois de uma do utilizador".into(),
-            ));
+            return Err(ProviderError::InvalidRequest(text::system_after_user()));
         }
         if wire.get(i + 1).is_some_and(|n| n.0 != Role::Assistant) {
             return Err(ProviderError::InvalidRequest(
-                "uma mensagem system tem de ser a última ou ser seguida do assistente".into(),
+                text::system_before_assistant(),
             ));
         }
     }
     if !req.resume_paused && req.messages.last().map(|m| m.role) == Some(Role::Assistant) {
-        return Err(ProviderError::InvalidRequest(
-            "a última mensagem é do assistente (prefill): os modelos actuais respondem 400".into(),
-        ));
+        return Err(ProviderError::InvalidRequest(text::prefill()));
     }
     if req.model.trim().is_empty() {
-        return Err(ProviderError::InvalidRequest("modelo em falta".into()));
+        return Err(ProviderError::InvalidRequest(text::no_model()));
     }
 
     let mut b = json!({

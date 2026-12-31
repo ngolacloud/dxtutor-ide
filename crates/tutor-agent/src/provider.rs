@@ -1,5 +1,6 @@
 //! O contrato de um provedor de modelos: um pedido, um stream de eventos, uma resposta.
 
+use crate::text;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -271,18 +272,18 @@ pub enum ProviderError {
 impl fmt::Display for ProviderError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ProviderError::InvalidRequest(m) => write!(f, "pedido inválido: {m}"),
+            ProviderError::InvalidRequest(m) => f.write_str(&text::invalid_request(m)),
             ProviderError::Http {
                 status,
                 kind,
                 message,
             } => write!(f, "HTTP {status} ({kind}): {message}"),
-            ProviderError::Transport(m) => write!(f, "sem ligação ao provedor: {m}"),
+            ProviderError::Transport(m) => f.write_str(&text::no_connection(m)),
             ProviderError::Stream { kind, message } => {
-                write!(f, "erro a meio da resposta ({kind}): {message}")
+                f.write_str(&text::stream_error(kind, message))
             }
-            ProviderError::Protocol(m) => write!(f, "resposta mal formada: {m}"),
-            ProviderError::Cancelled => write!(f, "cancelado"),
+            ProviderError::Protocol(m) => f.write_str(&text::malformed(m)),
+            ProviderError::Cancelled => f.write_str(&text::cancelled()),
         }
     }
 }

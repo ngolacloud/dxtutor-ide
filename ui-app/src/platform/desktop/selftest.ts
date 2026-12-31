@@ -416,6 +416,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (missing.length || want.length < 46 || found !== M.gitSwitchBranch || !search || out.runKey !== "Ctrl+F5" || out.runAndDebug !== 1) throw new Error("palette texts: " + JSON.stringify(out));
     return out;
   });
+  /* ADR-0023: um erro que nasce no Rust chega na língua da interface (uma sessão que não existe: nada muda) */
+  await step("backendLanguage", async () => {
+    const said = await invoke("codev_agent_rewind", { sessionId: "selftest-none", checkpoint: 1, conversation: false }).then(() => "no error", String);
+    const want = currentLocale() === "ptAO" ? "sessão desconhecida: selftest-none" : "unknown session: selftest-none";
+    if (said !== want) throw new Error(`the backend said «${said}» (wanted «${want}»)`);
+    return { locale: currentLocale(), said };
+  });
   /* ADR-0011 C2f: o compositor do Co-Dev nasce com os textos do catálogo na língua guardada (monta-se quando o módulo
      avalia, antes do arranque), e o «/» filtra pelo texto que se vê. Abre e fecha o menu; não envia nada. */
   await step("composerTexts", () => {

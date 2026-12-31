@@ -13,6 +13,7 @@
 //! Ficam fora do repositório (`~/.config/dxtutor/sessions/<projecto>/`) e só legíveis
 //! pelo dono: contêm código e conversa.
 
+use crate::text;
 use std::fs::OpenOptions;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -249,7 +250,7 @@ fn valid_id(id: &str) -> bool {
 /// O ficheiro de uma sessão (recusa ids com caminhos: o id vem da UI).
 pub fn session_path(dir: &Path, id: &str) -> Result<PathBuf, String> {
     if !valid_id(id) {
-        return Err(format!("id de sessão inválido: {id}"));
+        return Err(text::bad_session_id(id));
     }
     Ok(dir.join(format!("{id}.jsonl")))
 }
@@ -322,7 +323,7 @@ impl SessionLog {
     /// continuar a acrescentar.
     pub fn open(dir: &Path, id: &str) -> Result<(SessionMeta, Transcript, Self), String> {
         let path = session_path(dir, id)?;
-        let f = std::fs::File::open(&path).map_err(|e| format!("sessão {id}: {e}"))?;
+        let f = std::fs::File::open(&path).map_err(|e| text::session_error(id, e))?;
         let mut meta = None;
         let mut t = Transcript::new();
         for (n, line) in BufReader::new(f).lines().enumerate() {
@@ -333,17 +334,12 @@ impl SessionLog {
             match serde_json::from_str::<Line>(&line) {
                 Ok(Line::Meta { meta: m }) if n == 0 => meta = Some(*m),
                 Ok(Line::Message { message }) => t.push(message),
-                Ok(Line::Meta { .. }) => {
-                    return Err(format!(
-                        "sessão {id}: cabeçalho fora do sítio (linha {})",
-                        n + 1
-                    ))
-                }
+                Ok(Line::Meta { .. }) => return Err(text::session_header_misplaced(id, n + 1)),
                 // uma última linha cortada (o processo morreu a meio da escrita) não estraga o resto
                 Err(_) => break,
             }
         }
-        let meta = meta.ok_or_else(|| format!("sessão {id}: sem cabeçalho"))?;
+        let meta = meta.ok_or_else(|| text::session_no_header(id))?;
         let persisted = t.len();
         Ok((
             meta.clone(),
@@ -443,7 +439,7 @@ pub fn list(dir: &Path) -> Vec<SessionSummary> {
                 .iter()
                 .find(|m| m.role == Role::User && !m.text().trim().is_empty())
                 .map(|m| m.text().chars().take(80).collect::<String>())
-                .unwrap_or_else(|| "(sem mensagens)".into());
+                .unwrap_or_else(text::no_messages);
             Some(SessionSummary {
                 id,
                 title,

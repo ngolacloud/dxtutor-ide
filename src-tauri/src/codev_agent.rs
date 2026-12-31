@@ -195,7 +195,7 @@ pub(crate) fn session_sandbox(
     let mut cfg = match SandboxConfig::load(work_root) {
         Ok(c) => c.unwrap_or_default(),
         Err(e) => {
-            notes.push(format!("{e} — a sandbox fica com as regras por omissão"));
+            notes.push(text::sandbox_defaults(e));
             SandboxConfig::default()
         }
     };
@@ -208,9 +208,7 @@ pub(crate) fn session_sandbox(
                 || std::fs::read(root.join(CONFIG_FILE)).ok()
                     == std::fs::read(work_root.join(CONFIG_FILE)).ok());
         if !trusted {
-            notes.push(format!(
-                "o {CONFIG_FILE} do projecto afrouxa a sandbox (rede, desligar ou pastas de fora) e ainda não o confiaste — vale a sandbox por omissão; vê /comandos"
-            ));
+            notes.push(text::sandbox_untrusted(CONFIG_FILE));
             cfg = SandboxConfig {
                 writable: cfg
                     .writable
@@ -226,7 +224,7 @@ pub(crate) fn session_sandbox(
         *web_domains = cfg.allow_domains.clone();
     }
     if cfg.enabled == Some(false) {
-        notes.push(format!("sandbox desligada pelo {CONFIG_FILE} do projecto (confiado): os comandos correm sem ela"));
+        notes.push(text::sandbox_off(CONFIG_FILE));
         return (None, None);
     }
     match os_sandbox::available() {
@@ -241,19 +239,20 @@ pub(crate) fn session_sandbox(
                 &cfg,
             );
             if sb.network {
-                notes.push(format!(
-                    "a rede está ligada para os comandos deste projecto ({CONFIG_FILE})"
-                ));
+                notes.push(text::network_on(CONFIG_FILE));
             }
             // H1b: only the allowed domains, through a proxy outside the sandbox
             if cfg.network.as_deref() == Some("allowlist") && !cfg.allow_domains.is_empty() {
                 let dir = std::env::temp_dir().join(format!("dxtutor-net-{}", new_id()));
                 let allow = tutor_agent::net_proxy::Allowlist::new(&cfg.allow_domains, &[]);
-                match (tutor_agent::net_proxy::Proxy::start(&dir, allow), std::env::current_exe()) {
+                match (
+                    tutor_agent::net_proxy::Proxy::start(&dir, allow),
+                    std::env::current_exe(),
+                ) {
                     (Ok(proxy), Ok(exe)) => {
-                        notes.push(format!(
-                            "a rede dos comandos deste projecto só chega a: {} ({CONFIG_FILE})",
-                            cfg.allow_domains.join(", ")
+                        notes.push(text::network_only(
+                            cfg.allow_domains.join(", "),
+                            CONFIG_FILE,
                         ));
                         let net = os_sandbox::NetBridge {
                             dir,
@@ -262,15 +261,15 @@ pub(crate) fn session_sandbox(
                         };
                         return (Some(Arc::new(sb.with_net(net))), Some(proxy));
                     }
-                    (Err(e), _) | (_, Err(e)) => notes.push(format!(
-                        "a lista de domínios do {CONFIG_FILE} não arrancou ({e}): a rede fica desligada"
-                    )),
+                    (Err(e), _) | (_, Err(e)) => {
+                        notes.push(text::network_list_failed(CONFIG_FILE, e))
+                    }
                 }
             }
             (Some(Arc::new(sb)), None)
         }
         Err(why) => {
-            notes.push(format!("sem sandbox do sistema nesta máquina ({why}): os comandos do Co-Dev correm sem ela"));
+            notes.push(text::no_sandbox(why));
             (None, None)
         }
     }
@@ -304,10 +303,7 @@ fn mcp_servers(
                 Err(e) => notes.push(e),
             }
         } else {
-            notes.push(format!(
-                "o projecto define servidores MCP ({}) que ainda não confiaste — vê /comandos",
-                mcp::PROJECT_FILE
-            ));
+            notes.push(text::mcp_untrusted(mcp::PROJECT_FILE));
         }
     }
     servers
@@ -496,7 +492,7 @@ struct HunkMeta {
 }
 
 mod hunk_gate;
-mod text;
+pub(crate) mod text;
 use hunk_gate::record_change_sets;
 pub use hunk_gate::{hunk_gate, HunkGate};
 
@@ -582,10 +578,7 @@ pub fn start(
         .then(|| worktree_lock().lock().unwrap_or_else(|p| p.into_inner()));
     let root = PathBuf::from(spec.root.trim());
     if !root.is_dir() {
-        return Err(format!(
-            "a pasta do projecto não existe: {}",
-            root.display()
-        ));
+        return Err(text::no_project_folder(root.display()));
     }
     let root_s = root.display().to_string();
     let dir = sessions_dir(spec.sessions_base.as_deref(), &root_s);
@@ -593,9 +586,7 @@ pub fn start(
     // sessão nova: monta o prefixo; retoma: lê-o do ficheiro, tal como foi gravado
     let (meta, transcript, log) = match spec.resume.as_deref().filter(|r| !r.trim().is_empty()) {
         Some(rid) => {
-            let dir = dir
-                .as_ref()
-                .ok_or("sem pasta de sessões (HOME por definir)")?;
+            let dir = dir.as_ref().ok_or_else(text::no_sessions_folder)?;
             if let Some(live) = sessions().lock().unwrap().get(rid) {
                 // já aberta nesta execução: reutiliza (o modo segue a modebar)
                 live.policy.lock().unwrap().mode =
@@ -604,10 +595,7 @@ pub fn start(
             }
             let (meta, t, log) = SessionLog::open(dir, rid)?;
             if Path::new(&meta.root) != root {
-                return Err(format!(
-                    "a sessão {rid} pertence a outro projecto ({})",
-                    meta.root
-                ));
+                return Err(text::session_of_another(rid, &meta.root));
             }
             (meta, t, Some(log))
         }
@@ -619,7 +607,7 @@ pub fn start(
                 .filter(|p| !p.is_empty())
                 .unwrap_or_else(|| "claude".into());
             if !PROVIDERS.contains(&provider.as_str()) {
-                return Err(format!("provedor desconhecido para o agente: {provider}"));
+                return Err(text::unknown_provider(provider));
             }
             let worktree = match &spec.worktree {
                 Some(w) => Some(worktree_of(&root, w, spec.issue_key.as_deref())?),
@@ -707,9 +695,7 @@ pub fn start(
         Some(w) => {
             let p = PathBuf::from(w);
             if !p.is_dir() {
-                return Err(format!(
-                    "a worktree desta sessão já não existe ({w}): começa a issue de novo para a criar"
-                ));
+                return Err(text::worktree_gone(w));
             }
             p
         }
@@ -721,7 +707,7 @@ pub fn start(
     let policy = crate::llm_policy::current(Some(&root));
     policy.check(&meta.provider, spec.ollama_host.as_deref())?;
     if meta.provider == "gateway" && meta.model.trim().is_empty() {
-        return Err("escolhe a rota do gateway (o «modelo» de uma conversa pelo gateway)".into());
+        return Err(text::choose_route());
     }
     let provider = make_provider(
         &meta.provider,
@@ -936,14 +922,10 @@ pub fn start(
                     Err(e) => notes.push(e),
                 }
             } else {
-                notes.push(format!(
-                    "os hooks ({HOOKS_FILE}) da worktree desta sessão não são os que confiaste: ficam desligados nela"
-                ));
+                notes.push(text::hooks_differ(HOOKS_FILE));
             }
         } else {
-            notes.push(format!(
-                "o projecto define hooks ({HOOKS_FILE}) que ainda não confiaste — vê /comandos"
-            ));
+            notes.push(text::hooks_untrusted(HOOKS_FILE));
         }
     }
 
@@ -1018,13 +1000,18 @@ use session_tools::{
     session_pricing_tool, session_scopes, worktree_of,
 };
 
+/// Do the commands of the session `id` run without the OS sandbox (turned off, or none on this machine)?
+pub fn unsandboxed(id: &str) -> bool {
+    get(id).is_ok_and(|s| s.sandbox.is_none())
+}
+
 fn get(id: &str) -> Result<Arc<Session>, String> {
     sessions()
         .lock()
         .unwrap()
         .get(id)
         .cloned()
-        .ok_or_else(|| format!("sessão desconhecida: {id}"))
+        .ok_or_else(|| text::unknown_session(id))
 }
 
 mod turn;
@@ -1078,7 +1065,7 @@ pub fn turn_file(
     s.agent
         .checkpoints
         .as_ref()
-        .ok_or("checkpoints só existem em repositórios git")?
+        .ok_or_else(text::only_in_git)?
         .file_diff(cp, tree, path)
 }
 
@@ -1198,7 +1185,7 @@ fn wait_decision(rx: &mpsc::Receiver<Decision>, cancel: &AtomicBool) -> Decision
         match rx.recv_timeout(Duration::from_millis(200)) {
             Ok(d) => return d,
             Err(mpsc::RecvTimeoutError::Timeout) if !cancel.load(Ordering::Relaxed) => continue,
-            Err(_) => return Decision::Deny(DeniedBy::Human, "cancelado pelo utilizador".into()),
+            Err(_) => return Decision::Deny(DeniedBy::Human, text::cancelled()),
         }
     }
 }
@@ -1231,16 +1218,12 @@ pub fn checkpoints(id: &str) -> Result<Vec<CheckpointView>, String> {
 pub fn rewind(id: &str, cp: u32, conversation: bool) -> Result<String, String> {
     let s = get(id)?;
     if s.busy.load(Ordering::SeqCst) {
-        return Err("espera que o turno em curso termine (ou pára-o) antes de voltar atrás".into());
+        return Err(text::rewind_busy());
     }
-    let cps = s
-        .agent
-        .checkpoints
-        .as_ref()
-        .ok_or("checkpoints só existem em repositórios git")?;
+    let cps = s.agent.checkpoints.as_ref().ok_or_else(text::only_in_git)?;
     let mark = s.cp_marks.lock().unwrap().get(&cp).copied();
     if conversation && mark.is_none() {
-        return Err("a conversa deste checkpoint não pode voltar atrás (a sessão foi retomada): volta só os ficheiros".into());
+        return Err(text::rewind_files_only());
     }
     let msg = cps.restore(cp)?;
     match (conversation, mark) {
@@ -1259,7 +1242,7 @@ pub fn rewind(id: &str, cp: u32, conversation: bool) -> Result<String, String> {
             s.cp_marks.lock().unwrap().retain(|k, _| *k < cp);
             *s.announced.lock().unwrap() = None;
             s.notes.lock().unwrap().clear();
-            Ok(format!("{msg}; a conversa voltou a antes desse pedido"))
+            Ok(text::rewound(msg))
         }
         _ => {
             s.notes.lock().unwrap().push(format!(
@@ -1319,10 +1302,10 @@ fn close_worktree(s: &Session, wt: &Path) {
     }) || crate::acp_host::running_in(wt).is_some();
     if shared {
         e.outcome = Some("kept".into());
-        e.reason = Some("outra sessão aberta trabalha nesta worktree".into());
+        e.reason = Some(text::worktree_shared());
     } else if s.busy.load(Ordering::SeqCst) {
         e.outcome = Some("kept".into());
-        e.reason = Some("um turno ainda corria ao fechar".into());
+        e.reason = Some(text::worktree_busy());
     } else {
         match tutor_eval::gitwork::codev::remove_at(
             &crate::place::git_top(&s.project_root).unwrap_or_else(|| s.project_root.clone()),
@@ -1332,7 +1315,7 @@ fn close_worktree(s: &Session, wt: &Path) {
                 e.command = Some(r.command.clone());
                 e.outcome = Some(if r.removed { "removed" } else { "kept" }.into());
                 if !r.removed {
-                    e.reason = Some(format!("alterações por commitar: {}", r.dirty.join(", ")));
+                    e.reason = Some(text::uncommitted(r.dirty.join(", ")));
                 }
             }
             Err(err) => {

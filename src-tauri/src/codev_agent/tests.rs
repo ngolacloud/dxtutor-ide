@@ -46,7 +46,7 @@ fn providers_models_and_feature_matrix() {
     assert!(g.tools && !g.thinking && !g.compaction && !g.server_fallbacks);
     assert!(features_notice("claude", "x").is_none());
     let n = features_notice("ollama", "qwen").unwrap();
-    assert!(n.contains("Ollama") && n.contains("cache de prompt"));
+    assert!(n.contains("Ollama") && n.contains("prompt cache"));
     // H5b: the context is compacted on the client for every provider but Claude (which does it on the server)
     assert!(!n.contains("compactação"));
     assert_eq!(client_compaction_at("claude"), None);
@@ -253,7 +253,7 @@ fn start_requires_a_key_and_an_existing_folder() {
     };
     assert!(start(spec.clone(), &|_: &str| None, None)
         .unwrap_err()
-        .contains("sem chave"));
+        .contains("No API key for"));
     assert!(start(spec.clone(), &key("  "), None).is_err());
     let bad = StartSpec {
         root: "/nao/existe/mesmo".into(),
@@ -261,7 +261,7 @@ fn start_requires_a_key_and_an_existing_folder() {
     };
     assert!(start(bad, &key("sk"), None)
         .unwrap_err()
-        .contains("não existe"));
+        .contains("does not exist"));
 
     let id = start(spec, &key("sk-test"), None).unwrap();
     assert!(id.starts_with("cda-"));
@@ -1230,7 +1230,7 @@ fn the_guided_gate_asks_for_an_issue_or_a_requirement_before_production_code() {
     match gate(&edit("src/orders.rs")) {
         Verdict::Deny { reason } => {
             assert!(
-                reason.contains("porta guiada") && reason.contains("work.bind"),
+                reason.contains("guided gate") && reason.contains("work.bind"),
                 "{reason}"
             )
         }
@@ -1556,7 +1556,7 @@ fn a_skill_with_a_high_finding_is_trusted_only_with_a_reason_as_reviewed_and_aud
         &|_| Err("db".into()),
     )
     .unwrap_err();
-    assert!(e.contains("auditoria"), "{e}");
+    assert!(e.contains("audit log"), "{e}");
     assert!(!extensions_status(&r, Some(&store), None).integrity[0].trusted);
     // with a reason, as reviewed: audited before and with the result, then trusted
     trust_reviewed(&r, "skill:deploy", Some(&store), &ask, &audit).unwrap();
@@ -1729,10 +1729,7 @@ fn extensions_status_trust_and_slash_commands() {
     let id = start(spec, &key("sk"), None).unwrap();
     let s = get(&id).unwrap();
     assert!(s.agent.hooks.is_some());
-    assert!(s
-        .startup_notices
-        .iter()
-        .any(|n| n.contains("servidores MCP")));
+    assert!(s.startup_notices.iter().any(|n| n.contains("MCP servers")));
     close(&id);
 }
 
@@ -1777,7 +1774,7 @@ fn session_start_and_prompt_submit_hooks() {
     );
     assert_eq!(r.unwrap(), TurnOutcome::Done { truncated: false });
     assert!(events.iter().any(|e| matches!(e, AgentEvent::Notice { text }
-            if text == "um hook do projecto recusou este pedido: pedidos sobre produção vão pelo deploy guiado")));
+            if text == "a project hook refused this request: pedidos sobre produção vão pelo deploy guiado")));
     assert!(
         s.transcript.lock().unwrap().is_empty(),
         "nothing reached the conversation"
@@ -1907,6 +1904,43 @@ fn approval_waits_for_the_ui_or_gives_up_on_cancel() {
 
 #[test]
 fn what_the_session_says_has_both_languages() {
+    // a project that brings hooks, MCP servers and a looser sandbox, none trusted: every notice in the language
+    let d = tempfile::tempdir().unwrap();
+    let dx = d.path().join(".dxtutor");
+    std::fs::create_dir_all(&dx).unwrap();
+    std::fs::write(d.path().join(HOOKS_FILE), "{}").unwrap();
+    std::fs::write(d.path().join(mcp::PROJECT_FILE), "{}").unwrap();
+    std::fs::write(
+        d.path().join(tutor_agent::os_sandbox::CONFIG_FILE),
+        r#"{"network":"on"}"#,
+    )
+    .unwrap();
+    let notices = |lang| {
+        tutor_text::with(lang, || {
+            let spec = StartSpec {
+                root: d.path().display().to_string(),
+                sessions_base: Some(d.path().join(".sessions")),
+                trust_store: Some(d.path().join("trust.json")),
+                provider: Some("ollama".into()),
+                ..Default::default()
+            };
+            let id = start(spec, &key("sk"), None).unwrap();
+            let n = get(&id).unwrap().startup_notices.clone();
+            close(&id);
+            n
+        })
+    };
+    let en = notices(tutor_text::Lang::En);
+    assert!(en.len() >= 4, "{en:?}");
+    for n in &en {
+        assert!(!tutor_text::looks_portuguese(n), "{n}");
+    }
+    let pt = notices(tutor_text::Lang::PtAo);
+    assert_eq!(en.len(), pt.len());
+    assert!(
+        pt.iter().any(|n| n.contains("ainda não confiaste")),
+        "{pt:?}"
+    );
     assert_eq!(tutor_text::check(super::text::ALL), Vec::<String>::new());
     let assist = || match hunk_gate(Verdict::Allow, Mode::Assist, true) {
         HunkGate::Review { reason, .. } => reason,
@@ -2010,7 +2044,7 @@ fn review_decides_each_hunk_and_counts_missing_ones_as_rejected() {
             accepted: vec!["c1:1".into()],
             rejected: vec![
                 ("c1:2".into(), "não".into()),
-                ("c1:3".into(), "sem decisão".into())
+                ("c1:3".into(), "no decision".into())
             ],
             provisional: false,
         }
@@ -2020,7 +2054,7 @@ fn review_decides_each_hunk_and_counts_missing_ones_as_rejected() {
     // an unknown hunk is refused and the review keeps waiting
     let rx = wait("c2", &["c2:1"]);
     let e = review(&id, "c2", &[v("c1:1", true, None)]).unwrap_err();
-    assert!(e.contains("hunk desconhecido"), "{e}");
+    assert!(e.contains("unknown block"), "{e}");
     assert!(s.pending.lock().unwrap().contains_key("c2"));
     review(&id, "c2", &[v("c2:1", false, Some(" "))]).unwrap();
     assert_eq!(
@@ -2033,10 +2067,10 @@ fn review_decides_each_hunk_and_counts_missing_ones_as_rejected() {
     );
 
     // nothing waiting, wrong call, wrong session
-    assert!(review(&id, "c2", &[]).unwrap_err().contains("nenhuma"));
+    assert!(review(&id, "c2", &[]).unwrap_err().contains("no change"));
     assert!(review("cda-nada", "c1", &[])
         .unwrap_err()
-        .contains("desconhecida"));
+        .contains("unknown session"));
 }
 
 /// A git repo with `a.txt` committed, and an Auto session whose test command checks it.
@@ -2283,7 +2317,7 @@ fn rewind_to_here_takes_files_and_conversation_back() {
         .iter()
         .any(|v| v.checkpoint.id == cp.id && v.conversation));
     let msg = rewind(&id, cp.id, true).unwrap();
-    assert!(msg.contains("a conversa voltou"), "{msg}");
+    assert!(msg.contains("the conversation is back"), "{msg}");
     assert_eq!(
         std::fs::read_to_string(d.path().join("a.txt")).unwrap(),
         "ok\n"
@@ -2296,7 +2330,9 @@ fn rewind_to_here_takes_files_and_conversation_back() {
     assert_eq!(reopened.1.len(), 1);
     // without a mark (a resumed session) only the files can go back
     s.cp_marks.lock().unwrap().clear();
-    assert!(rewind(&id, cp.id, true).unwrap_err().contains("retomada"));
+    assert!(rewind(&id, cp.id, true)
+        .unwrap_err()
+        .contains("was resumed"));
     assert!(rewind(&id, cp.id, false).is_ok());
 }
 
@@ -2319,7 +2355,7 @@ fn permissions_are_validated_saved_and_applied_to_open_sessions() {
     };
     assert!(save_permissions(&root, bad, Some(&store))
         .unwrap_err()
-        .contains("regra inválida"));
+        .contains("invalid rule"));
     let rules = Rules {
         allow: vec!["bash:cargo test".into(), "edit".into(), "edit".into()],
         deny: vec!["bash:git push".into()],
@@ -2365,7 +2401,7 @@ fn send_on_unknown_session_fails() {
         &mut |_| {},
         &mut |_: &ApprovalRequest| {},
     );
-    assert!(r.unwrap_err().contains("desconhecida"));
+    assert!(r.unwrap_err().contains("unknown session"));
 }
 
 #[test]
@@ -2547,7 +2583,7 @@ fn after_stop_the_human_learns_how_to_drop_the_turns_changes() {
     );
     let t = stop_notice(Some(4)).unwrap();
     assert!(
-        t.contains("checkpoint 4") && t.contains("nada mais é escrito"),
+        t.contains("checkpoint 4") && t.contains("nothing else is written"),
         "{t}"
     );
 }
@@ -2609,7 +2645,7 @@ fn an_issue_that_is_not_ready_gives_no_request_and_a_ready_one_brings_its_criter
         notes
             .borrow()
             .iter()
-            .any(|n| n.contains("DX-1 ainda não está Ready") && n.contains("âmbito")),
+            .any(|n| n.contains("DX-1 is not Ready yet") && n.contains("âmbito")),
         "{:?}",
         notes.borrow()
     );
@@ -2880,10 +2916,13 @@ fn checks_that_do_not_finish_leave_the_issue_in_review_and_say_so() {
     assert!(
         notes
             .iter()
-            .any(|n| n.contains("não chegaram ao fim") && n.contains("Review")),
+            .any(|n| n.contains("did not reach the end") && n.contains("Review")),
         "{notes:?}"
     );
-    assert!(!notes.iter().any(|n| n.contains("falharam")), "{notes:?}");
+    assert!(
+        !notes.iter().any(|n| n.contains("the tests failed")),
+        "{notes:?}"
+    );
 }
 
 #[test]
@@ -2924,7 +2963,7 @@ fn starting_codev_is_the_normal_move_and_a_refusal_blocks_the_request() {
         notes
             .borrow()
             .iter()
-            .any(|n| n.contains("DX-1 não passou a Em curso") && n.contains("limite de WIP")),
+            .any(|n| n.contains("DX-1 did not move to In progress") && n.contains("limite de WIP")),
         "{:?}",
         notes.borrow()
     );
@@ -2969,10 +3008,9 @@ fn a_full_review_column_keeps_the_finished_issue_in_progress_and_says_why() {
         .unwrap();
     assert_eq!(finish.outcome.as_deref(), Some("held"));
     assert!(finish.reason.unwrap().contains("limite de WIP de «review»"));
-    assert!(evs
-        .borrow()
-        .iter()
-        .any(|e| matches!(e, AgentEvent::Notice { text } if text.contains("não passou a Review"))));
+    assert!(evs.borrow().iter().any(
+        |e| matches!(e, AgentEvent::Notice { text } if text.contains("did not move to Review"))
+    ));
 }
 
 #[test]
@@ -3093,7 +3131,7 @@ fn a_write_that_rewrites_most_of_a_file_always_asks_with_the_percentage() {
         suggested_rule: None,
     };
     assert!(
-        matches!(rewrite_gate(ask, &call(&["w:2"]), d.path(), &metas), Verdict::Ask { reason, .. } if reason.contains("20% de a.rs"))
+        matches!(rewrite_gate(ask, &call(&["w:2"]), d.path(), &metas), Verdict::Ask { reason, .. } if reason.contains("20% of a.rs"))
     );
     // a new file is not a rewrite
     let mut new = call(&["w:1"]);
@@ -3172,7 +3210,7 @@ fn the_budget_warns_at_80_percent_and_stops_before_the_limit() {
     };
     assert_eq!(budget_check(&mut b, 0.1, 0.1), (None, false));
     let (n, stop) = budget_check(&mut b, 0.3, 0.05);
-    assert!(!stop && n.unwrap().starts_with("80% do orçamento de DX-1"));
+    assert!(!stop && n.unwrap().starts_with("80% of the budget of DX-1"));
     assert_eq!(
         budget_check(&mut b, 0.32, 0.05),
         (None, false),
@@ -3180,7 +3218,7 @@ fn the_budget_warns_at_80_percent_and_stops_before_the_limit() {
     );
     // the next request (as costly as the last) would pass $1: stop before it
     let (n, stop) = budget_check(&mut b, 0.4, 0.15);
-    assert!(stop && n.unwrap().contains("parou antes de o ultrapassar"));
+    assert!(stop && n.unwrap().contains("stopped before going over it"));
 }
 
 #[test]
@@ -3262,7 +3300,7 @@ fn an_issue_request_takes_the_tightest_budget_and_an_exhausted_one_does_not_star
         &mut |_| {},
     )
     .unwrap_err();
-    assert!(e.contains("orçamento de S1 está esgotado"), "{e}");
+    assert!(e.contains("budget of S1 is spent"), "{e}");
     assert!(!s.busy.load(Ordering::SeqCst), "the session is free again");
 }
 
@@ -3462,7 +3500,7 @@ fn a_change_that_breaks_the_rules_asks_in_red_and_only_the_architects_override_l
     git(&["config", "user.email", "ana@x.pt"]);
     assert!(override_violation(&id, "c1", "ADR-0007")
         .unwrap_err()
-        .contains("não está aceite"));
+        .contains("is not accepted"));
     std::fs::create_dir_all(d.path().join("docs/adr")).unwrap();
     std::fs::write(
         d.path().join("docs/adr/ADR-0007-moment.md"),
@@ -3471,7 +3509,7 @@ fn a_change_that_breaks_the_rules_asks_in_red_and_only_the_architects_override_l
     .unwrap();
     assert!(override_violation(&id, "nope", "ADR-0007")
         .unwrap_err()
-        .contains("nenhuma"));
+        .contains("no change"));
     override_violation(&id, "c1", "ADR-0007").unwrap();
     // now the hunks can be accepted
     review(&id, "c1", &accept).unwrap();
@@ -3517,7 +3555,7 @@ fn a_change_that_breaks_the_rules_asks_in_red_and_only_the_architects_override_l
     match rx.try_recv().unwrap() {
         Decision::Hunks { rejected, .. } => assert!(rejected[0]
             .1
-            .contains("viola as regras do arquitecto: biblioteca proibida: moment")),
+            .contains("it breaks the architect's rules: biblioteca proibida: moment")),
         x => panic!("{x:?}"),
     }
 }
@@ -3610,7 +3648,7 @@ fn a_bash_command_that_writes_outside_the_scope_is_told_to_the_human_the_model_a
         .collect();
     assert_eq!(notices.len(), 1);
     assert!(
-        notices[0].contains("fora do âmbito do pedido (src/**): deploy.sh"),
+        notices[0].contains("outside the scope of the request (src/**): deploy.sh"),
         "{}",
         notices[0]
     );
@@ -4160,7 +4198,7 @@ fn auto_undoes_the_whole_turn_when_the_fixes_do_not_work() {
         "the first change and the one that tried to fix it"
     );
     let s = get(&id).unwrap();
-    assert!(s.notes.lock().unwrap()[0].contains("depois de 2 tentativas de correcção"));
+    assert!(s.notes.lock().unwrap()[0].contains("after 2 attempt(s) to fix it"));
     close(&id);
 }
 
@@ -4356,9 +4394,9 @@ fn the_final_check_runs_only_when_it_says_something_new() {
     close(&id);
     // no tests nor lint: said, once
     let (_d, id, evs, _, _) = reviewed_turn("assist", None, vec![WRITES_CODE, HALF_DONE], |_| true);
-    assert!(evs.iter().any(
-        |e| matches!(e, AgentEvent::Notice { text } if text.contains("ficaram por verificar"))
-    ));
+    assert!(evs
+        .iter()
+        .any(|e| matches!(e, AgentEvent::Notice { text } if text.contains("were not verified"))));
     close(&id);
 }
 

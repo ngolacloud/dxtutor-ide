@@ -45,9 +45,7 @@ pub(super) fn role_gate(verdict: Verdict, call: &PendingCall, root: &Path, work:
     }
     match verdict {
         Verdict::Allow => Verdict::Ask {
-            reason: format!(
-                "{rel}: alteração às regras, a um ADR ou ao template — aprovação humana"
-            ),
+            reason: text::changes_the_rules(rel),
             dangerous: true,
             suggested_rule: None,
         },
@@ -74,10 +72,12 @@ pub(super) fn conformance_gate(
         Err(reason) => Verdict::Deny { reason },
         Ok(left) if left.is_empty() => verdict,
         Ok(left) => Verdict::Deny {
-            reason: format!(
-                "viola as regras do arquitecto (RF-A03): {} — um desvio só com um ADR aceite em [[exceptions]] de {} (pede-o com ask_human; podes redigir o ADR, não o aprovas)",
-                left.iter().map(|v| v.message.clone()).collect::<Vec<_>>().join("; "),
-                tutor_agent::conformance::RULES_FILE
+            reason: text::breaks_rules_denied(
+                left.iter()
+                    .map(|v| v.message.clone())
+                    .collect::<Vec<_>>()
+                    .join("; "),
+                tutor_agent::conformance::RULES_FILE,
             ),
         },
     }
@@ -94,10 +94,7 @@ pub(super) fn review_conformance(
         return verdict;
     }
     Verdict::Ask {
-        reason: format!(
-            "viola as regras do arquitecto (RF-A03): {} — só se aceita com o override do Arquitecto e um ADR aceite",
-            violation_text(violations)
-        ),
+        reason: text::breaks_rules_ask(violation_text(violations)),
         dangerous: true,
         suggested_rule: None,
     }
@@ -137,11 +134,7 @@ pub(super) fn violations_of(
     let rules = match tutor_agent::conformance::Rules::load(root) {
         Ok(Some(r)) => r,
         Ok(None) => return Ok(vec![]),
-        Err(e) => {
-            return Err(format!(
-                "as regras do arquitecto não se lêem ({e}): pede ao humano para as corrigir"
-            ))
-        }
+        Err(e) => return Err(text::rules_unreadable(e)),
     };
     let rel = project_rel(path, root, work);
     let found = tutor_agent::conformance::check(&rules, rel, &text);

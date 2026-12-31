@@ -63,33 +63,33 @@ pub fn features_notice(provider: &str, model: &str) -> Option<String> {
     let f = provider_features(provider);
     let mut missing = vec![];
     if !f.thinking {
-        missing.push("raciocínio visível");
+        missing.push(text::visible_thinking());
     }
     if !f.server_fallbacks {
-        missing.push("fallback do servidor");
+        missing.push(text::server_fallback());
     }
     if !f.effort {
-        missing.push("nível de esforço");
+        missing.push(text::effort_level());
     }
     if !f.prompt_cache {
-        missing.push("cache de prompt");
+        missing.push(text::prompt_cache());
     }
-    Some(format!(
-        "{} ({model}): ferramentas, permissões, checkpoints, hooks, MCP e sessões funcionam \
-         como com o Claude; sem {} (só Claude). Conversas muito longas: começa uma nova.",
+    Some(text::provider_lacks(
         provider_label(provider),
-        missing.join(", ")
+        model,
+        missing.join(", "),
     ))
 }
 
-fn provider_label(p: &str) -> &str {
+fn provider_label(p: &str) -> String {
     match p {
         "codex" => "Codex/OpenAI",
         "gemini" => "Gemini",
         "ollama" => "Ollama (local)",
-        "gateway" => "Gateway da organização",
+        "gateway" => return text::organisation_gateway(),
         _ => "Claude",
     }
+    .into()
 }
 
 /// O modelo por omissão de cada provedor (quando a UI não manda um utilizável) — os mesmos
@@ -125,11 +125,7 @@ pub fn make_provider(
     gateway: Option<&tutor_llm::gateway::GatewaySpec>,
 ) -> Result<Arc<dyn Provider>, String> {
     let key = key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty());
-    let need = |what: &str, env: &str| {
-        format!(
-            "sem chave da {what}: guarda-a em Definições → Modelos e provedores, ou define {env}"
-        )
-    };
+    let need = |what: &str, env: &str| text::no_key(what, env);
     Ok(match provider {
         "claude" => {
             let mut cfg = Config::new(key.ok_or_else(|| need("Anthropic", "ANTHROPIC_API_KEY"))?);
@@ -152,11 +148,11 @@ pub fn make_provider(
             ollama_host.unwrap_or(""),
         ))),
         "gateway" => {
-            let gw = gateway.ok_or("sem gateway da organização configurado")?;
-            let key = key.ok_or_else(|| need("chave do gateway", "DXTUTOR_GATEWAY_KEY"))?;
+            let gw = gateway.ok_or_else(text::no_gateway)?;
+            let key = key.ok_or_else(|| need(&text::the_gateway(), "DXTUTOR_GATEWAY_KEY"))?;
             gateway_provider(gw, key)
         }
-        other => return Err(format!("provedor desconhecido para o agente: {other}")),
+        other => return Err(text::unknown_provider(other)),
     })
 }
 

@@ -1,6 +1,6 @@
 # ADR-0023 — O texto que nasce no Rust sai na língua da interface
 
-- **Estado:** aceite (2026-12-31); T1 em PR, a T2 a seguir
+- **Estado:** aceite (2026-12-31); T1 e T2 feitas, T3 em PR
 - **Data:** 2026-12-31
 - **Decisor:** responsável do projecto
 - **Relacionado:** ADR-0011 (os textos da página em catálogos), `docs/areas/ui-shell.md` («Textos por chave»),
@@ -64,9 +64,9 @@ o fluxo em inglês e não encontra português.
 
 | Id | O quê | Estado |
 |---|---|---|
-| T1 | `/plan`, `/revert`, `/resume` e `/commands`; não depende desta decisão | em PR #703 |
-| T2 | O `tutor-text`, a língua dada pela página, e a primeira área: as razões das permissões (`permissions/`, `hunk_gate.rs`), com o fim do `reviewReason` | por fazer |
-| T3 | Os avisos e os erros da sessão e do turno (`codev_agent*`, `agent.rs`, `checkpoint.rs`) | por fazer |
+| T1 | `/plan`, `/revert`, `/resume` e `/commands`; não depende desta decisão | **feita** (#703) |
+| T2 | O `tutor-text`, a língua dada pela página, e a primeira área: as razões das permissões (`permissions/`, `hunk_gate.rs`), com o fim do `reviewReason` | **feita** (#705) |
+| T3 | Os avisos e os erros da sessão e do turno (`codev_agent*`, `agent.rs`, `checkpoint.rs`), com os do provedor e do ficheiro da sessão | em PR |
 | T4 | A actividade do Project em código e parâmetros, e os relatórios a lerem o código | por fazer |
 | T5 | Os erros e o que falta para Ready (`tutor-board`, `board*.rs`, `roles.rs`) | por fazer |
 | T6 | Worktrees, autonomia, revisão, MCP, hooks e agentes da conta | por fazer |
