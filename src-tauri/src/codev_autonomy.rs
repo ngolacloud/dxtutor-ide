@@ -20,8 +20,9 @@
 //!   (R2, ADR-0021: with `follow` delegated, a review that found something first opens an issue for each
 //!   finding that does not block and sends the serious ones back to the Co-Dev, [`follow_now`]);
 //! - `functional_approved` — the human recorded the functional approval;
+//! - `person_reviewed` — with the reviewer off, a person approved the change (R3, ADR-0021);
 //!
-//! the last two, with `integrate` (or `pr`) delegated, integrate by the human's path
+//! the last three, with `integrate` (or `pr`) delegated, integrate by the human's path
 //! ([`crate::codev_review::integrate_as`]: undo snapshot, the strict secret scan — a finding stops it and
 //! the human integrates by hand —, audit before and with the result, the Project's move rules without
 //! overrides) or open the pull request ([`crate::codev_pr::open_as`]). Before every action the backend
@@ -330,6 +331,7 @@ pub enum Trigger {
     Committed,
     ReviewDone,
     FunctionalApproved,
+    PersonReviewed,
 }
 
 impl Trigger {
@@ -339,6 +341,7 @@ impl Trigger {
             Trigger::Committed => "committed",
             Trigger::ReviewDone => "review_done",
             Trigger::FunctionalApproved => "functional_approved",
+            Trigger::PersonReviewed => "person_reviewed",
         }
     }
 }
@@ -495,6 +498,10 @@ fn gate_code(g: &Gate) -> &'static str {
         "unclear" => return "unclear",
         "security" => return "security",
         "defects" => return "defects",
+        // ADR-0021 R3: with the reviewer off a person reviews; switched since, the review is asked again
+        "awaiting_person" => return "awaiting_person",
+        "person_refused" => return "person_refused",
+        "turned_on" | "turned_off" => return "stale",
         _ => {}
     }
     if !g.reviewer.ok {
@@ -559,8 +566,10 @@ pub fn review_now(rt: &Runtime, at: &Place, key: &str, trigger: Trigger) -> Step
         );
     }
     if let (Some(r), Some(t)) = (&s.review, &s.tips) {
-        // the same tips give the same answer; only an interrupted, failed or cancelled review goes again
+        // the same tips give the same answer; only an interrupted, failed or cancelled review goes again, and one
+        // made before the reviewer was turned on or off (ADR-0021 R3)
         if &r.tips == t
+            && !matches!(s.gate.reviewer.code.as_str(), "turned_on" | "turned_off")
             && !matches!(
                 r.state.as_str(),
                 "failed" | "cancelled" | "checking" | "reviewing"
@@ -692,6 +701,12 @@ pub fn review_now(rt: &Runtime, at: &Place, key: &str, trigger: Trigger) -> Step
                     .join(", "),
             )
         }
+        // ADR-0021 R3: the reviewer is off — the autonomy never reviews in a person's place
+        ("awaiting_person", _) => (
+            "stopped",
+            "awaiting_person",
+            "the reviewer is off: a person reviews the change".into(),
+        ),
         ("cancelled", _) => ("stopped", "cancelled", "the review was cancelled".into()),
         (st, _) => (
             "failed",
@@ -1030,6 +1045,14 @@ pub fn functional_approved(at: &Place, key: &str) {
     let (at, key) = (at.clone(), key.to_string());
     spawn(move |rt| {
         integrate_now(rt, &at, &key, Trigger::FunctionalApproved);
+    });
+}
+
+/// A person approved the change in the reviewer's place (ADR-0021 R3).
+pub fn person_reviewed(at: &Place, key: &str) {
+    let (at, key) = (at.clone(), key.to_string());
+    spawn(move |rt| {
+        integrate_now(rt, &at, &key, Trigger::PersonReviewed);
     });
 }
 

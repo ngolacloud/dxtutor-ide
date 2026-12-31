@@ -1490,3 +1490,171 @@ fn g2c_the_approval_names_the_agent_s_command_and_a_request_without_it_does_not_
     assert!(r.verdict.is_none());
     assert!(r.error.is_some());
 }
+
+/* ───── ADR-0021 R3: the reviewer's switch, and a person's review ───── */
+
+fn turn(w: &World, scope: Scope, on: Option<bool>, why: &str) -> Result<bool, String> {
+    set_reviewer(&w.db, &w.at(), &w.key, scope, on, why, Some(1)).map(|s| s.on)
+}
+
+fn by_hand(w: &World, id: i64, approved: bool, note: &str) -> Result<(), String> {
+    person_review(&w.db, &w.at(), &w.key, id, approved, note, Some(1)).map(|_| ())
+}
+
+fn team(w: &World, people: Value) {
+    let d = w.p().join(".dxtutor");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("team.json"), json!({ "people": people }).to_string()).unwrap();
+}
+
+#[test]
+fn with_the_reviewer_off_a_person_reviews_and_the_gate_reads_it() {
+    let w = World::new();
+    w.approve();
+    let with_model = w.state().request.unwrap();
+    assert!(
+        turn(&w, Scope::Project, Some(false), " ").is_err(),
+        "no reason"
+    );
+    assert!(w.audit().is_empty(), "a refused switch is no switch");
+    assert_eq!(
+        turn(&w, Scope::Project, Some(false), "small team"),
+        Ok(false)
+    );
+    // the approved plan says it, so one approved before the switch does not run
+    assert!(w.state().request.unwrap().ends_with(PERSON_LINE));
+    let old = request(
+        &w.db,
+        &w.ibase,
+        &w.at(),
+        &w.key,
+        &with_model,
+        None,
+        never(),
+        ReplyLang::En,
+        None,
+    );
+    assert!(old.is_err());
+    // the checks run, no model does, and the gate waits for the person
+    let r = w.review(never());
+    assert_eq!((r.state.as_str(), r.checks.len()), (AWAITING_PERSON, 1));
+    let s = w.state();
+    assert!(s.gate.checks.ok && !s.gate.ok && s.integrate.is_none());
+    assert_eq!(s.gate.reviewer.code, "awaiting_person");
+    // not approved: the gate stays shut and says who and why
+    assert!(by_hand(&w, r.id, false, "").is_err());
+    by_hand(&w, r.id, false, "no test for zero").unwrap();
+    let s = w.state();
+    assert_eq!(s.gate.reviewer.items, ["Ana", "no test for zero"]);
+    assert!(s.integrate.is_none());
+    by_hand(&w, r.id, true, "").unwrap();
+    let s = w.state();
+    assert!(s.gate.ok, "{:?}", s.gate);
+    let done = w.integrate(&s.integrate.unwrap()).unwrap();
+    assert_eq!(done.commit, r.candidate);
+    // integrated, it is reviewed no more
+    assert!(by_hand(&w, r.id, false, "too late").is_err());
+    let rows = w.audit();
+    let count = |call: &str, o: &str| rows.iter().filter(|(c, x)| c == call && x == o).count();
+    assert_eq!(
+        (
+            count("review.reviewer", "sent"),
+            count("review.reviewer", "ok")
+        ),
+        (1, 1)
+    );
+    assert_eq!(
+        (count("review.person", "sent"), count("review.person", "ok")),
+        (2, 2)
+    );
+}
+
+#[test]
+fn a_persons_review_dies_with_the_commit_and_with_the_switch() {
+    let w = World::new();
+    w.approve();
+    turn(&w, Scope::Project, Some(false), "small team").unwrap();
+    let r = w.review(never());
+    by_hand(&w, r.id, true, "").unwrap();
+    assert!(w.state().gate.ok);
+    assert_eq!(turn(&w, Scope::Project, Some(true), ""), Ok(true));
+    let s = w.state();
+    assert_eq!(s.gate.reviewer.code, "turned_on");
+    assert!(!s.gate.ok && by_hand(&w, r.id, true, "").is_err());
+    turn(&w, Scope::Project, Some(false), "small team").unwrap();
+    w.branch_moves();
+    assert!(!w.state().gate.ok);
+    assert!(by_hand(&w, r.id, true, "").is_err(), "not that commit");
+}
+
+#[test]
+fn a_person_never_reviews_over_failed_checks() {
+    let w = World::new();
+    w.approve();
+    let mut st = ProjectStore::open(&w.db).unwrap();
+    st.apply(
+        &w.root,
+        "Ana",
+        5,
+        serde_json::from_value(
+            json!({"op": "settings", "checks": [{"name": "tests", "command": "false"}]}),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    turn(&w, Scope::Project, Some(false), "small team").unwrap();
+    let r = w.review(never());
+    assert_eq!(r.state, "checked");
+    assert!(by_hand(&w, r.id, true, "").is_err());
+    assert!(!w.state().gate.ok);
+}
+
+#[test]
+fn the_sprints_choice_wins_and_an_issue_without_one_has_none() {
+    let w = World::new();
+    assert!(turn(&w, Scope::Sprint, Some(false), "hurry").is_err());
+    let st = ProjectStore::open(&w.db).unwrap();
+    st.conn().execute("INSERT INTO sprints (root, id, name, goal, start, end, state) VALUES (?1, 'S1', 'Um', '', 1, 2, 'active')", [&w.root]).unwrap();
+    st.conn()
+        .execute("UPDATE issues SET sprint = 'S1'", [])
+        .unwrap();
+    turn(&w, Scope::Project, Some(false), "small team").unwrap();
+    assert_eq!(turn(&w, Scope::Sprint, Some(true), ""), Ok(true));
+    assert!(!w.state().request.unwrap().contains(PERSON_LINE));
+    assert_eq!(turn(&w, Scope::Sprint, None, ""), Ok(false));
+    assert!(turn(&w, Scope::Project, None, "").is_err());
+}
+
+#[test]
+fn with_a_team_the_roles_decide_and_nobody_reviews_their_own_issue() {
+    let w = World::new();
+    w.approve();
+    // Ana (the person at the keyboard) writes code: she does not switch the reviewer
+    team(
+        &w,
+        json!([{"name": "Ana S.", "email": "ana@example.com", "roles": ["developer"]}, {"name": "Rui", "roles": ["tech_lead"]}]),
+    );
+    let e = turn(&w, Scope::Project, Some(false), "hurry").unwrap_err();
+    assert!(e.contains("Tech Lead"), "{e}");
+    assert!(w.audit().is_empty());
+    let mut st = ProjectStore::open(&w.db).unwrap();
+    st.set_reviewer(&w.root, None, Some(false), "Rui", "small team", 5)
+        .unwrap();
+    let r = w.review(never());
+    // the assignee, as the team knows her
+    let of = |who: &str| {
+        st.conn()
+            .execute("UPDATE issues SET assignee = ?1", [who])
+            .unwrap();
+    };
+    for me in ["Ana", "Ana S.", "ANA@example.com"] {
+        of(me);
+        assert!(by_hand(&w, r.id, true, "").is_err(), "{me}");
+    }
+    of("Rui");
+    by_hand(&w, r.id, true, "").unwrap();
+    assert!(w.state().gate.ok);
+    // a Product Owner does not read the code in the reviewer's place
+    team(&w, json!([{"name": "Ana", "roles": ["product_owner"]}]));
+    assert!(by_hand(&w, r.id, true, "").is_err());
+}

@@ -3466,6 +3466,55 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         await sh("git", ["-C", dir, "worktree", "remove", "--force", "--", w.dir], { cwd: dir }).catch(() => undefined);
       }
     });
+    // ADR-0021 R3: o revisor desligado (com motivo) — as verificações correm, nenhum modelo; o painel mostra a alteração a uma
+    // pessoa, e só a aprovação dela abre a porta. Ligado outra vez, essa revisão deixa de contar.
+    await step("reviewerSwitch", async () => {
+      const raw = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+      const inv = (c: string, a?: Record<string, unknown>) => raw(c, a).catch((e) => { throw new Error(`${c}: ${String((e as { message?: string })?.message ?? e)}`); });
+      const root = R.root as string, dir = root.replace(/\/$/, "");
+      type St = { running: boolean; request: string | null; integrate: string | null; gate: { checks: { ok: boolean }; reviewer: { ok: boolean; code: string; items: string[] }; ok: boolean }; review: { id: number; state: string; error: string | null } | null };
+      const pc = projectClient(inv as <T>(c: string, a?: Record<string, unknown>) => Promise<T>);
+      const p = (await pc.apply(root, { op: "create_issue", title: "Selftest reviewer switch" })) as { issues: Array<{ key: string; title: string }> };
+      const key = p.issues.filter((i) => i.title === "Selftest reviewer switch").slice(-1)[0].key;
+      await pc.apply(root, { op: "set_acceptance", key, items: [{ text: "Given a file When I look Then it is there", done: false }] });
+      const savedChecks = await inv("project_checks", { root });
+      const plan = await inv("codev_worktree_plan", { root, key }) as { command: string };
+      const w = await inv("codev_worktree_create", { root, key, command: plan.command, decidedAt: 1 }) as { dir: string };
+      const state = () => inv("codev_review_state", { root, key }) as Promise<St>;
+      const set = (on: boolean, reason: string) => inv("codev_reviewer_set", { root, key, scope: "project", on, reason, decidedAt: 1 });
+      const until = async (sel: string): Promise<HTMLElement | null> => { for (let i = 0; i < 80; i++) { const e = document.querySelector<HTMLElement>(sel); if (e) return e; await new Promise((r) => setTimeout(r, 100)); } return null; };
+      try {
+        await sh("sh", ["-c", 'echo "export const ok = 1;" > "$1/SELFTEST-RS.js"', "sh", w.dir], { cwd: dir });
+        await inv("codev_worktree_commit", { root, key, message: `${key}: selftest reviewer switch` });
+        await pc.apply(root, { op: "settings", checks: [{ name: "selftest", command: "test -f SELFTEST-RS.js" }] });
+        await pc.apply(root, { op: "approve_functional", key, note: "selftest" });
+        const noReason = await set(false, "").then(() => "off", (e) => String(e));
+        if (noReason === "off") return "FAIL: turned off without a reason";
+        await set(false, "selftest");
+        await inv("codev_review_request", { root, key, command: (await state()).request, decidedAt: 1, provider: "selftest-none", model: null, language: "en" });
+        let s = await state();
+        for (let i = 0; i < 480 && s.running; i++) { await new Promise((r) => setTimeout(r, 250)); s = await state(); }
+        if (s.gate.reviewer.code !== "awaiting_person" || !s.gate.checks.ok || s.gate.ok || s.integrate) return `FAIL: the gate says ${s.gate.reviewer.code} (${s.review?.state} ${s.review?.error ?? ""})`;
+        services.integration!.open(key);
+        const approve = await until('#ig-panel [data-action="integration:person-approve"]');
+        const shown = !!approve && !!document.querySelector("#ig-panel .ig-criteria li") && !!document.querySelector('#ig-panel [data-action="integration:reviewer"]');
+        if (!shown) return "FAIL: the panel does not show the change to the person";
+        approve!.click();
+        (await until("#appr-ok"))?.click();
+        for (let i = 0; i < 80 && s.gate.reviewer.code !== "person_ok"; i++) { await new Promise((r) => setTimeout(r, 100)); s = await state(); }
+        (document.querySelector('#ig-panel [data-action="integration:close"]') as HTMLElement | null)?.click();
+        if (!s.gate.ok || !s.integrate || !s.gate.reviewer.items[0]) return `FAIL: after the person's review: ${JSON.stringify(s.gate)}`;
+        const by = s.gate.reviewer.items.length;
+        await set(true, "");
+        const on = await state();
+        if (on.gate.ok || on.gate.reviewer.code !== "turned_on") return `FAIL: turned on again: ${JSON.stringify(on.gate.reviewer)}`;
+        return { waited: true, noReasonRefused: true, shown, approvedFromThePanel: by === 1, countsOnlyWhileOff: true };
+      } finally {
+        await set(true, "").catch(() => undefined);
+        await pc.apply(root, { op: "settings", checks: Array.isArray(savedChecks) ? savedChecks : [] }).catch(() => undefined);
+        await sh("git", ["-C", dir, "worktree", "remove", "--force", "--", w.dir], { cwd: dir }).catch(() => undefined);
+      }
+    });
     // ADR-0013 S6.2b: o clippy na revisão do candidato — uma crate com um erro grave de memória e um `build.rs` que tenta
     // escrever no checkout. Só compila dentro da sandbox e sem rede; sem ela, a revisão diz que não correu.
     await step("clippyReview", async () => {

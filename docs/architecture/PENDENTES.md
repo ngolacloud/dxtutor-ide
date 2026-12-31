@@ -6,13 +6,12 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 ## 1. Prontas a começar (por esta ordem)
 
-As R são do [0021](ADR-0021-equipa-de-codevs.md), a equipa de Co-Devs (a R1, o revisor fino, entrou no #702; a R2, a devolução e as issues, está no ramo `feat/r2-devolucao`);
+As R são do [0021](ADR-0021-equipa-de-codevs.md), a equipa de Co-Devs (a R1, o revisor fino, entrou no #702; a R2, a devolução e as issues, no #709; a R3, o interruptor do revisor, está no ramo `feat/r3-interruptor-do-revisor`);
 as W são do [0022](ADR-0022-workflow-visual-de-agentes.md), o workflow que os agentes seguem:
 
 | Fatia | O quê | Ainda por fazer se |
 |---|---|---|
 | W1 | O id estável da issue e a retoma que não a perde | o `SessionMeta` não guarda a issue |
-| R3 | O interruptor do revisor, só para humanos, e a revisão de uma pessoa no lugar dele | a porta exige sempre o veredicto do revisor |
 | R4 | O orquestrador da sprint, com o commit delegado e um orçamento | `ACTIONS` do `autonomy.rs` não tem `commit` |
 | R5 | Mensagens entre Co-Devs e sub-agentes que correm testes | o papel `implementer` só tem ferramentas de ficheiros |
 | R6 | O CI e os comentários do PR que o Co-Dev abriu | o `codev_pr` só lê o estado do PR |
@@ -27,7 +26,7 @@ as W são do [0022](ADR-0022-workflow-visual-de-agentes.md), o workflow que os a
 | W8 | O separador que o desenha (depois da W7) | não há `features/workflow/` |
 | W6b | O integrador que resolve conflitos (depois da W2 e da W6a) | um conflito só dá os ficheiros |
 
-A W9 a W11 (a execução, os pares, o fecho do projecto) esperam pela R3 a R5 do ADR-0021.
+A W9 a W11 (a execução, os pares, o fecho do projecto) esperam pela R4 e pela R5 do ADR-0021.
 
 À parte desta ordem, já em curso: o [0023](ADR-0023-lingua-do-backend.md), a língua do texto que nasce no Rust, da T6 à T8 (a T5 em PR;
 a tabela está no ADR).
