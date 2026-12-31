@@ -1,6 +1,6 @@
 # ADR-0023 — O texto que nasce no Rust sai na língua da interface
 
-- **Estado:** proposto (2026-12-31); à espera do acordo do dono
+- **Estado:** aceite (2026-12-31); T1 em PR, a T2 a seguir
 - **Data:** 2026-12-31
 - **Decisor:** responsável do projecto
 - **Relacionado:** ADR-0011 (os textos da página em catálogos), `docs/areas/ui-shell.md` («Textos por chave»),
@@ -36,7 +36,7 @@ Três factos condicionam a solução:
 - **Quase todos os comandos devolvem o erro como `String`**, e a mesma frase vai para a página, a auditoria, o agente sem janela e,
   às vezes, o modelo.
 
-## Decisão proposta
+## Decisão
 
 A regra: **o que se diz no momento traduz-se no Rust; o que fica gravado guarda-se como código e parâmetros.**
 

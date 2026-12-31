@@ -6,7 +6,9 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 ## 1. Prontas a começar (por esta ordem)
 
-Nenhuma. A K10d, a última fatia dos cursos em lições ([0019](ADR-0019-cursos-em-licoes.md)), entrou pelo #696.
+Do [0023](ADR-0023-lingua-do-backend.md), a língua do texto que nasce no Rust: a T2 a T8, por esta ordem (a tabela está no ADR).
+
+Dos outros, nenhuma. A K10d, a última fatia dos cursos em lições ([0019](ADR-0019-cursos-em-licoes.md)), entrou pelo #696.
 
 Tudo o resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
 fatia dela para aqui.
@@ -20,7 +22,6 @@ Uma pergunta de cada vez, com a recomendação primeiro. Nada disto se começa s
 | O agente da conta pode usar as acções do `ide` que mudam algo (`work.bind`, `incident.*`, `iac.plan`…), pela aprovação da janela? | as fatias depois da A9 ([0010](ADR-0010-ia-pela-conta-da-pessoa.md), «Paridade com o agente v2») | Só leitura até a A6.5 mostrar que o agente usa o `ide` |
 | Os termos da Anthropic, da Google e da OpenAI permitem o motor «a tua conta» numa versão publicada? | A0 ([0010](ADR-0010-ia-pela-conta-da-pessoa.md)) | Ler as três páginas; até lá fica atrás do interruptor experimental |
 | O rascunho da versão v0.8.0 publica-se ou é substituído? | a próxima versão | Substituir por uma versão nova a partir da main: o rascunho é de 2026-12-16 |
-| O texto do Rust traduz-se no Rust, e só o que fica gravado passa a código e parâmetros? | a T2 a T8 do [0023](ADR-0023-lingua-do-backend.md) | Sim: nenhum comando muda de assinatura e o histórico do Project segue a língua de quem o lê |
 | O TLS passa do `ring` para o `aws-lc`? | nada, por agora | Esperar: o `ring` só está marcado como a descontinuar |
 
 ## 3. Provas ao vivo que só o dono corre
