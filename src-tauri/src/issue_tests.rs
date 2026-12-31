@@ -406,7 +406,7 @@ mod tests {
         assert!(d
             .activity
             .iter()
-            .any(|a| a.kind == "tests" && a.note.contains("passaram")));
+            .any(|a| a.kind == "tests" && a.note.contains("passed")));
     }
 
     #[test]
@@ -421,7 +421,7 @@ mod tests {
         w.to_testing();
         let (_, _, state, blocked) = w.test();
         assert_eq!(state, "progress");
-        assert!(blocked.unwrap().contains("falharam 2 vezes"));
+        assert!(blocked.unwrap().contains("failed 2 times"));
     }
 
     #[test]

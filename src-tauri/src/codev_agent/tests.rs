@@ -2558,7 +2558,7 @@ fn a_question_blocks_the_issue_and_suggestions_wait_in_the_inbox() {
     let issue = p.issues.iter().find(|i| i.key == "DX-1").unwrap();
     assert_eq!(
         issue.blocked.as_deref(),
-        Some("dúvida: Paginação por cursor ou por página?")
+        Some("question: Paginação por cursor ou por página?")
     );
     assert_eq!(p.inbox.len(), 1);
     assert_eq!(p.inbox[0].title, "Renomear Parser::go");
@@ -2730,7 +2730,7 @@ fn a_session_in_a_project_works_on_that_projects_issue_not_the_roots_of_the_same
     settle_flow(&s, &[], &|_| {});
     let one = |board: &str| st.load(board, 2).unwrap().issues[0].clone();
     assert_eq!(one(&web).state, "progress");
-    assert_eq!(one(&web).blocked.as_deref(), Some("dúvida: Qual?"));
+    assert_eq!(one(&web).blocked.as_deref(), Some("question: Qual?"));
     assert_eq!(one(&root).state, "todo");
     assert_eq!(one(&root).blocked, None);
     assert_eq!(st.audit(&web, Some("DX-1")).unwrap().len(), 1);
@@ -2963,7 +2963,7 @@ fn starting_codev_is_the_normal_move_and_a_refusal_blocks_the_request() {
         notes
             .borrow()
             .iter()
-            .any(|n| n.contains("DX-1 did not move to In progress") && n.contains("limite de WIP")),
+            .any(|n| n.contains("DX-1 did not move to In progress") && n.contains("the WIP limit")),
         "{:?}",
         notes.borrow()
     );
@@ -3007,7 +3007,10 @@ fn a_full_review_column_keeps_the_finished_issue_in_progress_and_says_why() {
         .find(|e| e.event == "finish")
         .unwrap();
     assert_eq!(finish.outcome.as_deref(), Some("held"));
-    assert!(finish.reason.unwrap().contains("limite de WIP de «review»"));
+    assert!(finish
+        .reason
+        .unwrap()
+        .contains("the WIP limit of \"review\""));
     assert!(evs.borrow().iter().any(
         |e| matches!(e, AgentEvent::Notice { text } if text.contains("did not move to Review"))
     ));

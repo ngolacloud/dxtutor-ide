@@ -1,6 +1,6 @@
 # ADR-0023 — O texto que nasce no Rust sai na língua da interface
 
-- **Estado:** aceite (2026-12-31); T1 e T2 feitas, T3 em PR
+- **Estado:** aceite (2026-12-31); T1 a T3 feitas, T4 em PR
 - **Data:** 2026-12-31
 - **Decisor:** responsável do projecto
 - **Relacionado:** ADR-0011 (os textos da página em catálogos), `docs/areas/ui-shell.md` («Textos por chave»),
@@ -44,9 +44,12 @@ A regra: **o que se diz no momento traduz-se no Rust; o que fica gravado guarda-
    lado a lado. Um crate pequeno, `tutor-text`, dá a macro do catálogo e a língua actual, que nasce `en`. A página diz a língua ao
    arrancar, num comando novo (`ui_language_set`); mudar de língua já recarrega a interface. Os erros continuam a ser `String`, por isso
    nenhum comando muda de assinatura.
-2. **O que fica gravado** (a actividade do Project): a nota passa a guardar um código e os parâmetros, e o texto vive nos catálogos
-   da página. Uma nota antiga, sem código, mostra-se como foi escrita. Os relatórios passam a ler o código e continuam a
+2. **O que fica gravado** (a actividade do Project): grava-se um código e os parâmetros, e o texto faz-se ao ler, na língua da
+   interface. Uma nota antiga, sem código, mostra-se como foi escrita. Os relatórios passam a ler o código e continuam a
    reconhecer as notas antigas.
+   *Ajuste da T4:* a proposta punha estes textos nos catálogos da página. Ficam no Rust (`tutor_board::project::said`), porque
+   as mesmas frases também são o erro de uma mudança recusada, o aviso do turno e o que o agente lê: na página seriam uma
+   segunda cópia. A página recebe a nota já na língua certa e não muda.
 3. **O que só o modelo lê** não muda: alterar um prompt ou a resposta de uma ferramenta muda o comportamento do agente e pede uma medição.
    Quando a mesma frase vai aos dois, segue a língua da interface.
 4. **Código nenhum decide pelo texto.** Onde hoje se compara uma frase, passa a haver um código.
@@ -66,9 +69,9 @@ o fluxo em inglês e não encontra português.
 |---|---|---|
 | T1 | `/plan`, `/revert`, `/resume` e `/commands`; não depende desta decisão | **feita** (#703) |
 | T2 | O `tutor-text`, a língua dada pela página, e a primeira área: as razões das permissões (`permissions/`, `hunk_gate.rs`), com o fim do `reviewReason` | **feita** (#705) |
-| T3 | Os avisos e os erros da sessão e do turno (`codev_agent*`, `agent.rs`, `checkpoint.rs`), com os do provedor e do ficheiro da sessão | em PR |
-| T4 | A actividade do Project em código e parâmetros, e os relatórios a lerem o código | por fazer |
-| T5 | Os erros e o que falta para Ready (`tutor-board`, `board*.rs`, `roles.rs`) | por fazer |
+| T3 | Os avisos e os erros da sessão e do turno (`codev_agent*`, `agent.rs`, `checkpoint.rs`), com os do provedor e do ficheiro da sessão | **feita** (#708) |
+| T4 | A actividade do Project em código e parâmetros, os relatórios a lerem o código, e as recusas das regras do fluxo (WIP, um passo, DoR, DoD, teste primeiro, capacidade), que são as mesmas frases | em PR |
+| T5 | Os outros erros e o que falta para Ready (`tutor-board`, `board*.rs`, `roles.rs`) | por fazer |
 | T6 | Worktrees, autonomia, revisão, MCP, hooks e agentes da conta | por fazer |
 | T7 | Git, correr, testes, cursos, LSP e PairCode | por fazer |
 | T8 | Uma porta no `arch:check`: um literal português novo no Rust fora dos catálogos e da lista do modelo reprova; a lista só encolhe | por fazer |

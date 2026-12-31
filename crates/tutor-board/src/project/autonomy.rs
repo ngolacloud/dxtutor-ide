@@ -821,7 +821,7 @@ impl ProjectStore {
         let id = tx.last_insert_rowid();
         tx.execute(
             "INSERT OR IGNORE INTO issue_links (root, key, kind, ref, title, at) VALUES (?1, ?2, 'pr', ?3, ?4, ?5)",
-            params![root, p.key, p.pr_url, format!("pull request #{} para {}", p.number, p.target), p.at],
+            params![root, p.key, p.pr_url, format!("pull request #{} → {}", p.number, p.target), p.at],
         )?;
         super::log(
             &tx,
@@ -832,10 +832,12 @@ impl ProjectStore {
             "pull_request",
             None,
             None,
-            &format!(
-                "pull request #{} aberto: {} → {} ({})",
-                p.number, p.branch, p.target, p.pr_url
-            ),
+            super::Said::PullRequest {
+                number: p.number,
+                branch: p.branch.clone(),
+                target: p.target.clone(),
+                url: p.pr_url.clone(),
+            },
         )?;
         tx.commit()?;
         Ok(id)

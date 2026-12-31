@@ -16,7 +16,7 @@ use rusqlite::{params, TransactionBehavior};
 use serde::Serialize;
 use serde_json::Value;
 
-use super::{err, insert_issue, log, read_project, Project, ProjectError, ProjectStore};
+use super::{err, insert_issue, log, read_project, Project, ProjectError, ProjectStore, Said};
 use crate::{Backlog, Story};
 
 /// What happened to each issue of the old board.
@@ -188,7 +188,17 @@ impl ProjectStore {
             let description = description_of(s, lang);
             if let Some(key) = have.get(title_of(s)) {
                 let note = format!("{} · {}\n\n{description}", s.id, state_of(&s.stage));
-                log(&tx, root, key, now, actor, "comment", None, None, &note)?;
+                log(
+                    &tx,
+                    root,
+                    key,
+                    now,
+                    actor,
+                    "comment",
+                    None,
+                    None,
+                    note.as_str(),
+                )?;
                 out.present.push((s.id.clone(), key.to_string()));
                 continue;
             }
@@ -206,7 +216,7 @@ impl ProjectStore {
                 &description,
                 &criteria(s),
                 None,
-                &format!("quadro Tasks antigo ({})", s.id),
+                Said::OldBoard { id: s.id.clone() },
             )?;
             let story = !s.role.trim().is_empty() || !s.so_that.trim().is_empty();
             let assignee = if meta_text(s, "owner") == "you" {
@@ -237,7 +247,7 @@ impl ProjectStore {
                 "imported",
                 Some("todo"),
                 Some(state),
-                &format!("quadro Tasks antigo ({})", s.id),
+                Said::OldBoard { id: s.id.clone() },
             )?;
             out.created.push((s.id.clone(), key));
         }

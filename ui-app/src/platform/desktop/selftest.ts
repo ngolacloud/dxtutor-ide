@@ -1272,9 +1272,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const p1 = (await pc.apply(root, { op: "create_issue", title: "selftest issue" })) as { issues: Array<{ key: string; title: string }> };
       const key = p1.issues.find((i) => i.title === "selftest issue")!.key;
       const p2 = (await pc.apply(root, { op: "move", key, to: "progress" })) as { issues: Array<{ key: string; state: string }> };
-      let refused: { code?: string; overridable?: boolean } = {};
+      let refused: { code?: string; overridable?: boolean; message?: string } = {};
       try { await pc.apply(root, { op: "move", key, to: "done" }); } catch (e) { refused = e as typeof refused; }
-      const detail = (await pc.issue(root, key)) as { activity: Array<{ kind: string }>; usage?: { turns: number } };
+      await pc.apply(root, { op: "update_issue", key, points: 3 });
+      const detail = (await pc.issue(root, key)) as { activity: Array<{ kind: string; note: string }>; usage?: { turns: number } };
+      // ADR-0023 T4: what a rule refuses, and the activity (kept as codes), in the interface's language
+      const pt = currentLocale() === "ptAO", edited = detail.activity.find((a) => a.kind === "edited")?.note;
+      const said = [refused.message, edited], want = pt ? [`${key} só anda um passo de cada vez (progress → done)`, "estimativa – → 3"] : [`${key} only moves one step at a time (progress → done)`, "estimate – → 3"];
+      if (said.join("|") !== want.join("|")) throw new Error("the project's language: " + JSON.stringify({ said, want }));
       // RF-B04 (bloco 4): o prompt traz o texto do template, de onde «Edit template» parte
       // ADR-0014 P4a: the Studio component is a column of the issue, and the prompt names it
       const p3 = (await pc.apply(root, { op: "update_issue", key, component: "orders-api" })) as { issues: Array<{ key: string; component?: string }> };
