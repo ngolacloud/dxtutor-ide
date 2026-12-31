@@ -3438,9 +3438,28 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         const shown = (row?.textContent ?? "").includes("add('1', 2) gives '12'"), off = (document.querySelector('#ig-panel [data-action="integration:integrate"]') as HTMLButtonElement | null)?.disabled;
         (document.querySelector('#ig-panel [data-action="integration:close"]') as HTMLElement | null)?.click();
         if (!shown || !off) return `FAIL: the panel shows the bug: ${shown}, Integrate off: ${off}`;
+        // R2: the serious one goes back to the Co-Dev (once per review) and is in the issue's next prompt. By the command: the
+        // button would start a Co-Dev session, with a model. (This issue never left To do, so it does not move: the
+        // Review → In progress step is `cargo test -p tutor-board followup`)
+        const back = await inv("codev_review_return", { root, key, decidedAt: 1, language: "en" }) as { round: number; blocked: boolean; state: string; message: string | null };
+        const twice = await inv("codev_review_return", { root, key, decidedAt: 1, language: "en" }).then(() => "returned", (e) => String(e));
+        const prompt = await inv("project_issue_prompt", { root, key }) as { text: string };
+        if (back.round !== 1 || back.blocked || !back.message?.includes("it adds text") || twice === "returned" || !prompt.text.includes("it adds text"))
+          return `FAIL: the return: ${JSON.stringify({ back, twice, inPrompt: prompt.text.includes("it adds text") })}`;
         const medium = await review("const add = (a, b) => Number(a) + Number(b);");
         if (!medium.gate.reviewer.ok || !medium.gate.ok) return `FAIL: a medium finding shut the gate: ${JSON.stringify(medium.gate)}`;
-        return { high: high.gate.reviewer.items, refusedInRust: true, sentBack: true, shown, medium: medium.gate.reviewer.code, gateOpen: medium.gate.ok };
+        // R2: the panel's button opens one issue for the medium one, linked to this; asked again, none
+        services.integration!.open(key);
+        const until = async (sel: string): Promise<HTMLElement | null> => { for (let i = 0; i < 80; i++) { const e = document.querySelector<HTMLElement>(sel); if (e) return e; await new Promise((r) => setTimeout(r, 100)); } return null; };
+        (await until('#ig-panel [data-action="integration:issues"]'))?.click();
+        const mine = async () => ((await pc.load(root)) as { issues: Array<{ key: string; links: Array<{ kind: string; ref: string }> }> }).issues.filter((i) => i.links.some((l) => l.kind === "found_in" && l.ref === key));
+        for (let i = 0; i < 80 && !(await mine()).length; i++) await new Promise((r) => setTimeout(r, 100));
+        const again = await inv("codev_review_open_issues", { root, key, decidedAt: 1 }) as Array<{ key: string; created: boolean }>;
+        const opened = await mine();
+        (document.querySelector('#ig-panel [data-action="integration:close"]') as HTMLElement | null)?.click();
+        if (opened.length !== 1 || again.length !== 1 || again[0].created || again[0].key !== opened[0].key) return `FAIL: the issues of the findings: ${JSON.stringify({ opened, again })}`;
+        await pc.apply(root, { op: "delete_issue", key: opened[0].key });
+        return { high: high.gate.reviewer.items, refusedInRust: true, sentBack: true, shown, returned: back.round, onlyOnce: true, medium: medium.gate.reviewer.code, gateOpen: medium.gate.ok, oneIssue: true };
       } finally {
         await sh("sh", ["-c", `rm -f '${fakeDir}/signed-in'`], { cwd: dir }).catch(() => undefined);
         await pc.apply(root, { op: "settings", checks: Array.isArray(savedChecks) ? savedChecks : [] }).catch(() => undefined);

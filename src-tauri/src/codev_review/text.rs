@@ -58,6 +58,20 @@ tutor_text::texts! {
     }
     risk_needs_reason() { en: "accepting a security risk needs a reason", pt: "aceitar um risco de segurança pede um motivo" }
     no_review(key) { en: "{key} has no review", pt: "{key} não tem nenhuma revisão" }
+    no_verdict_of(key) { en: "{key} has no verdict of the reviewer", pt: "{key} não tem veredicto do revisor" }
+    review_of_running(key) { en: "a review of {key} is running", pt: "uma revisão de {key} está a decorrer" }
+    review_unfinished(key, state) {
+        en: "the newest review of {key} did not end with a verdict ({state})",
+        pt: "a última revisão de {key} não acabou com um veredicto ({state})",
+    }
+    no_serious_finding(key) {
+        en: "the newest review of {key} has no serious finding",
+        pt: "a última revisão de {key} não tem nenhum achado grave",
+    }
+    branch_moved_on(key) {
+        en: "the branch of {key} moved since the review: review it again",
+        pt: "o ramo de {key} mudou desde a revisão: corre a revisão outra vez",
+    }
     no_such_finding(key, finding) {
         en: "the newest review of {key} has no security finding {finding}",
         pt: "a última revisão de {key} não tem o achado de segurança {finding}",

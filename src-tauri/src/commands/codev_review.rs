@@ -11,6 +11,7 @@
 use std::path::PathBuf;
 
 use tauri::Emitter;
+use tutor_agent::context::ReplyLang;
 
 use crate::codev_review as uc;
 use crate::place::Place;
@@ -231,6 +232,45 @@ pub async fn codev_review_revoke_risk(
     blocking(move || {
         let at = Place::of(&root, project.as_deref())?;
         uc::revoke_risk(&db, &at, key.trim(), id, decided_at)
+    })
+    .await
+}
+
+/// R2 (ADR-0021): os achados graves da última revisão voltam ao Co-Dev da issue (no máximo duas voltas; depois a issue
+/// fica bloqueada, à espera de uma pessoa). Devolve a sessão aberta da issue e o que lhe dizer: quem lho diz é a
+/// interface. Auditado antes e com o resultado.
+#[tauri::command]
+pub async fn codev_review_return(
+    app: tauri::AppHandle,
+    root: String,
+    key: String,
+    decided_at: Option<i64>,
+    language: Option<String>,
+    project: Option<String>,
+) -> Result<uc::SentBack, String> {
+    let db = db(&app)?;
+    blocking(move || {
+        let at = Place::of(&root, project.as_deref())?;
+        let lang = ReplyLang::from_ui(language.as_deref());
+        uc::send_back(&db, &at, key.trim(), &uc::By::human(decided_at), lang)
+    })
+    .await
+}
+
+/// R2 (ADR-0021): abre uma issue por cada achado da última revisão que não bloqueia, ligada à de origem; o mesmo
+/// achado nunca abre duas. Auditado antes e com o resultado.
+#[tauri::command]
+pub async fn codev_review_open_issues(
+    app: tauri::AppHandle,
+    root: String,
+    key: String,
+    decided_at: Option<i64>,
+    project: Option<String>,
+) -> Result<Vec<tutor_board::project::followup::FindingIssue>, String> {
+    let db = db(&app)?;
+    blocking(move || {
+        let at = Place::of(&root, project.as_deref())?;
+        uc::open_issues(&db, &at, key.trim(), &uc::By::human(decided_at))
     })
     .await
 }

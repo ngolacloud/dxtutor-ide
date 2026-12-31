@@ -129,7 +129,24 @@ function findingsBody(t: T, found: ReviewFinding[] | null): string {
   return `${head}<table class="ig-verdict ig-security ig-findings"><tr><th>${esc(t("severity"))}</th><th>${esc(t("kind"))}</th><th>${esc(t("finding"))}</th></tr>${rows}</table>`;
 }
 
-function reviewerBody(t: T, s: ReviewState): string {
+/** R2: para onde vai o que o revisor encontrou — os graves voltam ao Co-Dev, os outros abrem issues. */
+function followUpBody(t: T, s: ReviewState, key: string, busy: boolean): string {
+  const f = s.followUp;
+  if (!f) return "";
+  const last = f.rounds >= f.limit;
+  const back = !f.serious || s.review?.state !== "reviewed"
+    ? ""
+    : f.returned
+      ? `<span class="ig-dim">${esc(t("sentBack", { round: Math.min(f.rounds, f.limit), limit: f.limit }))}</span>`
+      : btn("return", key, t("sendBack"), last ? t("sendBackLast", { limit: f.limit }) : t("sendBackTitle", { round: f.rounds + 1, limit: f.limit }), { disabled: busy || s.running });
+  const left = f.others.filter((o) => !o.key).length;
+  const keys = [...new Set(f.others.flatMap((o) => (o.key ? [o.key] : [])))];
+  const open = left ? btn("issues", key, t("openIssues", { n: left }), t("openIssuesTitle"), { disabled: busy }) : "";
+  const have = keys.length ? `<span class="ig-dim">${esc(t("findingIssues", { keys: keys.join(", ") }))}</span>` : "";
+  return back || open || have ? `<div class="ig-auto-row ig-follow">${back}${open}${have}</div>` : "";
+}
+
+function reviewerBody(t: T, s: ReviewState, key: string, busy: boolean): string {
   const v = s.review?.verdict;
   if (!v) return "";
   const status = (x: string): string => (x === "met" ? t("st_met") : x === "not_met" ? t("st_not_met") : t("st_unclear"));
@@ -142,7 +159,7 @@ function reviewerBody(t: T, s: ReviewState): string {
     )
     .join("");
   const by = t("verdictBy", { overall: status(v.overall), model: s.review?.reviewer ?? "?", tokens: (s.review?.tokensIn ?? 0) + (s.review?.tokensOut ?? 0) });
-  return `<p class="ig-summary">${esc(v.summary)}</p><table class="ig-verdict"><tr><th>#</th><th>${esc(t("criterion"))}</th><th>${esc(t("status"))}</th><th>${esc(t("evidence"))}</th></tr>${rows}</table>${findingsBody(t, v.findings)}${securityBody(t, v.security)}<div class="ig-dim">${esc(by)}</div>`;
+  return `<p class="ig-summary">${esc(v.summary)}</p><table class="ig-verdict"><tr><th>#</th><th>${esc(t("criterion"))}</th><th>${esc(t("status"))}</th><th>${esc(t("evidence"))}</th></tr>${rows}</table>${findingsBody(t, v.findings)}${securityBody(t, v.security)}${followUpBody(t, s, key, busy)}<div class="ig-dim">${esc(by)}</div>`;
 }
 
 export interface PanelModel {
@@ -172,7 +189,7 @@ export function renderPanel(t: T, m: PanelModel): string {
   const stage = m.stage ? `<p class="ig-stage">${esc(m.stage)}</p>` : "";
   const sections = conditions(s.gate)
     .map(({ id, c }) => {
-      const body = id === "checks" ? checksBody(t, s, running, m.key, m.busy) : id === "reviewer" ? reviewerBody(t, s) : "";
+      const body = id === "checks" ? checksBody(t, s, running, m.key, m.busy) : id === "reviewer" ? reviewerBody(t, s, m.key, m.busy) : "";
       const fix =
         id === "checks" && c.code === "none_set"
           ? m.detected

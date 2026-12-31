@@ -22,7 +22,7 @@ export interface AutonomyModel {
   eventText(code: string): string;
 }
 
-const ACT: Record<Action, AutonomyKey> = { review: "act_review", integrate: "act_integrate", pr: "act_pr" };
+const ACT: Record<Action, AutonomyKey> = { review: "act_review", follow: "act_follow", integrate: "act_integrate", pr: "act_pr" };
 
 const btn = (action: string, on: string, label: string, title: string, opts: { disabled?: boolean; cls?: string } = {}): string =>
   `<button class="mini${opts.cls ? ` ${opts.cls}` : ""}" data-action="integration:${action}" data-on="${esc(on)}" title="${esc(title)}"${opts.disabled ? " disabled" : ""}>${esc(label)}</button>`;

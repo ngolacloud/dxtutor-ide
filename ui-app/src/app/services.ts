@@ -153,7 +153,7 @@ export interface Services {
    *  modelo com que o revisor corre, e fechar a sessão de uma issue integrada (as reservas e a worktree saem pelas
    *  regras da fase 3) */
   /** `ready`: ADR-0010 C2, o Revisor escolhido está pronto ou a pessoa disse quem revê (`false`: nada começa) */
-  codevReview: { ready(): Promise<boolean>; reviewer(): { provider: string; model: string; account?: string }; closeSession(session: string): boolean };
+  codevReview: { ready(): Promise<boolean>; reviewer(): { provider: string; model: string; account?: string }; closeSession(session: string): boolean; tellSession(session: string, message: string): Promise<boolean> };
   /** Multi Co-Dev (fase 4): o painel «Rever e integrar» de uma issue (features/integration, que avalia depois da faixa
    *  «Co-Devs» e do Project, que o abrem no acto) */
   integration: {

@@ -227,6 +227,49 @@ export function makeReviewService(deps: ReviewDeps) {
     });
   }
 
+  /** R2: «Devolver ao Co-Dev»: a issue volta a «Em curso» com os achados graves; a sessão aberta recebe-os já, e sem
+   *  sessão a issue começa outra vez com eles no pedido. Passado o limite de voltas, o Rust bloqueia-a. */
+  function sendBack(key: string): Promise<void> {
+    return once(key, async () => {
+      const root = deps.root();
+      const at = parseRef(key);
+      if (!root) return;
+      try {
+        const r = await deps.gateway.sendBack(root, at.key, Date.now(), deps.reviewer().language, ...tail(at.project));
+        deps.projectChanged();
+        if (r.blocked || !r.message) deps.notify(deps.copy("returnBlocked", { key: refLabel(key), limit: r.limit }));
+        else {
+          deps.notify(deps.copy("returnDone", { key: refLabel(key), round: r.round, limit: r.limit }));
+          const told = r.session ? await deps.tellSession(r.session, r.message) : false;
+          // sem sessão, o pedido da issue leva os achados; a de outro projecto do workspace começa-se no Project dele
+          if (!told && !r.session && !at.project) await deps.workOn(at.key);
+          else if (!told) deps.notify(deps.copy("returnNoSession", { key: refLabel(key) }));
+        }
+      } catch (e: unknown) {
+        deps.notify(deps.copy("failed", { error: msg(e) }));
+      }
+      await refresh(key);
+    });
+  }
+
+  /** R2: «Abrir issues»: uma por cada achado que não bloqueia e ainda não tem a sua. */
+  function openIssues(key: string): Promise<void> {
+    return once(key, async () => {
+      const root = deps.root();
+      const at = parseRef(key);
+      if (!root) return;
+      try {
+        const all = await deps.gateway.openIssues(root, at.key, Date.now(), ...tail(at.project));
+        const made = all.filter((x) => x.created).map((x) => x.key);
+        deps.notify(made.length ? deps.copy("issuesOpened", { keys: made.join(", ") }) : deps.copy("issuesNone"));
+        deps.projectChanged();
+      } catch (e: unknown) {
+        deps.notify(deps.copy("failed", { error: msg(e) }));
+      }
+      await refresh(key);
+    });
+  }
+
   /** Sem verificações obrigatórias: grava o comando de testes detectado como a verificação do projecto
    *  (um clique num botão que diz o comando; a op `settings` do Project). */
   function useDetected(key: string): Promise<void> {
@@ -255,6 +298,8 @@ export function makeReviewService(deps: ReviewDeps) {
     useDetected,
     acceptRisk,
     revokeRisk,
+    sendBack,
+    openIssues,
     /** A issue cujo painel está aberto. */
     opened: (): string | null => opened,
     state: (key: string): ReviewState | null => states.get(key) ?? null,
