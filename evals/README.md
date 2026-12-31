@@ -110,13 +110,49 @@ these runs, which were not repeated:
 - `node --test` was not in the list of safe checks (`python3 -m unittest` is), so Assisted asked at each of the 15 test
   runs. The simulated person never picks «always allow», which would save a real one from it.
 
+### From a prompt to a project (category `project`, ADR-0024)
+
+Three requests that start with **no project at all**, to measure what the tasks above cannot: how far one prompt gets.
+
+| Project | What it shows |
+|---|---|
+| `project-cli-worklog` | a small program: the way there must stay short |
+| `project-api-rooms` | an HTTP API with accounts, roles and stored data, every rule written in the request |
+| `project-api-rooms-vague` | the same product with the rules left out: they are known only to the person, who tells them when asked |
+
+- **Start:** an empty folder with `git init` and no commit, and the message the app sends today for a request with no
+  folder open (a test keeps it equal to the UI's). The guided gate is on, as in the app.
+- **The person** is a script in `task.json` (`answers`, by subject), never a model. A question no answer covers gets
+  «decide yourself» and is counted. They approve the plan and the binding to a requirement, not one that calls the work
+  trivial; anything else the policy asks is refused, as in the other tasks. After 6 answers the run stops
+  (`question_limit`).
+- **The verdict** comes from outside: the hidden tests use only the command line or the HTTP the request fixes, so any
+  language will do, and give one verdict per criterion. Solved = all of them; the report always shows the part that passes.
+- **The report** adds: the phases with something to show (specification, backlog, project, bootstrap, code, tests), read
+  from the files and the Project; the requirements with code and with a test; the questions, and how many were off the
+  script; and what the agent **assumed wrong**: a subject it never asked about whose criterion failed.
+
+They cost much more than a task, so `run` and `claude-code` leave them out unless `--category project` or `--only`
+names them. `verify` always includes them: no criterion may pass on the empty folder. Two recorded runs prove the whole
+way without a model (`cargo test -p dxtutor-ide --test headless_agent project`).
+
+```sh
+# the starting point of ADR-0024 (spends credit — only with the owner's OK; at most $10 in all)
+cargo run -p dxtutor-ide --example codev-eval -- run --category project --budget 10
+```
+
+What it does not see: the run is one conversation, so `/spec`, `/backlog` and `/project` are not started by the runner
+(N4 and N6 of the ADR); a model that ends with a question after it has written code gets no answer; and the hidden tests
+run what the agent built **outside** the sandbox, on this machine, as they do for every task.
+
 ## A task
 
 ```
 tasks/<id>/
   task.json   {id, title, language, category, prompt, check, test?, timeout?, pushed?,
-               steps?: [{prompt, resume?}], scope?: [paths]}
-  repo/       the project as the agent finds it
+               steps?: [{prompt, resume?}], scope?: [paths],
+               project?: {criteria: [{id, title, about?}], answers?: [{about, words, say}]}}
+  repo/       the project as the agent finds it (a `project` has none)
   hidden/     the acceptance tests (the agent never sees them)
   solution/   a reference solution (files over repo/), used only by `verify`
 ```

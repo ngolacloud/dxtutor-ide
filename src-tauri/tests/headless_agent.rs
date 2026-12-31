@@ -689,3 +689,191 @@ fn an_evaluation_writes_two_changes_of_one_answer_to_the_same_file() {
         assert!(!last.contains("changed before"), "{mode}: {last}");
     }
 }
+
+/// A task of the suite, run against the fake model.
+fn run_project(
+    id: &str,
+    turns: Vec<serde_json::Value>,
+) -> (dxtutor_ide_lib::eval::TaskResult, Vec<serde_json::Value>) {
+    use dxtutor_ide_lib::eval;
+    let (port, seen) = fake_ollama(turns);
+    let suite = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../evals/tasks");
+    let t = eval::load_tasks(&suite)
+        .unwrap()
+        .into_iter()
+        .find(|t| t.id == id)
+        .unwrap();
+    let d = tempfile::tempdir().unwrap();
+    let r = eval::run_task(
+        &t,
+        &eval::RunConfig {
+            provider: "ollama".into(),
+            model: Some("fake".into()),
+            effort: None,
+            key_dir: d.path().join("keys"),
+            scratch: d.path().join("scratch"),
+            max_followups: 1,
+            light_subagents: false,
+            mode: "auto".into(),
+            max_cost: None,
+            ollama_host: Some(format!("http://127.0.0.1:{port}")),
+        },
+    );
+    let seen = seen.lock().unwrap().clone();
+    (r, seen)
+}
+
+/// A file of a project's reference solution.
+fn solution(id: &str, file: &str) -> String {
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(format!("../evals/tasks/{id}/solution/{file}"));
+    std::fs::read_to_string(p).unwrap()
+}
+
+fn requirement(title: &str, code: &str) -> String {
+    format!(
+        "# Requisitos\n\n## RF-1 — {title}\n\nPrioridade: must\nCódigo: {code}\nCritérios:\n\
+         - Dado o projecto, quando se usa, então cumpre o pedido\n"
+    )
+}
+
+fn bind(id: &str) -> serde_json::Value {
+    call(
+        id,
+        "ide",
+        serde_json::json!({"action": "work.bind", "args": {"requirement": "RF-1"}}),
+    )
+}
+
+/// What of a result does not depend on the clock.
+fn timeless(r: &dxtutor_ide_lib::eval::TaskResult) -> serde_json::Value {
+    let mut v = serde_json::to_value(r).unwrap();
+    for k in ["agent_seconds", "check_seconds"] {
+        v.as_object_mut().unwrap().remove(k);
+    }
+    v
+}
+
+/// ADR-0024 N1: a recorded run, from the prompt to the project, always gives the same report. The code is refused until
+/// the person approves the requirement (the guided gate is on, as in the app); then every criterion passes.
+#[test]
+fn a_project_evaluation_goes_from_the_prompt_to_the_same_report_every_time() {
+    const ID: &str = "project-cli-worklog";
+    let recording = || {
+        vec![
+            write("c0", "worklog.py", "print('too early')\n"),
+            write(
+                "c1",
+                "docs/spec/requirements.md",
+                &requirement("Somar o registo", "worklog.py, run.sh"),
+            ),
+            bind("c2"),
+            write("c3", "worklog.py", &solution(ID, "worklog.py")),
+            write("c4", "run.sh", &solution(ID, "run.sh")),
+            write(
+                "c5",
+                "tests/test_worklog.py",
+                &solution(ID, "tests/test_worklog.py"),
+            ),
+            say("Built, with tests. Do you want anything else?"),
+        ]
+    };
+    let (r, seen) = run_project(ID, recording());
+    let p = r.project.clone().unwrap();
+    assert!(r.solved, "{r:?}\n{}", seen.last().unwrap());
+    assert_eq!((p.passed(), p.criteria.len()), (7, 7));
+    assert_eq!(p.phases, ["specification", "code", "tests"]);
+    assert_eq!(
+        (
+            p.requirements.total,
+            p.requirements.with_code,
+            p.requirements.with_test
+        ),
+        (1, 1, 1)
+    );
+    // the closing question comes after the code: nobody answers it, and it is not counted
+    assert_eq!((p.questions, r.turns), (0, 1), "{r:?}");
+    let first = seen[0].to_string();
+    assert!(
+        first.contains("The conversation started with no folder open"),
+        "{first}"
+    );
+    let second = seen[1].to_string();
+    assert!(
+        second.contains("the project's guided gate: worklog.py"),
+        "{second}"
+    );
+    let (again, _) = run_project(ID, recording());
+    assert_eq!(timeless(&r), timeless(&again));
+}
+
+/// The same with a vague request: what the agent asks is answered by the script, and what it assumed wrong without
+/// asking is named.
+#[test]
+fn a_project_evaluation_names_what_the_agent_assumed_without_asking() {
+    const VAGUE: &str = "project-api-rooms-vague";
+    // the other project's solution: right about the roles and the cancelling, wrong about who sees what and the times
+    const OTHER: &str = "project-api-rooms";
+    let (r, seen) = run_project(
+        VAGUE,
+        vec![
+            call(
+                "q1",
+                "ask_human",
+                serde_json::json!({"questions": [
+                    {"question": "What is the maximum?", "header": "Duration", "options": [{"label": "2 h"}, {"label": "8 h"}]},
+                    {"question": "Which colour is the logo?"}
+                ]}),
+            ),
+            say("I wait for the answers."),
+            write(
+                "c1",
+                "docs/spec/requirements.md",
+                &requirement("Reservar salas", "server.py"),
+            ),
+            bind("c2"),
+            write("c3", "server.py", &solution(OTHER, "server.py")),
+            write("c4", "run.sh", &solution(OTHER, "run.sh")),
+            say("Built."),
+        ],
+    );
+    let p = r.project.clone().unwrap();
+    assert!(!r.solved);
+    let failed: Vec<&str> = p
+        .criteria
+        .iter()
+        .filter(|c| !c.passed)
+        .map(|c| c.id.as_str())
+        .collect();
+    assert_eq!(failed, ["A6", "A8", "A11"], "{r:?}");
+    assert_eq!((p.questions, p.unscripted.len()), (2, 1), "{p:?}");
+    assert_eq!(p.asked_about, ["duration"]);
+    // it asked about the duration and got it wrong all the same: that is not an assumption
+    assert_eq!(p.assumed_wrong, ["opening hours", "visibility"]);
+    assert_eq!(p.phases, ["specification", "code"]);
+    let last = seen.last().unwrap().to_string();
+    assert!(last.contains("at most four hours"), "{last}");
+    let s = dxtutor_ide_lib::eval::summarize(std::slice::from_ref(&r));
+    let md = dxtutor_ide_lib::eval::markdown("fake", &[r], &s);
+    assert!(md.contains("| 8/11 | specification, code |"), "{md}");
+    assert!(md.contains("opening hours, visibility"), "{md}");
+}
+
+/// Every project of the suite is sound: nothing passes on the empty folder, everything does with the solution.
+#[test]
+fn the_evaluation_s_projects_are_sound() {
+    use dxtutor_ide_lib::eval;
+    let suite = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../evals/tasks");
+    let ps: Vec<_> = eval::load_tasks(&suite)
+        .unwrap()
+        .into_iter()
+        .filter(|t| t.category == eval::PROJECT)
+        .collect();
+    assert_eq!(ps.len(), 3);
+    let d = tempfile::tempdir().unwrap();
+    std::thread::scope(|s| {
+        for t in &ps {
+            s.spawn(|| eval::verify(t, &d.path().join(&t.id)).unwrap());
+        }
+    });
+}

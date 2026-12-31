@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-use super::{check, prepare, Task, TaskResult, Tokens};
+use super::{prepare, settle, Task, TaskResult, Tokens};
 
 /// How the Claude Code side runs.
 #[derive(Debug, Clone)]
@@ -129,14 +129,9 @@ pub fn run_task(t: &Task, cfg: &ClaudeCodeConfig) -> TaskResult {
     if r.agent_seconds == 0.0 {
         r.agent_seconds = start.elapsed().as_secs_f64();
     }
-    match check(t, &dir) {
-        Ok((passed, out, secs)) => {
-            r.solved = passed;
-            r.check_output = out;
-            r.check_seconds = secs;
-        }
-        Err(e) => r.check_output = e,
-    }
+    // nobody answers questions here, and there is no Project of dxtutor to read
+    let no_project = cfg.scratch.join("no-project.sqlite3");
+    settle(t, &dir, &no_project, &Default::default(), &mut r);
     r
 }
 
@@ -241,6 +236,7 @@ mod tests {
             sandboxed: false,
             track: Default::default(),
             check_output: String::new(),
+            project: None,
         }
     }
 
