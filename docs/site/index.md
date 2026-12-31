@@ -1,6 +1,6 @@
 ---
 layout: page
-title: Documentação
+title: Documentation
 sidebar: false
 ---
 
@@ -10,27 +10,27 @@ import { withBase } from 'vitepress'
 
 
 <div class="home">
-<h1>Escreve o que queres construir. Acompanha cada linha no editor.</h1>
-<p class="lead">O dxtutor IDE junta o editor, o terminal, o git, o depurador e os testes a um assistente que trabalha à tua vista. Usa o modelo que quiseres, incluindo um que corre na tua máquina.</p>
+<h1>Write what you want to build. Follow every line in the editor.</h1>
+<p class="lead">dxtutor IDE brings the editor, the terminal, git, the debugger and the tests together with an assistant that works in plain sight. Use the model you want, including one that runs on your machine.</p>
 <div class="cta">
-<a class="main" href="./guia/primeiro-projecto">Criar o primeiro projecto</a>
-<a href="./guia/instalar">Instalar</a>
+<a class="main" href="./guide/first-project">Create your first project</a>
+<a href="./guide/install">Install</a>
 </div>
 
-<video controls muted playsinline preload="metadata" poster="/video/poster.jpg" aria-label="Um projecto completo criado com um só prompt no dxtutor IDE"><source src="/video/primeiro-projecto.mp4" type="video/mp4"><track kind="captions" :src="withBase('/video/primeiro-projecto.vtt')" srclang="pt" label="Português" default></video>
+<video controls muted playsinline preload="metadata" poster="/img/en/interface.png" aria-label="A complete project created from a single prompt in dxtutor IDE"><source src="/video/primeiro-projecto.mp4" type="video/mp4"><track kind="captions" :src="withBase('/video/first-project.en.vtt')" srclang="en" label="English" default><track kind="captions" :src="withBase('/video/primeiro-projecto.vtt')" srclang="pt" label="Português"></video>
 
-<h2>Encontra o que precisas</h2>
+<h2>Find what you need</h2>
 <div class="topics">
-<a href="./guia/ecossistema"><strong>Engenharia de software com IA</strong><span>Como as peças se juntam, do requisito à produção.</span></a>
-<a href="./guia/funcionalidades"><strong>Tudo o que o dxtutor faz</strong><span>A lista completa, por área, e onde está cada coisa.</span></a>
-<a href="./guia/interface"><strong>A interface</strong><span>Cada zona da janela, cada vista e cada botão.</span></a>
-<a href="./guia/modelos"><strong>Ligar um modelo</strong><span>Ollama local, Claude, OpenAI ou Gemini.</span></a>
-<a href="./guia/co-dev"><strong>Trabalhar com o Co-Dev</strong><span>Pedidos, modos e comandos.</span></a>
-<a href="./guia/rever-mudancas"><strong>Rever as mudanças</strong><span>Aceitar ou rejeitar cada bloco no editor.</span></a>
-<a href="./guia/correr"><strong>Correr, depurar e testar</strong><span>Com as ferramentas do próprio projecto.</span></a>
-<a href="./guia/project"><strong>Gerir o trabalho</strong><span>Issues, sprints e um quadro que o Co-Dev segue.</span></a>
-<a href="./guia/learning-track"><strong>Learning Track</strong><span>Cursos interactivos de linguagens e ferramentas.</span></a>
-<a href="./guia/seguranca"><strong>Segurança e privacidade</strong><span>O que sai da máquina e o que o Co-Dev pode fazer.</span></a>
-<a href="./referencia/atalhos"><strong>Atalhos de teclado</strong><span>Todos os atalhos, por tema.</span></a>
+<a href="./guide/ecosystem"><strong>Software engineering with AI</strong><span>How the pieces fit together, from requirement to production.</span></a>
+<a href="./guide/features"><strong>Everything dxtutor does</strong><span>The full list, by area, and where each thing is.</span></a>
+<a href="./guide/interface"><strong>The interface</strong><span>Every zone of the window, every view and every button.</span></a>
+<a href="./guide/models"><strong>Connect a model</strong><span>Local Ollama, Claude, OpenAI or Gemini.</span></a>
+<a href="./guide/co-dev"><strong>Work with Co-Dev</strong><span>Requests, modes and commands.</span></a>
+<a href="./guide/review-changes"><strong>Review the changes</strong><span>Accept or reject each block in the editor.</span></a>
+<a href="./guide/run"><strong>Run, debug and test</strong><span>With the project's own tools.</span></a>
+<a href="./guide/project"><strong>Manage the work</strong><span>Issues, sprints and a board that Co-Dev follows.</span></a>
+<a href="./guide/learning-track"><strong>Learning Track</strong><span>Interactive courses on languages and tools.</span></a>
+<a href="./guide/security"><strong>Security and privacy</strong><span>What leaves your machine and what Co-Dev can do.</span></a>
+<a href="./reference/shortcuts"><strong>Keyboard shortcuts</strong><span>Every shortcut, by topic.</span></a>
 </div>
 </div>

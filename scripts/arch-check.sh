@@ -401,7 +401,10 @@ for feat in $FEATURES; do
   [ -d "$base" ] || continue
   while IFS= read -r f; do
     [ "$f" = "$bridge" ] && continue
-    hits=$(strip_comments "$f" | grep -nE '\bwindow\b')
+    # as notas em inglês são só texto («the window»): aí só conta o acesso (`window.x`, `window[`)
+    use='\bwindow\b'
+    case "$f" in */notes.en.ts) use='\bwindow(\.[A-Za-z_$]|\[)' ;; esac
+    hits=$(strip_comments "$f" | grep -nE "$use")
     if [ -n "$hits" ]; then
       a8bad="$a8bad$f:"$'\n'"$(printf '%s' "$hits" | sed 's/^/         /')"$'\n'
     fi

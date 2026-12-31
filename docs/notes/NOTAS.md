@@ -880,7 +880,7 @@ Falas e o texto aparece na caixa, no sítio do cursor, por enviar. Na app a grav
 
 **Dicas**
 
-- Escolhe a língua em vez de «Automática»: em frases curtas a detecção falha.
+- Por omissão o ditado é na língua da interface. Para falares noutra, escolhe-a em vez de «Automática»: em frases curtas a detecção falha.
 - O microfone é o escolhido nas Definições do Sistema.
 
 **Limites**

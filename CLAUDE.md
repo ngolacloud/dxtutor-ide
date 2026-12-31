@@ -173,6 +173,10 @@ dentro, dicas e limites. **É gerada, não se edita à mão.** Cada feature desc
   acções). O `PENDING` (acções da barra ainda sem nota) só encolhe.
 - As notas escrevem-se em português de Angola (pré-AO90), para o utilizador final; os identificadores
   técnicos ficam no `covers` e no «Fluxo».
+- **Duas línguas, inglês por omissão (2026-12-31).** Cada `notes.ts` tem o par `notes.en.ts` (só o texto) e muda no MESMO
+  commit: o teste reprova uma acção, um passo ou uma data sem par. O site (`docs/site`) tem o inglês na raiz e o português
+  em `/pt/`, com o mesmo caminho nas duas; uma página nova ou mudada escreve-se nas duas, com as imagens da app em
+  inglês em `public/img/en/`. Um endereço que muda entra no `scripts/redirects.mjs`.
 
 ### O golden é a rede de segurança — nunca o actualizes para passar
 
