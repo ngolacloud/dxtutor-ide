@@ -186,6 +186,17 @@ for line in sys.stdin:
     elif meth == "session/set_config_option":
         effort[0] = m["params"].get("value", "")
         send({"jsonrpc": "2.0", "id": mid, "result": efforts()})
+    elif meth == "session/prompt" and cwd[0] and ("You are the Co-Dev reviewer" in json.dumps(m["params"]["prompt"]) or "without the verdict" in json.dumps(m["params"]["prompt"]) or "The verdict was not recorded" in json.dumps(m["params"]["prompt"])):
+        # ADR-0021 R1 («reviewFindings»): the reviewer on the account. It reads the candidate (its folder): a high bug
+        # while the file has it, a medium one after; its first answer forgets the findings, and dxtutor sends it back
+        asked = json.dumps(m["params"]["prompt"])
+        with open(os.path.join(here, "review.jsonl"), "a") as f: f.write(json.dumps({"first": "You are the Co-Dev reviewer" in asked, "back": "`findings` is missing" in asked}) + "\n")
+        broken = "BROKEN" in open(os.path.join(cwd[0], "SELFTEST-RF.js")).read()
+        v = {"overall": "met", "summary": "It adds.", "criteria": [{"index": 1, "status": "met", "evidence": [{"kind": "file", "ref": "SELFTEST-RF.js", "lines": "1"}]}], "security": []}
+        if "You are the Co-Dev reviewer" not in asked:
+            v["findings"] = [{"severity": "high" if broken else "medium", "kind": "bug" if broken else "test", "file": "SELFTEST-RF.js", "lines": "1", "issue": "it adds text", "scenario": "add('1', 2) gives '12'"}]
+        update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "```json\n" + json.dumps(v) + "\n```"}})
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
     elif meth == "session/prompt" and cwd[0] and any(k in m["params"]["prompt"][0].get("text", "") for k in TURNS):
         # «acpTools»: the command's instructions arrived; it calls dxtutor's tools of this conversation
         k = next(k for k in TURNS if k in m["params"]["prompt"][0]["text"])

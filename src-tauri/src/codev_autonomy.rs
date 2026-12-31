@@ -492,6 +492,7 @@ fn gate_code(g: &Gate) -> &'static str {
         "not_met" => return "not_met",
         "unclear" => return "unclear",
         "security" => return "security",
+        "defects" => return "defects",
         _ => {}
     }
     if !g.reviewer.ok {
@@ -643,9 +644,18 @@ pub fn review_now(rt: &Runtime, at: &Place, key: &str, trigger: Trigger) -> Step
         .as_ref()
         .map(|v| v.high_security())
         .unwrap_or_default();
+    let defects = r
+        .verdict
+        .as_ref()
+        .map(|v| v.high_findings())
+        .unwrap_or_default();
     let (outcome, code, detail) = match (r.state.as_str(), overall.as_deref()) {
         // S3: a high security weakness stops it here, whatever the criteria say
         ("reviewed", Some("met")) if !high.is_empty() => ("stopped", "security", high.join(", ")),
+        // R1: so does a high bug or gap
+        ("reviewed", Some("met")) if !defects.is_empty() => {
+            ("stopped", "defects", defects.join(", "))
+        }
         ("reviewed", Some("met")) => ("ok", "reviewed", "every criterion met".to_string()),
         ("reviewed", Some(o)) => (
             "stopped",
@@ -913,7 +923,7 @@ pub fn review_done(at: &Place, key: &str) {
                 r.state == "reviewed"
                     && r.verdict
                         .as_ref()
-                        .is_some_and(|v| v.overall == "met" && v.high_security().is_empty())
+                        .is_some_and(|v| v.overall == "met" && !v.blocks())
             });
         if met {
             integrate_now(rt, &at, &key, Trigger::ReviewDone);

@@ -7,7 +7,7 @@ export const INTEGRATION_NOTES_EN: FeatureText = {
   title: "Review and integrate (the Multi Co-Dev integration gate)",
   summary:
     "A Co-Dev's work enters the default branch only when three conditions hold at the same time, for the code as it is now: the project's mandatory checks passed on exactly the tree that would go in, the Co-Dev reviewer confirmed each acceptance criterion with evidence, and the assignee recorded the functional approval for the current criteria. The panel shows the three with their evidence and lets you integrate only when all hold; the backend decides, once again, at the moment of the click.",
-  updated: "2026-12-16",
+  updated: "2026-12-31",
   actions: [
     {
       key: "codev:codevs-integrate",
@@ -39,6 +39,7 @@ export const INTEGRATION_NOTES_EN: FeatureText = {
         "Click \"Request review\": the approval dialog shows the exact commands (the merge, the temporary worktree and each check, with the folder where it runs). Approve.",
         "Follow the steps in the panel (\"Running tests…\", \"The Co-Dev reviewer is reading the change…\"); \"Stop\" stops the review.",
         "At the end you see each check (command, exit code, time and the end of the output, with secrets masked) and the reviewer's table: criterion, met / not met / unclear, and the evidence (files and lines, tests, output).",
+        "Below it, under \"Bugs, gaps and engineering\", you see the defects the reviewer found: the severity, the kind, the file and lines, when it fails and how to fix it. A serious one turns \"Integrate\" off; the others are warnings.",
         "Without mandatory checks, the panel offers the test command detected in the folder (\"Use … as the mandatory check\"); otherwise, set them in the Project's settings.",
       ],
       flow: [
@@ -48,11 +49,14 @@ export const INTEGRATION_NOTES_EN: FeatureText = {
         "The architect's rules (`.dxtutor/architecture.toml`) run on every file the candidate changes; the secret scan of what it brings also runs (shown now, required when integrating).",
         "With the project's guided gate on and a specification (`docs/spec`), the review confirms that the specification followed the change, read as the candidate has it (`spec::follow`): a requirement the issue names that does not exist, an `RF` of the issue whose `Código:` does not cover the production code that changed, production code that no requirement covers, an error in a specification file the change touched or in an item that concerns it. Each finding closes the first condition of the gate (like a broken rule) and is kept in `integration_reviews.spec` (migration 22).",
         "The reviewer runs only when everything is green: an agent with read-only tools (`read`, `glob`, `grep`) in the temporary worktree and the `review_verdict` tool; it receives the diff, the criteria, the DoD, the check results and the specification requirements the change touches, with their criteria (a criterion met at the cost of contradicting a requirement that was not updated is \"not met\"), not the whole repository. The evidence it gives is verified against the candidate (the file exists and has those lines, the test exists, the check ran); what does not match goes back to it to correct. It runs with Co-Dev's provider and model.",
+        "The `review_verdict` also brings `findings`: bugs, gaps, missing tests and design problems, each with a file and lines verified against the candidate. Only a bug or a gap, with the scenario in which it fails, can be serious; a serious one closes the gate (`defects`) and stops the autonomy.",
         "Everything is kept in the Project database (`integration_reviews`, migration 19) with the exact tips, commit and tree.",
       ],
       limits: [
         "The checks run on a tree freshly checked out from git: they have to install what they need (for example `npm ci && npm test`).",
         "If a check fails, a rule breaks or the specification did not follow, the reviewer does not run (it spends no tokens on a change that cannot go in).",
+        "The reviewer can be wrong. If a serious defect is not one, request the review again: the new verdict replaces the old one.",
+        "A review made before the reviewer looked for defects says so in the panel: it does not mean there are none.",
         "The specification is read at the time of the review: turning on the guided gate afterwards does not make a finished review stale.",
         "The reviewer never acts on its own: it runs only when you request the review.",
       ],

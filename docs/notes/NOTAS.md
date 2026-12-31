@@ -927,7 +927,7 @@ Escolhe o agente da tua conta que faz a revisão independente antes de integrar 
 
 O trabalho de um Co-Dev só entra no ramo por omissão quando três condições valem ao mesmo tempo, para o código tal como está agora: as verificações obrigatórias do projecto passaram exactamente na árvore que ia entrar, o revisor Co-Dev confirmou cada critério de aceitação com evidência, e o responsável registou a aprovação funcional para os critérios actuais. O painel mostra as três com a sua evidência e só deixa integrar quando todas valem — e quem decide é o backend, outra vez, no momento do clique.
 
-<sub>Código: `ui-app/src/features/integration/`, `src-tauri/src/codev_review.rs`, `src-tauri/src/commands/codev_review.rs`, `crates/tutor-board/src/project/integration.rs`, `crates/tutor-eval/src/gitwork/integrate.rs`, `crates/tutor-eval/src/secscan.rs`, `src-tauri/src/codev_autonomy.rs`, `src-tauri/src/codev_pr.rs`, `src-tauri/src/commands/codev_autonomy.rs`, `crates/tutor-board/src/project/autonomy.rs`, `crates/tutor-eval/src/gitwork/publish.rs` · revisto em 2026-12-16</sub>
+<sub>Código: `ui-app/src/features/integration/`, `src-tauri/src/codev_review.rs`, `src-tauri/src/commands/codev_review.rs`, `crates/tutor-board/src/project/integration.rs`, `crates/tutor-eval/src/gitwork/integrate.rs`, `crates/tutor-eval/src/secscan.rs`, `src-tauri/src/codev_autonomy.rs`, `src-tauri/src/codev_pr.rs`, `src-tauri/src/commands/codev_autonomy.rs`, `crates/tutor-board/src/project/autonomy.rs`, `crates/tutor-eval/src/gitwork/publish.rs` · revisto em 2026-12-31</sub>
 
 | Acção | Onde |
 |---|---|
@@ -974,7 +974,8 @@ Funde o ramo da issue na ponta actual do ramo por omissão numa worktree tempor�
 1. Carrega em «Request review»: o diálogo de aprovação mostra os comandos exactos (o merge, a worktree temporária e cada verificação, com a pasta onde corre). Aprova.
 2. Acompanha os passos no painel («A correr tests…», «O revisor Co-Dev está a ler a alteração…»); «Stop» pára a revisão.
 3. No fim vês cada verificação (comando, exit, tempo e o fim da saída, com os segredos mascarados) e a tabela do revisor: critério, cumprido / não cumprido / por esclarecer, e a evidência (ficheiros e linhas, testes, saída).
-4. Sem verificações obrigatórias, o painel oferece o comando de testes detectado na pasta («Use … as the mandatory check»); senão, define-as nas definições do Project.
+4. Por baixo, em «Bugs, gaps and engineering», vês os defeitos que o revisor encontrou: a gravidade, o tipo, o ficheiro e as linhas, quando falha e como corrigir. Um grave desliga o «Integrate»; os outros são avisos.
+5. Sem verificações obrigatórias, o painel oferece o comando de testes detectado na pasta («Use … as the mandatory check»); senão, define-as nas definições do Project.
 
 **Fluxo (por dentro)**
 
@@ -984,12 +985,15 @@ Funde o ramo da issue na ponta actual do ramo por omissão numa worktree tempor�
 4. As regras do arquitecto (`.dxtutor/architecture.toml`) correm sobre cada ficheiro que o candidato muda; o secret scan do que ele traz também corre (mostrado agora, exigido ao integrar).
 5. Com a porta guiada do projecto ligada e uma especificação (`docs/spec`), a revisão confirma que ela acompanhou a mudança, lida como o candidato a tem (`spec::follow`): um requisito que a issue nomeia e não existe, um `RF` da issue cujo `Código:` não cobre o código de produção que mudou, código de produção que nenhum requisito cobre, um erro num ficheiro da especificação que a mudança tocou ou num item que lhe diz respeito. Cada achado fecha a primeira condição da porta (como uma regra partida) e fica em `integration_reviews.spec` (migração 22).
 6. Só com tudo verde corre o revisor: um agente com ferramentas só de leitura (`read`, `glob`, `grep`) na worktree temporária e a ferramenta `review_verdict`; recebe o diff, os critérios, a DoD, os resultados das verificações e os requisitos da especificação que a mudança toca, com os critérios deles (um critério cumprido à custa de contradizer um requisito que não foi actualizado é «não cumprido»), não o repositório inteiro. A evidência que dá é verificada contra o candidato (o ficheiro existe e tem essas linhas, o teste existe, a verificação correu); o que não bate volta-lhe para corrigir. Corre com o provedor e o modelo do Co-Dev.
-7. Tudo fica na base do Project (`integration_reviews`, migração 19) com as pontas, o commit e a árvore exactos.
+7. O `review_verdict` traz também `findings`: bugs, lacunas, testes em falta e problemas de desenho, cada um com ficheiro e linhas verificados no candidato. Só um bug ou uma lacuna, com o cenário em que falha, pode ser grave; um grave fecha a porta (`defects`) e pára a autonomia.
+8. Tudo fica na base do Project (`integration_reviews`, migração 19) com as pontas, o commit e a árvore exactos.
 
 **Limites**
 
 - As verificações correm numa árvore acabada de sair do git: têm de instalar o que precisam (por exemplo `npm ci && npm test`).
 - Se uma verificação falhar, uma regra partir ou a especificação não acompanhar, o revisor não corre (não gasta tokens numa alteração que não pode entrar).
+- O revisor pode enganar-se. Se um defeito grave não o for, pede a revisão outra vez: o veredicto novo substitui o antigo.
+- Uma revisão feita antes de o revisor procurar defeitos di-lo no painel: não quer dizer que não os haja.
 - A especificação lê-se no momento da revisão: ligar a porta guiada depois não torna velha uma revisão já feita.
 - O revisor nunca age sozinho: só corre quando pedes a revisão.
 
