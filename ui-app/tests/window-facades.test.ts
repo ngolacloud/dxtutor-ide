@@ -41,10 +41,7 @@ const FROM_OUTSIDE = new Set([
 
 /** Defeitos que esta guarda encontrou ao nascer (2026-12-22), de fatias anteriores: cada um falha quando se usa. A lista
  *  só encolhe — corrige-se o leitor e tira-se a linha (o teste falha se uma linha já não fizer falta). */
-const KNOWN_BROKEN = [
-  "LTS — features/tutor.ts", // U7g: abrir uma unidade do Learning Track
-  "palette — features/preview/infrastructure/legacy-bridge.ts", // U7p19: escolher o servidor da pré-visualização
-];
+const KNOWN_BROKEN: string[] = [];
 
 /* ADR-0011: quem lê o window por uma fachada, um cast ou um `declare global` não tem o `tsc` a avisá-lo quando o nome sai
    de lá: o leitor fica partido sem um teste a falhar (docs/harness/lessons.md, L29). */

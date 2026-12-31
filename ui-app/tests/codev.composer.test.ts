@@ -1,5 +1,6 @@
 // Compositor do Co-Dev (estilo chat do Claude): domínio puro + o DOM do compositor em
 // jsdom com um host falso. A delegação de cliques é a da feature (`bindActions`).
+import { parseDictationLang } from "../src/features/codev/domain/composer";
 import { dictationProblem, installCommand, speechLocale } from "../src/features/codev/domain/dictation";
 import { test, expect, beforeEach, vi } from "vitest";
 import {
@@ -1087,4 +1088,11 @@ test("ADR-0011 C2f: em inglês o compositor nasce todo em inglês e o «/» filt
   t.enter(); // the command goes into the box
   t.enter();
   expect(t.sent).toEqual(["/reverter"]);
+});
+
+test("the dictation language is the chosen one, or the interface's until one is chosen", () => {
+  expect(parseDictationLang(null, "en")).toBe("en");
+  expect(parseDictationLang("nope", "pt")).toBe("pt");
+  expect(parseDictationLang("pt", "en")).toBe("pt");
+  expect(parseDictationLang("auto", "pt")).toBe("auto");
 });
