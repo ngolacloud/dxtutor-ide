@@ -1,6 +1,6 @@
 # ADR-0022 — Um workflow desenhado pela pessoa, que os agentes seguem para fechar o projecto
 
-- **Estado:** proposto (2026-12-31); o pedido é do dono, a divisão em fatias e a ordem são uma proposta que ele confirma
+- **Estado:** aceite (2026-12-31), com as quatro respostas do dono abaixo; nenhuma fatia começada
 - **Data:** 2026-12-31
 - **Decisor:** responsável do projecto
 - **Relacionado:** ADR-0021 (a equipa de Co-Devs: o revisor e o orquestrador; no ramo `feat/r1-revisor-fino`),
@@ -114,7 +114,7 @@ O que o código tem hoje (levantamento de 2026-12-31, por leitura):
     regra da W6a (nenhum código perdido) corre com o candidato, antes de todas. O que uma barreira recusa volta à implementação
     com o motivo exacto, dentro do limite de voltas. **Só depois das cinco, e da aprovação funcional da pessoa, se faz o merge ou
     se abre o PR.** Uma correcção muda o commit, e as barreiras correm outra vez desde a primeira.
-    Enquanto o mutation testing só mostrar (pergunta 4), não conta para fechar.
+    Enquanto o mutation testing só mostrar (resposta 4), não conta para fechar.
 15. **O mutation testing prova que os testes testam.** O TDD mostra que houve um teste vermelho; a mutação mostra que ele daria
     por um erro. Corre só sobre as linhas que a issue mudou, na worktree temporária, com a ferramenta da linguagem
     (`cargo-mutants`, Stryker, `mutmut`…: a escolha confirma-se na fatia) e um limite de tempo. Um mutante que sobrevive volta ao
@@ -156,20 +156,17 @@ As provas escrevem-se quando a fatia começa; «Prova principal» é o que ela t
 | W12 | O mutation testing das linhas mudadas, como barreira da porta (Rust primeiro; depois TypeScript e Python) | W4 | Um teste que corre o código sem conferir o resultado passa nos testes e é apanhado aqui, com a linha | por fazer |
 | W13 | As cinco barreiras à vista, por issue: onde está, o que a parou e quantas voltas deu | — | Uma issue recusada na segurança mostra-o nessa barreira, e as seguintes aparecem por correr | por fazer |
 
-**Ordem proposta:** W1, W6a, W3, W2, W4, W12, W13, W5 (cada uma vale por si, mesmo sem workflow), depois W7 e W8, W6b, e por
+**Ordem:** W1, W6a, W3, W2, W4, W12, W13, W5 (cada uma vale por si, mesmo sem workflow), depois W7 e W8, W6b, e por
 fim W9 a W11, que esperam pela equipa do ADR-0021. A W1 vem primeiro porque hoje uma conversa retomada perde a issue.
 
-## Perguntas ao dono
+## Respostas do dono (2026-12-31)
 
-1. **O `trivial` acaba também fora de uma corrida?** Recomendação: não. Numa conversa, com a pessoa presente e a dar o OK, corrigir
-   uma gralha não precisa de uma issue; numa corrida nunca se aceita. (O pedido diz «nenhum agente»: se é mesmo sem
-   excepção, a W3 tira-o e cria a issue no momento.)
-2. **O TDD liga-se nos projectos que já existem?** Recomendação: ligado nos novos; nos que existem, a app pergunta uma vez, para
-   não bloquear issues a meio.
-3. **Quem confirma uma ligação `complementa` ou `sobrepõe`?** Recomendação: entra logo, com o motivo à vista, e a pessoa pode
-   tirá-la; só `duplica` espera por ela, porque pára trabalho.
-4. **O mutation testing fecha a porta logo?** Recomendação: primeiro só mostra; passa a fechar quando se medir, em issues reais,
-   quanto demora e quantos mutantes são falsos alarmes. Liga-se por projecto.
+1. **O `trivial` fica só fora de uma corrida,** numa conversa, com a pessoa presente e o OK dela. Numa corrida nunca se aceita.
+2. **O TDD vem ligado nos projectos novos.** Nos que já existem, a app pergunta uma vez, para não bloquear issues a meio.
+3. **As ligações `complementa` e `sobrepõe` entram logo,** com o motivo à vista, e a pessoa pode tirá-las. Só `duplica` espera
+   por ela, porque pára trabalho.
+4. **O mutation testing primeiro só mostra.** Passa a fechar a porta quando se medir, em issues reais, quanto demora e quantos
+   mutantes são falsos alarmes. Liga-se por projecto.
 
 ## Validação ao vivo (dono)
 

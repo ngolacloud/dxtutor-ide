@@ -6,7 +6,23 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 ## 1. Prontas a começar (por esta ordem)
 
-Nenhuma. A K10d, a última fatia dos cursos em lições ([0019](ADR-0019-cursos-em-licoes.md)), entrou pelo #696.
+Do [0022](ADR-0022-workflow-visual-de-agentes.md), o workflow que os agentes seguem:
+
+| Fatia | O quê | Ainda por fazer se |
+|---|---|---|
+| W1 | O id estável da issue e a retoma que não a perde | o `SessionMeta` não guarda a issue |
+| W6a | A regra que confere que nenhum merge perdeu código | a porta não compara o candidato com as linhas dos dois lados |
+| W3 | Sem issue não há código, também nos agentes da conta | os `acp_*.rs` não passam pela porta guiada |
+| W2 | As ligações entre issues (depois da W1) | o `issue_links` só tem `commit` e `pr` |
+| W4 | TDD em qualquer método | a regra `tdd` só corre com `methods::test_first` |
+| W12 | O mutation testing das linhas mudadas, só a mostrar (depois da W4) | nenhum código o corre |
+| W13 | As cinco barreiras à vista, por issue | o painel da issue não as mostra em sequência |
+| W5 | Os padrões de arquitectura escolhidos no plano | o `architecture.toml` só se escreve à mão |
+| W7 | O formato do workflow, a validação e a simulação | não há `project/workflow.rs` |
+| W8 | O separador que o desenha (depois da W7) | não há `features/workflow/` |
+| W6b | O integrador que resolve conflitos (depois da W2 e da W6a) | um conflito só dá os ficheiros |
+
+A W9 a W11 (a execução, os pares, o fecho do projecto) esperam pela R2 a R5 do ADR-0021.
 
 Tudo o resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
 fatia dela para aqui.
@@ -18,7 +34,6 @@ Uma pergunta de cada vez, com a recomendação primeiro. Nada disto se começa s
 | Pergunta | Trava | Recomendação |
 |---|---|---|
 | O agente da conta pode usar as acções do `ide` que mudam algo (`work.bind`, `incident.*`, `iac.plan`…), pela aprovação da janela? | as fatias depois da A9 ([0010](ADR-0010-ia-pela-conta-da-pessoa.md), «Paridade com o agente v2») | Só leitura até a A6.5 mostrar que o agente usa o `ide` |
-| O workflow visual dos agentes é aceite com esta ordem, e o que se responde às quatro perguntas dele (o `trivial` fora de uma corrida, o TDD nos projectos que já existem, quem confirma uma ligação, se o mutation testing fecha a porta logo)? | a W1 a W13 ([0022](ADR-0022-workflow-visual-de-agentes.md)) | Aceitar e começar pela W1: hoje uma conversa retomada perde a issue. A W9 a W11 esperam pela R2 a R5 do ADR-0021 |
 | Os termos da Anthropic, da Google e da OpenAI permitem o motor «a tua conta» numa versão publicada? | A0 ([0010](ADR-0010-ia-pela-conta-da-pessoa.md)) | Ler as três páginas; até lá fica atrás do interruptor experimental |
 | O rascunho da versão v0.8.0 publica-se ou é substituído? | a próxima versão | Substituir por uma versão nova a partir da main: o rascunho é de 2026-12-16 |
 | O TLS passa do `ring` para o `aws-lc`? | nada, por agora | Esperar: o `ring` só está marcado como a descontinuar |
