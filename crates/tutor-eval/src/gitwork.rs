@@ -35,6 +35,7 @@ pub mod publish;
 pub mod resources;
 /// Worktrees ready to use: what a new worktree gets from the main tree (links, copies).
 pub mod setup;
+pub mod text;
 
 // ───── refs: the sidebar ─────
 

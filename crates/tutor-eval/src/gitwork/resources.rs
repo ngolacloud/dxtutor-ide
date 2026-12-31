@@ -148,9 +148,9 @@ pub fn removal_plan(root: &Path, path: &str) -> Result<Removal, String> {
     let at = all
         .iter()
         .position(|w| same_path(&w.path, Path::new(path)))
-        .ok_or_else(|| format!("{path} is not a worktree of this repository"))?;
+        .ok_or_else(|| super::text::not_of_this_repo(path))?;
     if at == 0 {
-        return Err("the main worktree is never removed".into());
+        return Err(super::text::main_stays());
     }
     let w = &all[at];
     let key = Path::new(&w.path)
@@ -165,10 +165,7 @@ pub fn removal_plan(root: &Path, path: &str) -> Result<Removal, String> {
 pub fn remove_path(root: &Path, path: &str, approved: &str) -> Result<Removal, String> {
     let r = removal_plan(root, path)?;
     if approved.trim() != r.command {
-        return Err(format!(
-            "the worktree changed since the approval: the command is now\n{}",
-            r.command
-        ));
+        return Err(super::text::worktree_changed(&r.command));
     }
     run_removal(root, r)
 }

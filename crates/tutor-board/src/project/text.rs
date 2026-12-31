@@ -31,6 +31,9 @@ tutor_text::texts! {
     no_proposal() { en: "the proposal is no longer in the inbox", pt: "a proposta já não está na caixa de entrada" }
     review_not_reviewed(review, key) { en: "review {review} of {key} is not in the reviewed state", pt: "a revisão {review} de {key} não está revista" }
 
+    review_not_waiting(review, key) { en: "review {review} of {key} is not waiting for a person's review", pt: "a revisão {review} de {key} não está à espera da revisão de uma pessoa" }
+    no_such_sprint(id) { en: "there is no sprint {id}", pt: "não há a sprint {id}" }
+
     already_done(key) { en: "{key} is already done", pt: "{key} já está concluída" }
     already_returned(review, key) { en: "review {review} already returned {key}", pt: "a revisão {review} já devolveu {key}" }
 

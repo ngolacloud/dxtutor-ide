@@ -16,6 +16,8 @@ At the end, **Review & integrate** lets you merge the work into the main branch 
 
 When the reviewer finds serious defects, **Return to the Co-Dev** sends them back to be fixed. After two rounds the issue is blocked and waits for you. **Open issues** puts the other findings in the backlog, without duplicates.
 
+You can turn the reviewer off for the project or for one sprint, with a reason. Then a person reads each change and approves it, and their name stays in the gate. On a team, it is never the issue's assignee.
+
 See [Review and integrate](/reference/actions/integration).
 
 ## Other agent CLIs

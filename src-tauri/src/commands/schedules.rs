@@ -54,7 +54,7 @@ async fn blocking<T: Send + 'static>(
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f)
         .await
-        .map_err(|e| format!("schedule task failed: {e}"))?
+        .map_err(|e| crate::agents::text::schedule_failed(&e))?
 }
 
 /// The audit rows of one action (`schedules` / `schedule.<action>`): see [`crate::board::audited`].
@@ -86,7 +86,7 @@ pub async fn schedules_status() -> Status {
         .await
         .unwrap_or(Status {
             available: false,
-            reason: Some("the schedules could not be read".into()),
+            reason: Some(crate::agents::text::schedules_unread()),
             items: vec![],
         })
 }

@@ -313,5 +313,8 @@ fn the_persons_choices_are_set_model_first_and_a_stale_one_is_said() {
     assert_eq!(refused[0].0, "gone");
     let stale = [("model".to_string(), "z".to_string())].into();
     let (refused, _) = c.set_options(&s, &opened, &stale);
-    assert!(refused[0].1.contains("no longer offers «z»"), "{refused:?}");
+    assert!(
+        refused[0].1.contains("no longer offers \"z\""),
+        "{refused:?}"
+    );
 }

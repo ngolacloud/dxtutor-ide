@@ -85,13 +85,14 @@ fn valid_part(n: &str) -> bool {
 /// Reads and checks the manifest.
 pub fn read_manifest(dir: &Path) -> Result<Manifest, String> {
     let text = std::fs::read_to_string(dir.join(MANIFEST))
-        .map_err(|_| format!("not a plugin: {MANIFEST} is missing"))?;
+        .map_err(|_| crate::text::plugin_no_manifest(MANIFEST))?;
     let v: serde_json::Value =
         serde_json::from_str(&text).map_err(|e| format!("{MANIFEST}: {e}"))?;
     let name = v.get("name").and_then(|n| n.as_str()).unwrap_or("");
     if !valid_part(name) {
-        return Err(format!(
-            "{MANIFEST}: the name {name:?} must be letters, digits, `-` or `_` (at most 64)"
+        return Err(crate::text::plugin_bad_name(
+            MANIFEST,
+            format_args!("{name:?}"),
         ));
     }
     let s = |k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string);
@@ -188,10 +189,7 @@ pub fn report(dir: &Path) -> Result<Report, String> {
     let m = read_manifest(dir)?;
     let fs = files(dir);
     if fs.len() > MAX_FILES {
-        return Err(format!(
-            "the plugin has {} files that would load (at most {MAX_FILES})",
-            fs.len()
-        ));
+        return Err(crate::text::plugin_too_many(fs.len(), MAX_FILES));
     }
     Ok(integrity::plugin_report(dir, &m.name, fs))
 }
@@ -297,11 +295,11 @@ pub fn install(
     let m = read_manifest(staged)?;
     let r = report(staged)?;
     if r.fingerprint.as_deref() != Some(expected) {
-        return Err("CHANGED: the plugin is not the one that was reviewed".into());
+        return Err(crate::text::plugin_changed());
     }
     let reason = reason.map(str::trim).filter(|r| !r.is_empty());
     if r.blocking && reason.is_none() {
-        return Err("REASON_REQUIRED: the plugin has a high finding".into());
+        return Err(crate::text::plugin_needs_reason());
     }
     let dest = plugin_dir(user, &m.name);
     let tmp = user.join(DIR).join(format!(".{}.installing", m.name));
@@ -310,7 +308,7 @@ pub fn install(
     // links are not copied: if the copy differs from what was reviewed, nothing is installed
     if fingerprint_now(&tmp).as_deref() != Some(expected) {
         let _ = std::fs::remove_dir_all(&tmp);
-        return Err("CHANGED: the copy differs from what was reviewed (a link?)".into());
+        return Err(crate::text::plugin_copy_differs());
     }
     if dest.exists() {
         std::fs::remove_dir_all(&dest).map_err(|e| e.to_string())?;
@@ -336,7 +334,7 @@ pub fn install(
 /// Removes an installed plugin (its folder and its registry entry). `false` when it was not installed.
 pub fn remove(user: &Path, name: &str) -> Result<bool, String> {
     if !valid_part(name) {
-        return Err(format!("not a plugin name: {name:?}"));
+        return Err(crate::text::plugin_name(format_args!("{name:?}")));
     }
     let list = registry(user);
     if !list.iter().any(|p| p.name == name) {

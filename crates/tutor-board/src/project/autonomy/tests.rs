@@ -431,6 +431,7 @@ fn review() -> Review {
                 fix: String::new(),
             }]),
         }),
+        person: None,
         reviewer: Some("fake-model".into()),
         tokens_in: 1,
         tokens_out: 1,
@@ -506,5 +507,30 @@ fn the_pull_request_body_carries_the_gates_evidence() {
     assert!(
         human.contains("Opened by Ana with dxtutor's approval dialog")
             && human.contains("Not recorded")
+    );
+    // ADR-0021 R3: with the reviewer off, the body says who reviewed, never the reviewer
+    let mut by_person = r.clone();
+    by_person.verdict = None;
+    by_person.person = Some(crate::project::reviewer::PersonReview {
+        by: "Rui".into(),
+        at: 0,
+        approved: true,
+        note: String::new(),
+    });
+    let p = pr_body(&BodyInput {
+        key: "P-1",
+        title: "Pagar",
+        review: &by_person,
+        functional: None,
+        delegation: None,
+        opened_by: "Ana",
+    });
+    assert!(
+        p.contains("### 2. Review by a person — Rui") && p.contains("a person reviewed the change"),
+        "{p}"
+    );
+    assert!(
+        !p.contains("no verdict") && !p.contains("confirmed every"),
+        "{p}"
     );
 }

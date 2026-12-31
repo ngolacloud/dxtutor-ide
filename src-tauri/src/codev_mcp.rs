@@ -108,13 +108,10 @@ pub fn find(root: &Path, env: &McpEnv, name: &str) -> Result<ServerConfig, Strin
         if trusted {
             found = Some(c);
         } else if found.is_none() {
-            return Err(format!(
-                "«{name}» is a server of the project's {} that you have not trusted yet",
-                mcp::PROJECT_FILE
-            ));
+            return Err(crate::agents::text::mcp_untrusted(name, mcp::PROJECT_FILE));
         }
     }
-    found.ok_or_else(|| format!("no MCP server named «{name}»"))
+    found.ok_or_else(|| crate::agents::text::mcp_unknown(name))
 }
 
 /// An audit row of the `mcp` feature.
@@ -140,7 +137,7 @@ fn audited<T>(
     run: impl FnOnce() -> Result<T, String>,
 ) -> Result<T, String> {
     audit(&row(action, command.clone(), "sent"))
-        .map_err(|e| format!("not done: the audit log could not record it ({e})"))?;
+        .map_err(|e| crate::board::text::audit_failed(&e))?;
     let r = run();
     let _ = audit(&row(
         action,
@@ -175,11 +172,9 @@ pub fn sign_in(
     let url = cfg
         .url
         .clone()
-        .ok_or_else(|| format!("«{name}» is a local server: it has no sign-in"))?;
+        .ok_or_else(|| crate::agents::text::mcp_local(name))?;
     if cfg.has_authorization_header() {
-        return Err(format!(
-            "«{name}» sends its own Authorization header: remove it to sign in with OAuth"
-        ));
+        return Err(crate::agents::text::mcp_own_header(name));
     }
     let hs = headers(&cfg)?;
     audited(
@@ -200,7 +195,7 @@ pub fn sign_out(root: &Path, env: &McpEnv, name: &str, audit: Audit) -> Result<(
     let url = cfg
         .url
         .clone()
-        .ok_or_else(|| format!("«{name}» is a local server: it has no sign-in"))?;
+        .ok_or_else(|| crate::agents::text::mcp_local(name))?;
     audited(
         audit,
         "sign_out",
@@ -224,7 +219,7 @@ pub fn approve_tool(
     audit: Audit,
 ) -> Result<(), String> {
     let cfg = find(root, env, name)?;
-    let pin_file = env.pins().ok_or("no HOME to keep the approval")?;
+    let pin_file = env.pins().ok_or_else(crate::agents::text::mcp_no_home)?;
     let key = pins::server_key(name, &cfg);
     let old = pins::pending(&pin_file, &key)
         .into_iter()

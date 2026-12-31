@@ -92,13 +92,13 @@ const DAYS: &[&str] = &["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 fn hhmm(s: &str) -> Result<(u8, u8), String> {
     let (h, m) = s
         .split_once(':')
-        .ok_or_else(|| format!("«{s}» is not HH:MM"))?;
+        .ok_or_else(|| crate::agents::text::when_hhmm(s))?;
     let (h, m): (u8, u8) = (
-        h.parse().map_err(|_| format!("«{s}» is not HH:MM"))?,
-        m.parse().map_err(|_| format!("«{s}» is not HH:MM"))?,
+        h.parse().map_err(|_| crate::agents::text::when_hhmm(s))?,
+        m.parse().map_err(|_| crate::agents::text::when_hhmm(s))?,
     );
     if h > 23 || m > 59 {
-        return Err(format!("«{s}» is not a time of day"));
+        return Err(crate::agents::text::when_time(s));
     }
     Ok((h, m))
 }
@@ -112,9 +112,7 @@ pub fn on_calendar(when: &str) -> Result<String, String> {
         ["weekly", d, t] if DAYS.contains(d) => {
             hhmm(t).map(|(h, m)| format!("{d} *-*-* {h:02}:{m:02}:00"))
         }
-        _ => Err(format!(
-            "«{when}»: use hourly, daily@HH:MM or weekly@Mon@HH:MM (Mon…Sun)"
-        )),
+        _ => Err(crate::agents::text::when_forms(when)),
     }
 }
 
@@ -170,7 +168,7 @@ fn systemctl(env: &Env, args: &[&str]) -> Result<String, String> {
         .arg("--user")
         .args(args)
         .output()
-        .map_err(|e| format!("{prog}: {e} — scheduled agents need systemd --user"))?;
+        .map_err(|e| crate::agents::text::needs_systemd(prog, &e))?;
     if !o.status.success() {
         return Err(format!(
             "{prog} --user {}: {}",
@@ -187,9 +185,7 @@ pub fn units(s: &Schedule, exe: &Path) -> Result<(String, String), String> {
     let cal = on_calendar(&s.when)?;
     let exe = exe.display().to_string();
     if exe.contains(char::is_whitespace) || exe.contains(['"', '\'', '\\', '%']) {
-        return Err(format!(
-            "the IDE's path «{exe}» has characters a unit file cannot hold"
-        ));
+        return Err(crate::agents::text::bad_exe_path(&exe));
     }
     let service = format!(
         "[Unit]\nDescription=dxtutor scheduled agent {name}\n\n[Service]\nType=oneshot\nExecStart={exe} agent schedule run {id}\nNice=10\n",
@@ -263,26 +259,21 @@ pub fn commands_of(env: &Env, action: &str, s: &Schedule) -> Vec<String> {
 
 pub fn plan(env: &Env, mut s: Schedule, created: u64) -> Result<Plan, String> {
     if !valid_name(&s.name) {
-        return Err("--name: letters, digits, - and _ (at most 40)".into());
+        return Err(crate::agents::text::schedule_name());
     }
     on_calendar(&s.when)?;
     if s.prompt.trim().is_empty() {
-        return Err("a schedule needs a request (-p)".into());
+        return Err(crate::agents::text::schedule_no_request());
     }
     if s.prompt.chars().count() > MAX_PROMPT {
-        return Err(format!(
-            "the request is longer than {MAX_PROMPT} characters"
-        ));
+        return Err(crate::agents::text::schedule_too_long(MAX_PROMPT));
     }
     let cwd = PathBuf::from(&s.cwd)
         .canonicalize()
         .map_err(|e| format!("--cwd {}: {e}", s.cwd))?;
     s.cwd = cwd.display().to_string();
     if load_in(env).iter().any(|x| x.name == s.name) {
-        return Err(format!(
-            "a schedule named {} exists: remove it first",
-            s.name
-        ));
+        return Err(crate::agents::text::schedule_exists(&s.name));
     }
     s.created = created;
     s.paused = false;
@@ -290,7 +281,7 @@ pub fn plan(env: &Env, mut s: Schedule, created: u64) -> Result<Plan, String> {
     let exe = env
         .exe
         .clone()
-        .ok_or("the IDE cannot find its own binary")?;
+        .ok_or_else(crate::agents::text::no_own_binary)?;
     let unit = unit_name(&s.id);
     let file = |ext: &str, text| UnitFile {
         name: format!("{unit}.{ext}"),
@@ -357,7 +348,7 @@ fn find(env: &Env, key: &str) -> Result<(Vec<Schedule>, usize), String> {
     let i = all
         .iter()
         .position(|s| s.id == key || s.name == key)
-        .ok_or_else(|| format!("no schedule {key}"))?;
+        .ok_or_else(|| crate::agents::text::no_schedule(key))?;
     Ok((all, i))
 }
 
@@ -653,7 +644,7 @@ pub fn run_now(key: &str) -> Result<headless::Outcome, String> {
     let s = load()
         .into_iter()
         .find(|s| s.id == key || s.name == key)
-        .ok_or_else(|| format!("no schedule {key}"))?;
+        .ok_or_else(|| crate::agents::text::no_schedule(key))?;
     let a = Args {
         cwd: Some(PathBuf::from(&s.cwd)),
         provider: s.provider.clone(),

@@ -42,6 +42,7 @@ pub mod pricing;
 pub mod process;
 pub mod reports;
 pub mod reverse;
+pub mod reviewer;
 pub mod risks;
 pub mod runbooks;
 pub mod said;
@@ -858,6 +859,8 @@ pub struct GateData {
     pub guided: bool,
     /// E2b: the requirements linked to the issue by hand (the ones its text names are not here)
     pub requirements: Vec<String>,
+    /// ADR-0021 R3: the Co-Dev reviewer's switch, as the issue sees it
+    pub reviewer: reviewer::ReviewerSwitch,
 }
 
 pub struct ProjectStore {
@@ -1128,6 +1131,7 @@ impl ProjectStore {
             description,
             guided: guided_of(&self.conn, root)?,
             requirements: serde_json::from_str(&requirements).unwrap_or_default(),
+            reviewer: reviewer::switch_of(&self.conn, root, key)?,
         })
     }
 

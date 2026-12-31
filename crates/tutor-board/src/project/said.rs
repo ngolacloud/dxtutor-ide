@@ -61,6 +61,14 @@ pub enum Said {
     ReviewNeedsHelp {
         limit: u32,
     },
+    /// The review a person gave in the reviewer's place (ADR-0021 R3).
+    PersonApproved {
+        review: i64,
+    },
+    PersonRefused {
+        review: i64,
+        why: String,
+    },
     /// An issue opened from a finding.
     FromReview {
         review: i64,
@@ -226,6 +234,8 @@ impl Said {
             }
             Said::ReviewSentBack => text::review_sent_back(),
             Said::ReviewNeedsHelp { limit } => text::review_needs_help(limit),
+            Said::PersonApproved { review } => text::person_approved(review),
+            Said::PersonRefused { review, why } => text::person_refused(review, why),
             Said::FromReview { review, origin } => text::from_review(review, origin),
             Said::StaysIn { state, why } => text::stays_in(state, say(why)),
             Said::Edited { fields } => {
@@ -395,6 +405,8 @@ mod text {
             en: "needs help: the reviewer still finds serious defects after {limit} rounds",
             pt: "precisa de ajuda: o revisor ainda encontra defeitos graves depois de {limit} voltas",
         }
+        person_approved(review) { en: "reviewed review {review} in the reviewer's place: approved", pt: "reviu a revisão {review} no lugar do revisor: aprovada" }
+        person_refused(review, why) { en: "reviewed review {review} in the reviewer's place: not approved ({why})", pt: "reviu a revisão {review} no lugar do revisor: não aprovada ({why})" }
         from_review(review, origin) { en: "found by review {review} of {origin}", pt: "achado da revisão {review} de {origin}" }
         stays_in(state, why) { en: "stays in \"{state}\": {why}", pt: "fica em «{state}»: {why}" }
 

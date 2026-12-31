@@ -125,6 +125,16 @@ registerActions({
   // R2 (ADR-0021): o que o revisor encontrou volta ao Co-Dev, ou abre issues
   "integration:return": { click: (c) => void reviews.sendBack(c.on) },
   "integration:issues": { click: (c) => void reviews.openIssues(c.on) },
+  // R3 (ADR-0021): o interruptor do revisor (`data-on` = «issue|project:off», «issue|sprint:follow»…) e a revisão de uma pessoa
+  "integration:reviewer": {
+    click: (c) => {
+      const i = c.on.lastIndexOf("|");
+      const [scope, to] = c.on.slice(i + 1).split(":");
+      if (i > 0 && (scope === "project" || scope === "sprint")) void reviews.setReviewer(c.on.slice(0, i), scope, to === "follow" ? null : to === "on");
+    },
+  },
+  "integration:person-approve": { click: (c) => void reviews.personReview(c.on, true) },
+  "integration:person-refuse": { click: (c) => void reviews.personReview(c.on, false) },
   // Multi Co-Dev, fase 5
   "integration:pr-open": { click: (c) => void autonomy.openPr(c.on) },
   "integration:pause": { click: (c) => void autonomy.pause(c.on) },

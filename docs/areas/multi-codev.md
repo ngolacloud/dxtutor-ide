@@ -97,7 +97,7 @@ aceitação da issue e (3) o responsável REGISTOU a aprovação funcional. A fa
 «Integrar», com os factos lidos nesse momento. Integra-se só se as três valem para as pontas de AGORA: (1) todas as
 verificações obrigatórias passaram (exit 0) no candidato e as regras do arquitecto não acharam nada (e, com a porta
 guiada da E4, a especificação acompanhou a mudança); (2) o revisor deu
-`met` a cada critério, com evidência, para esse candidato e esses critérios; (3) a aprovação funcional existe e foi
+`met` a cada critério, com evidência, para esse candidato e esses critérios (ou, desligado, uma pessoa reviu-o); (3) a aprovação funcional existe e foi
 dada para os critérios de agora (`issues.functional_criteria`, migração 19). Qualquer mudança de uma ponta, das
 verificações ou dos critérios torna a revisão velha (`stale_*`); sem verificações (`none_set`) nunca abre.
 - **O candidato** (`tutor_eval::gitwork::integrate`): o ramo da issue fundido na ponta do ramo por omissão — o que a
@@ -132,6 +132,17 @@ verificações ou dos critérios torna a revisão velha (`stale_*`); sem verific
   palavras, ou 60% delas com 4 em comum; as linhas não contam) nunca abre duas, nem depois de apagada
   (`finding_issues`). Os textos passam pelo `Redactor` antes de se gravarem. Migração 28; as duas tabelas ficam na
   máquina. GOTCHA: no auto-teste devolve-se pelo comando, porque o botão, sem sessão, começa o Co-Dev com um modelo.
+- **O interruptor do revisor e a revisão de uma pessoa (ADR-0021 R3).** `tutor_board::project::reviewer` (nunca uma `Op`) e
+  `codev_review/person.rs`, que não recebe um `By`: a autonomia não tem caminho para aqui. **O interruptor**
+  (`codev_reviewer_set`, tabela `reviewer_switch`, migração 29, só nesta máquina): por projecto e por sprint, e a escolha da
+  sprint ganha; sem escolha está ligado. Desligar pede um motivo; com pessoas no `team.json`, PO ou Tech Lead. **Desligado**, o
+  plano a aprovar acaba com a linha `PERSON_LINE`, nenhum modelo corre e a revisão com tudo verde fica em `awaiting_person`.
+  **A revisão da pessoa** (`codev_review_person`, `integration_reviews.person`): só da revisão mais recente, com a porta a
+  dizer que espera; developer, Tech Lead ou Arquitecto, nunca o `assignee` (sem pessoas, quem está ao teclado). Códigos da
+  porta: `awaiting_person`, `person_ok`, `person_refused`, e `turned_on`/`turned_off` quando o interruptor mudou depois da
+  revisão (pede-se outra vez). A autonomia pára em `awaiting_person` e segue no gatilho `person_reviewed`. GOTCHA: um agente
+  da conta que não arranca não trava o pedido com o revisor desligado. Testes: `cargo test -p tutor-board reviewer
+  integration`, `-p dxtutor-ide codev_review codev_autonomy`, `tests/integration.test.ts`, passo `reviewerSwitch`.
 - **O revisor num agente da conta (ADR-0010 G2c, `codev_review/account.rs`):** com `account`, o plano aprovado ganha a
   linha do comando exacto do agente e só o `request_on_account` o corre; o agente corre na worktree temporária SÓ de
   leitura (`acp_host::start_reviewer`, `Wires.read_only`: escritas e permissões recusadas pelo anfitrião, auditadas)
