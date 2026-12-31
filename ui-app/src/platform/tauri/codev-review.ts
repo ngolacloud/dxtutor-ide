@@ -38,5 +38,13 @@ export const reviewAcceptRisk = (root: string, key: string, finding: string, rea
 export const reviewRevokeRisk = (root: string, key: string, id: number, decidedAt: number, project?: string): Promise<boolean> =>
   invoke<boolean>("codev_review_revoke_risk", { root, key, id, decidedAt, ...at(project) });
 
+/** R2: os achados graves da última revisão voltam ao Co-Dev da issue (duas voltas no máximo; depois fica bloqueada). */
+export const reviewReturn = (root: string, key: string, decidedAt: number, language?: string, project?: string): Promise<unknown> =>
+  invoke<unknown>("codev_review_return", { root, key, decidedAt, ...(language ? { language } : {}), ...at(project) });
+
+/** R2: uma issue por cada achado que não bloqueia (o mesmo achado nunca abre duas). */
+export const reviewOpenIssues = (root: string, key: string, decidedAt: number, project?: string): Promise<unknown> =>
+  invoke<unknown>("codev_review_open_issues", { root, key, decidedAt, ...at(project) });
+
 /** Os passos de uma revisão a correr (`codev-review://event`). */
 export const onReviewEvent = (f: (payload: unknown) => void): Promise<() => void> => listen("codev-review://event", f);

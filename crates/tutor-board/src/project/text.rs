@@ -31,6 +31,9 @@ tutor_text::texts! {
     no_proposal() { en: "the proposal is no longer in the inbox", pt: "a proposta já não está na caixa de entrada" }
     review_not_reviewed(review, key) { en: "review {review} of {key} is not in the reviewed state", pt: "a revisão {review} de {key} não está revista" }
 
+    already_done(key) { en: "{key} is already done", pt: "{key} já está concluída" }
+    already_returned(review, key) { en: "review {review} already returned {key}", pt: "a revisão {review} já devolveu {key}" }
+
     // ── the settings ──
     not_a_requirement(id) {
         en: "\"{id}\" is not a requirement of the specification (RF-n, RNF-n, RN-n or RT-n)",

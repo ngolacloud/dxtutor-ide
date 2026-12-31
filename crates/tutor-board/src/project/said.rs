@@ -45,6 +45,27 @@ pub enum Said {
         attempts: u32,
         summary: String,
     },
+    /// The review returned the issue to its Co-Dev (ADR-0021 R2).
+    ReviewReturned {
+        review: i64,
+        round: u32,
+        limit: u32,
+        findings: String,
+    },
+    /// The same, past the last round.
+    ReviewStillFinds {
+        review: i64,
+        findings: String,
+    },
+    ReviewSentBack,
+    ReviewNeedsHelp {
+        limit: u32,
+    },
+    /// An issue opened from a finding.
+    FromReview {
+        review: i64,
+        origin: String,
+    },
     /// It did not move on, and why.
     StaysIn {
         state: String,
@@ -194,6 +215,18 @@ impl Said {
             Said::TestsFailed { summary } => text::tests_failed(summary),
             Said::TestsSentBack => text::tests_sent_back(),
             Said::NeedsHelp { attempts, summary } => text::needs_help(attempts, summary),
+            Said::ReviewReturned {
+                review,
+                round,
+                limit,
+                findings,
+            } => text::review_returned(review, round, limit, findings),
+            Said::ReviewStillFinds { review, findings } => {
+                text::review_still_finds(review, findings)
+            }
+            Said::ReviewSentBack => text::review_sent_back(),
+            Said::ReviewNeedsHelp { limit } => text::review_needs_help(limit),
+            Said::FromReview { review, origin } => text::from_review(review, origin),
             Said::StaysIn { state, why } => text::stays_in(state, say(why)),
             Said::Edited { fields } => {
                 let f: Vec<String> = fields.iter().map(Field::text).collect();
@@ -349,6 +382,20 @@ mod text {
             en: "needs help: the tests failed {attempts} times — {summary}",
             pt: "precisa de ajuda: os testes falharam {attempts} vezes — {summary}",
         }
+        review_returned(review, round, limit, findings) {
+            en: "review {review} returned the issue to the Co-Dev (round {round} of {limit}):\n{findings}",
+            pt: "a revisão {review} devolveu a issue ao Co-Dev (volta {round} de {limit}):\n{findings}",
+        }
+        review_still_finds(review, findings) {
+            en: "review {review} found serious defects again:\n{findings}",
+            pt: "a revisão {review} encontrou defeitos graves outra vez:\n{findings}",
+        }
+        review_sent_back() { en: "serious defects in the review", pt: "defeitos graves na revisão" }
+        review_needs_help(limit) {
+            en: "needs help: the reviewer still finds serious defects after {limit} rounds",
+            pt: "precisa de ajuda: o revisor ainda encontra defeitos graves depois de {limit} voltas",
+        }
+        from_review(review, origin) { en: "found by review {review} of {origin}", pt: "achado da revisão {review} de {origin}" }
         stays_in(state, why) { en: "stays in \"{state}\": {why}", pt: "fica em «{state}»: {why}" }
 
         // ── the issue ──

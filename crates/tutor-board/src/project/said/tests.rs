@@ -59,6 +59,22 @@ fn all() -> Vec<Said> {
             attempts: 2,
             summary: s("exit 1"),
         },
+        Said::ReviewReturned {
+            review: 3,
+            round: 1,
+            limit: 2,
+            findings: s("- [high bug] src/a.rs:1"),
+        },
+        Said::ReviewStillFinds {
+            review: 5,
+            findings: s("- [high bug] src/a.rs:1"),
+        },
+        Said::ReviewSentBack,
+        Said::ReviewNeedsHelp { limit: 2 },
+        Said::FromReview {
+            review: 3,
+            origin: s("DX-2"),
+        },
         Said::StaysIn {
             state: s("progress"),
             why: vec![
