@@ -621,7 +621,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
           list: flagged.map((r) => `\`${r.key}\` (${r.findings.length})`).join(", "),
         }));
       }
-      lines.push("`/plano <pedido>` · `/reverter` · `/retomar` · `/comandos` · `/mcp`");
+      lines.push(copy("builtinCommands"));
       presenter.assistantText(card, lines.join("\n\n"));
       const pending: Array<{ l: string; v: TrustKind | "" }> = [];
       // a config with a high finding is trusted only in Co-Dev run, where the findings are shown and a reason asked

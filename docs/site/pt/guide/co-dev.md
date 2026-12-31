@@ -77,6 +77,8 @@ Escreve `/` no início da caixa para ver a lista.
 | `/compact` | Resumir uma conversa longa para libertar contexto |
 | `/comandos` | Ver os comandos, hooks e servidores do projecto |
 
+`/plano`, `/reverter`, `/retomar` e `/comandos` também têm nome em inglês: `/plan`, `/revert`, `/resume` e `/commands`. Os dois nomes funcionam nas duas línguas, e a lista mostra o da interface.
+
 ## Desfazer
 
 - Num bloco que aceitaste, <kbd>Ctrl</kbd> <kbd>Z</kbd> desfaz.

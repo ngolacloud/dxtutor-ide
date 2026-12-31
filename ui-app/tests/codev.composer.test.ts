@@ -15,6 +15,8 @@ import {
   nextMode,
   parseEffort,
   SLASH_ACTIONS,
+  namedCommand,
+  slashActions,
   type Effort,
 } from "../src/features/codev/domain/composer";
 import { bindActions } from "../src/features/codev/ui/actions";
@@ -61,10 +63,12 @@ test("modos: Shift+Tab percorre Manual → Assistido → Plano → Auto → Manu
 
 test("menu «/»: filtra sem acentos, pelo grupo e pelo atalho", () => {
   const text = (a: (typeof SLASH_ACTIONS)[number]) => ({ label: composerText(`act_${a.id}`), group: composerText(`group_${a.group}`) });
-  const ids = (q: string) => filterActions(SLASH_ACTIONS, q, text).map((a) => a.id);
+  const ids = (q: string) => filterActions(slashActions("ptAO"), q, text).map((a) => a.id);
   expect(ids("")).toHaveLength(SLASH_ACTIONS.length);
   expect(ids("esforco")).toEqual(["effort"]);
   expect(ids("/reverter")).toEqual(["rewind"]);
+  expect(ids("/revert")).toEqual(["rewind"]); // the name in the other language finds it too
+  expect(ids("/resume")).toEqual(["resume"]);
   expect(ids("modelo")).toEqual(["model", "effort"]);
   expect(ids("zzz")).toEqual([]);
 });
@@ -1087,7 +1091,43 @@ test("ADR-0011 C2f: em inglês o compositor nasce todo em inglês e o «/» filt
   t.type("/rewind");
   t.enter(); // the command goes into the box
   t.enter();
-  expect(t.sent).toEqual(["/reverter"]);
+  expect(t.sent).toEqual(["/revert"]);
+});
+
+const NAMES = [["rewind", "/revert", "/reverter"], ["resume", "/resume", "/retomar"], ["plan", "/plan", "/plano"], ["commands", "/commands", "/comandos"]] as const;
+
+test("commands with two names: the list shows the interface's language and both names always work", () => {
+  for (const [locale, shown, other] of [["en", 1, 2], ["ptAO", 2, 1]] as const) {
+    setLocale(locale);
+    const t = setup();
+    t.type("/");
+    const hints = rowsOf().map((r) => r.querySelector("kbd")?.textContent);
+    for (const n of NAMES) {
+      expect(hints).toContain(n[shown]);
+      expect(hints).not.toContain(n[other]);
+    }
+    for (const n of NAMES) {
+      for (const name of [n[1], n[2]]) {
+        t.type(name + " ");
+        expect(tagOf(t)).toBe(name); // what the person wrote stays as written
+        t.click('[data-action="cc-untag"]');
+        expect(namedCommand(name)).toEqual({ id: n[0], rest: "" });
+      }
+    }
+  }
+  expect(namedCommand("/plan add\npages")).toEqual({ id: "plan", rest: "add\npages" });
+  expect(namedCommand("/planner x")).toBeNull();
+  expect(namedCommand("plan x")).toBeNull();
+});
+
+test("Plan mode sends the next message with the command of the interface's language", () => {
+  setLocale("en");
+  const t = setup();
+  t.click("#cc-mode");
+  t.click('[data-action="cc-mode"][data-on="plan"]');
+  t.type("pages in the API");
+  t.enter();
+  expect(t.sent).toEqual(["/plan pages in the API"]);
 });
 
 test("the dictation language is the chosen one, or the interface's until one is chosen", () => {

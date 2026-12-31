@@ -85,24 +85,51 @@ export interface SlashAction {
   id: SlashId;
   group: "context" | "model" | "agent";
   hint?: string;
+  /** os outros nomes do comando (o da outra língua): funcionam e filtram, mas a lista só mostra o `hint` */
+  aliases?: readonly string[];
 }
 
-/** As acções do «/»; o texto de cada uma é o `act_<id>` do catálogo do compositor. */
+/** Os comandos com um nome por língua. Os dois funcionam sempre; a lista mostra o da língua da interface. */
+const COMMAND_NAMES = {
+  rewind: { en: "/revert", ptAO: "/reverter" },
+  resume: { en: "/resume", ptAO: "/retomar" },
+  plan: { en: "/plan", ptAO: "/plano" },
+  commands: { en: "/commands", ptAO: "/comandos" },
+} as const;
+
+export type NamedCommand = keyof typeof COMMAND_NAMES;
+type CommandLocale = "en" | "ptAO";
+
+/** O nome de um comando na língua dada (`plan` → `/plan` ou `/plano`). */
+export const commandName = (id: NamedCommand, locale: CommandLocale): string => COMMAND_NAMES[id][locale];
+
+const isNamed = (id: string): id is NamedCommand => id in COMMAND_NAMES;
+
+/** O comando com que o texto começa, escrito em qualquer das línguas, e o que vem a seguir. */
+export function namedCommand(q: string): { id: NamedCommand; rest: string } | null {
+  const m = /^(\/\S+)(?:\s+([\s\S]*))?$/.exec(q);
+  if (!m) return null;
+  const id = (Object.keys(COMMAND_NAMES) as NamedCommand[]).find((k) => Object.values<string>(COMMAND_NAMES[k]).includes(m[1]));
+  return id ? { id, rest: m[2] ?? "" } : null;
+}
+
+/** As acções do «/»; o texto de cada uma é o `act_<id>` do catálogo do compositor. O comando das que têm um nome por
+ *  língua vem do `slashActions`. */
 export const SLASH_ACTIONS: SlashAction[] = [
   { id: "attach", group: "context" },
   { id: "mention", group: "context" },
   { id: "clear", group: "context" },
-  { id: "rewind", group: "context", hint: "/reverter" },
-  { id: "resume", group: "context", hint: "/retomar" },
+  { id: "rewind", group: "context" },
+  { id: "resume", group: "context" },
   { id: "export", group: "context" },
   { id: "dictlang", group: "context" },
   { id: "model", group: "model" },
   { id: "effort", group: "model" },
   { id: "pace", group: "agent" },
   { id: "mode", group: "agent", hint: "⇧Tab" },
-  { id: "plan", group: "agent", hint: "/plano" },
+  { id: "plan", group: "agent" },
   { id: "persona", group: "agent" },
-  { id: "commands", group: "agent", hint: "/comandos" },
+  { id: "commands", group: "agent" },
   { id: "test", group: "agent", hint: "/test" },
   { id: "lint", group: "agent", hint: "/lint" },
   { id: "spec", group: "agent", hint: "/spec" },
@@ -112,6 +139,14 @@ export const SLASH_ACTIONS: SlashAction[] = [
   { id: "backlog", group: "agent", hint: "/backlog" },
   { id: "project", group: "agent", hint: "/project" },
 ];
+
+/** As acções com os comandos na língua da interface. */
+export const slashActions = (locale: CommandLocale): SlashAction[] =>
+  SLASH_ACTIONS.map((a) => {
+    if (!isNamed(a.id)) return a;
+    const hint = commandName(a.id, locale);
+    return { ...a, hint, aliases: Object.values<string>(COMMAND_NAMES[a.id]).filter((n) => n !== hint) };
+  });
 
 /** Sem maiúsculas nem acentos, para comparar o que se escreve. */
 export const fold = (s: string): string =>
@@ -126,7 +161,7 @@ export function filterActions(list: SlashAction[], q: string, text: (a: SlashAct
   if (!f) return list;
   return list.filter((a) => {
     const { label, group } = text(a);
-    return fold(label).includes(f) || fold(a.hint ?? "").includes(f) || fold(group).startsWith(f);
+    return fold(label).includes(f) || [a.hint ?? "", ...(a.aliases ?? [])].some((n) => fold(n).includes(f)) || fold(group).startsWith(f);
   });
 }
 

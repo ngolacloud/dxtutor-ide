@@ -34,10 +34,10 @@ The full list, by area. Each line says what the feature does and where you find 
 | Writing in the editor | Each change appears in the file, hunk by hunk, for you to accept or reject | [Review changes](./review-changes) |
 | Autonomy modes | Manual, Assisted, Plan and Auto | [Composer](./co-dev#choose-the-mode) |
 | Context with `@` | Adds files, symbols, tests, issues, commits, terminals and images | [Composer](./co-dev#ask-for-something) |
-| Commands with `/` | `/plano`, `/spec`, `/reverse`, `/backlog`, `/project`, `/debug`, `/pricing`, `/reverter`… | [The commands](./co-dev#the-commands) |
+| Commands with `/` | `/plan`, `/spec`, `/reverse`, `/backlog`, `/project`, `/debug`, `/pricing`, `/revert`… | [The commands](./co-dev#the-commands) |
 | Team of assistants | Architect, Backend, Database, Frontend, QA, Platform and Tutor, each with its own paths | **Team: Assistants and harness** |
 | Dictation | Transcribes your voice on your machine | [Microphone](./co-dev#dictate-instead-of-typing) |
-| Restore points | Puts the files back as they were | `/reverter`, **Mission manager** |
+| Restore points | Puts the files back as they were | `/revert`, **Mission manager** |
 | Web reading and browser | Reads documentation and tries your app in an isolated browser | On request, in the conversation |
 | Commands, skills, memory, hooks, MCP and plugins | Teach Co-Dev the rules of the project | [Extend](./extend) |
 | Headless | Runs Co-Dev in scripts and in CI: `dxtutor-ide agent -p "…"` | Terminal |

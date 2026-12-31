@@ -10,7 +10,7 @@ export const CODEV_AUTO_PROJECT_MESSAGES = {
     notOpened: "I created <b>{dir}</b> but could not open it. Open it with File › Open Folder… and send your request again.",
     preparingBeside: "A new project: I am creating its folder next to <b>{previous}</b>…",
     openedBeside:
-      "I created and opened <b>{dir}</b>, empty, and I carry on there. The conversation about <b>{previous}</b> stays with that folder: open it again and use /retomar to continue it.",
+      "I created and opened <b>{dir}</b>, empty, and I carry on there. The conversation about <b>{previous}</b> stays with that folder: open it again and use /resume to continue it.",
     busyBeside:
       "{n} Co-Dev session(s) are still working in <b>{previous}</b>: the new project would take the folder from under them. Stop them or wait, then ask again.",
   },

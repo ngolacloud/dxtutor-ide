@@ -1,6 +1,6 @@
 # Extend Co-Dev
 
-What you teach Co-Dev lives in the project, in the `.dxtutor` folder, and serves the whole team. `/comandos` shows what exists and what is waiting for your trust.
+What you teach Co-Dev lives in the project, in the `.dxtutor` folder, and serves the whole team. `/commands` shows what exists and what is waiting for your trust.
 
 ## A command of your own
 
@@ -49,7 +49,7 @@ For all your projects, use `~/.config/dxtutor/mcp.json`.
 `.dxtutor/hooks.json` runs commands at certain moments, such as before a tool or at the end of an answer. A hook can refuse an action or force it to ask.
 
 ::: warning Trust
-The project's hooks and MCP servers run commands written in the repository. They only start after you trust them in `/comandos`, and they ask for trust again if the file changes.
+The project's hooks and MCP servers run commands written in the repository. They only start after you trust them in `/commands`, and they ask for trust again if the file changes.
 :::
 
 ## Plugins

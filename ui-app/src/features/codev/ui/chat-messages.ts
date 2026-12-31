@@ -41,7 +41,7 @@ export const CODEV_CHAT_MESSAGES = {
     ctxCost: "Conversation cost: ${cost}",
     runActive: "A run is in progress — stop it or wait",
     planUsage: "Write the request next: {example}. The agent investigates read-only and proposes the plan for you to approve.",
-    planExample: "/plano add pagination to the API",
+    planExample: "/plan add pagination to the API",
     noProjectCmd: "No {kind} command detected in this project. Define it in {file}.", kindTests: "test", kindLint: "lint",
     openFolderToRun: "Open a folder (File → Open Folder…) to run the project's {what}.", whatTests: "tests", whatLint: "lint",
     explanation: "explanation", analysisTitle: "Analysis",

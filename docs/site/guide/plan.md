@@ -4,7 +4,7 @@ For a small change, ask for it directly. For a new project, a large change or te
 
 ## A plan before editing
 
-Type `/plano` and what you want, or choose the **Plan** mode. Co-Dev investigates with read access only and presents the steps. Nothing changes until you approve.
+Type `/plan` and what you want, or choose the **Plan** mode. Co-Dev investigates with read access only and presents the steps. Nothing changes until you approve.
 
 ## From the idea to the issues
 

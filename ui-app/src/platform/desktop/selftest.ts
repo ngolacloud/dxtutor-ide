@@ -66,7 +66,7 @@ import { BOARD_MESSAGES } from "../../features/board/ui/messages";
 import { badges } from "../../features/shell";
 import { checkpoint, restoreCkpt } from "../../features/checkpoint";
 import { STOP, newChat, provState } from "../../features/codev";
-import { SLASH_ACTIONS } from "../../features/codev/domain/composer";
+import { SLASH_ACTIONS, commandName } from "../../features/codev/domain/composer";
 import { composerText } from "../../features/codev/ui/composer-messages";
 import { agentStore, editorStore } from "../../app/store";
 import { LS } from "../../app/store/storage";
@@ -452,7 +452,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       type(kept);
     }
     const out = { locale: currentLocale(), plus: q("#cc-plus")?.title, shown: shown.length, missing: want.filter((w) => !shown.includes(w)), walked, filtered, tag, untagged, closed: q("#cc-pop")?.hidden };
-    if (out.plus !== composerText("plusTitle") || out.missing.length || !walked || !filtered.includes(composerText("act_rewind")) || tag !== "/reverter" || !untagged || !out.closed) throw new Error("composer texts: " + JSON.stringify(out));
+    if (out.plus !== composerText("plusTitle") || out.missing.length || !walked || !filtered.includes(composerText("act_rewind")) || tag !== commandName("rewind", currentLocale()) || !untagged || !out.closed) throw new Error("composer texts: " + JSON.stringify(out));
     return out;
   });
   /* ADR-0011 C2g1: o separador Team & harness desenha os templates, os direitos e o router com os textos do catálogo, na
