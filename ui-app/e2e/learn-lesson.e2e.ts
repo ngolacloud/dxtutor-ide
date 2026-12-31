@@ -91,3 +91,15 @@ test("the same lesson in English", async ({ page }) => {
   await expect(page.locator(".lb header h2")).toHaveText("One value, one owner");
   await expect(page.locator("#lb-move .lb-mem h4").first()).toHaveText("Stack");
 });
+
+/* a unidade lia o progresso do `window`, de onde ele saiu: o clique rebentava e a unidade ficava como estava */
+test("a click on a unit in the sidebar opens and closes it", async ({ page }) => {
+  await open(page, "en");
+  await expect(page.locator("#pane-tutor .lt-unit").first()).toBeVisible(); // retomar a lição já mostra a vista
+  const unit = page.locator("#pane-tutor .lt-unit").first();
+  const was = await unit.evaluate((el) => el.classList.contains("open"));
+  await unit.click();
+  await expect(page.locator("#pane-tutor .lt-unit").first()).toHaveClass(was ? /^lt-unit$/ : /\bopen\b/);
+  await page.locator("#pane-tutor .lt-unit").first().click();
+  await expect(page.locator("#pane-tutor .lt-unit").first()).toHaveClass(was ? /\bopen\b/ : /^lt-unit$/);
+});
