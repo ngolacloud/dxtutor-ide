@@ -19,7 +19,7 @@ pub fn issue_prompt_from(
         .find(|i| i.key == key)
         .ok_or_else(|| ProjectError {
             code: "not_found".into(),
-            message: format!("a issue {key} não existe"),
+            message: tutor_board::project::text::no_issue(key),
             overridable: false,
         })?;
     let detail = st.detail(root, key)?;

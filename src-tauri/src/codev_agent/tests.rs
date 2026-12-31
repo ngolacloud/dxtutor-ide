@@ -1355,7 +1355,7 @@ fn toolset_26_starts_the_issue_codev_picked_only_with_the_persons_yes_and_works_
     let k = p.issues[0].key.clone();
     // not Ready but for the person's yes (no story, no scope): refused, with what it lacks
     assert!(
-        matches!(gate(&start_call(&k)), Verdict::Deny { reason } if reason.contains("not Ready") && reason.contains("âmbito"))
+        matches!(gate(&start_call(&k)), Verdict::Deny { reason } if reason.contains("not Ready") && reason.contains("file scope"))
     );
     st.apply(
         &root,
@@ -2645,7 +2645,7 @@ fn an_issue_that_is_not_ready_gives_no_request_and_a_ready_one_brings_its_criter
         notes
             .borrow()
             .iter()
-            .any(|n| n.contains("DX-1 is not Ready yet") && n.contains("âmbito")),
+            .any(|n| n.contains("DX-1 is not Ready yet") && n.contains("file scope")),
         "{:?}",
         notes.borrow()
     );
@@ -3383,7 +3383,7 @@ fn rules_and_adrs_need_the_architect_and_never_pass_alone() {
         d.path(),
         d.path(),
     ) {
-        Verdict::Deny { reason } => assert!(reason.contains("Arquitecto"), "{reason}"),
+        Verdict::Deny { reason } => assert!(reason.contains("for the Architect"), "{reason}"),
         v => panic!("{v:?}"),
     }
     std::process::Command::new("git")
@@ -3499,7 +3499,7 @@ fn a_change_that_breaks_the_rules_asks_in_red_and_only_the_architects_override_l
     // the override: only the architect, only with an accepted ADR
     assert!(override_violation(&id, "c1", "ADR-0007")
         .unwrap_err()
-        .contains("Arquitecto"));
+        .contains("for the Architect"));
     git(&["config", "user.email", "ana@x.pt"]);
     assert!(override_violation(&id, "c1", "ADR-0007")
         .unwrap_err()

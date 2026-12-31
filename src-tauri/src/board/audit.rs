@@ -49,8 +49,7 @@ pub fn audited<T>(
         outcome: Some(outcome.into()),
         decided_at: None,
     };
-    audit(&row("sent", command.clone()))
-        .map_err(|e| format!("not done: the audit log could not record it ({e})"))?;
+    audit(&row("sent", command.clone())).map_err(super::text::audit_failed)?;
     let r = run();
     let _ = audit(&row(
         if r.is_ok() { "ok" } else { "failed" },
@@ -88,15 +87,13 @@ pub fn ide_audit_entry(
             })
     };
     if !slug(&a.feature) || !slug(&a.action) {
-        return Err(invalid(format!(
-            "feature/action inválidos: {:?}/{:?}",
-            a.feature, a.action
+        return Err(invalid(super::text::audit_bad_names(
+            format!("{:?}", a.feature),
+            format!("{:?}", a.action),
         )));
     }
     if a.command.trim().is_empty() || a.command.len() > IDE_MAX_COMMAND {
-        return Err(invalid(
-            "o comando auditado tem de ter entre 1 e 8 KiB".into(),
-        ));
+        return Err(invalid(super::text::audit_bad_command()));
     }
     let outcome = if !a.approved {
         "denied".to_string()
@@ -104,7 +101,7 @@ pub fn ide_audit_entry(
         match a.outcome.as_deref() {
             Some(o) if IDE_OUTCOMES.contains(&o) => o.to_string(),
             None => "sent".to_string(),
-            Some(o) => return Err(invalid(format!("resultado desconhecido: {o:?}"))),
+            Some(o) => return Err(invalid(super::text::audit_bad_outcome(format!("{o:?}")))),
         }
     };
     let clip = |s: &str| s.chars().take(2000).collect::<String>();

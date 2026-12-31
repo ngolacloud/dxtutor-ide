@@ -16,7 +16,9 @@ use rusqlite::{params, TransactionBehavior};
 use serde::Serialize;
 use serde_json::Value;
 
-use super::{err, insert_issue, log, read_project, Project, ProjectError, ProjectStore, Said};
+use super::{
+    err, insert_issue, log, read_project, text, Project, ProjectError, ProjectStore, Said,
+};
 use crate::{Backlog, Story};
 
 /// What happened to each issue of the old board.
@@ -260,10 +262,7 @@ impl ProjectStore {
             // dropping the transaction undoes everything, the marker included
             return Err(err(
                 "legacy",
-                format!(
-                    "as issues do quadro antigo não ficaram iguais no Project ({}): nada mudou",
-                    wrong.unwrap_or_else(|| "número de issues".into())
-                ),
+                text::old_board_differs(wrong.unwrap_or_else(text::number_of_issues)),
             ));
         }
         tx.commit()?;

@@ -39,7 +39,7 @@ pub(super) fn role_gate(verdict: Verdict, call: &PendingCall, root: &Path, work:
         .to_string(),
     };
     if let Err(reason) =
-        crate::roles::require_on_issue(&at, need, &format!("aprovar uma alteração a {rel}"))
+        crate::roles::require_on_issue(&at, need, &crate::board::text::act_change(rel))
     {
         return Verdict::Deny { reason };
     }

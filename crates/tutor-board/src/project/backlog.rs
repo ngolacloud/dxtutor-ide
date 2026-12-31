@@ -25,8 +25,8 @@ use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    capacity_rule, err, insert_issue, is_gwt, json, log, read_project, readiness, record_scope, Op,
-    Project, ProjectError, ProjectStore, Said, DOR_ITEM, KINDS, METHODS, PRIORITIES,
+    capacity_rule, err, insert_issue, is_gwt, json, log, read_project, readiness, record_scope,
+    Lack, Op, Project, ProjectError, ProjectStore, Said, KINDS, METHODS, PRIORITIES,
 };
 
 /// Where the draft lives, inside the project folder.
@@ -42,8 +42,6 @@ const MAX_PATH: usize = 300;
 const DAY: i64 = 86_400_000;
 /// The note of the `created` activity of an issue the backlog created.
 pub const ORIGIN: &str = "backlog (/project)";
-/// The readiness item that is the person's own approval.
-const HUMAN_READY: &str = "aprovação humana (Ready)";
 
 fn story() -> String {
     "story".into()
@@ -183,7 +181,8 @@ pub struct Created {
 #[serde(rename_all = "camelCase")]
 pub struct NotReady {
     pub key: String,
-    pub missing: Vec<String>,
+    #[serde(serialize_with = "super::lack::with_text")]
+    pub missing: Vec<Lack>,
 }
 
 fn valid_ref(r: &str) -> bool {
@@ -795,9 +794,9 @@ impl ProjectStore {
                     continue;
                 };
                 // the person's approval covers the project's own DoR items too
-                let missing: Vec<String> = readiness(i, &states, &p.dor)
+                let missing: Vec<Lack> = readiness(i, &states, &p.dor)
                     .into_iter()
-                    .filter(|m| m != HUMAN_READY && !m.starts_with(DOR_ITEM))
+                    .filter(|m| !matches!(m, Lack::Approval | Lack::DorItem(_)))
                     .collect();
                 if missing.is_empty() {
                     mark_ready(&tx, root, key, actor, now, p.dor.len())?;
@@ -1134,7 +1133,7 @@ mod tests {
         assert_eq!(c.ready, vec!["SHOP-1"]);
         assert_eq!(c.not_ready.len(), 1);
         assert!(
-            c.not_ready[0].missing.iter().any(|m| m.contains("SHOP-1")),
+            c.not_ready[0].missing.contains(&Lack::Dep("SHOP-1".into())),
             "{:?}",
             c.not_ready
         );

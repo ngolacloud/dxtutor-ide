@@ -339,7 +339,7 @@ fn the_grantor_must_still_have_the_role_when_it_acts() {
         &ana(),
     )
     .unwrap_err();
-    assert!(e.contains("delegar a autonomia"), "{e}");
+    assert!(e.contains("delegating the autonomy"), "{e}");
 }
 
 #[test]

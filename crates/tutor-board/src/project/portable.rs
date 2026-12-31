@@ -220,7 +220,7 @@ impl Board {
 }
 
 fn value(table: &str, col: &Column, v: &Value) -> Result<Sql, ProjectError> {
-    let wrong = || bad(format!("{table}.{} não tem o tipo esperado", col.name));
+    let wrong = || bad(text::file_wrong_type(format!("{table}.{}", col.name)));
     if v.is_null() {
         return if col.nullable {
             Ok(Sql::Null)
@@ -248,9 +248,9 @@ fn read_rows(
     for item in list {
         let o = item
             .as_object()
-            .ok_or_else(|| bad(format!("uma linha de {table} não é um objecto")))?;
+            .ok_or_else(|| bad(text::file_row_not_object(table)))?;
         if let Some(k) = o.keys().find(|k| !cols.iter().any(|c| &c.name == *k)) {
-            return Err(bad(format!("{table} tem um campo desconhecido: {k}")));
+            return Err(bad(text::file_unknown_field(table, k)));
         }
         let mut row = BTreeMap::new();
         for col in &cols {
@@ -258,9 +258,7 @@ fn read_rows(
                 Some(v) => {
                     row.insert(col.name.clone(), value(table, col, v)?);
                 }
-                None if col.needed => {
-                    return Err(bad(format!("falta {} numa linha de {table}", col.name)))
-                }
+                None if col.needed => return Err(bad(text::file_no_field(&col.name, table))),
                 None => {}
             }
         }
@@ -293,19 +291,17 @@ fn branch_ok(b: &str) -> bool {
 pub(super) fn parse(c: &Connection, text_in: &str) -> Result<Board, ProjectError> {
     let file: Value = serde_json::from_str(text_in).map_err(|e| bad(e.to_string()))?;
     if file["format"] != json!(FORMAT) {
-        return Err(bad("não é um Project exportado pelo dxtutor"));
+        return Err(bad(text::file_not_ours()));
     }
     let newer = |v: &Value, ours: u64| v.as_u64().is_none_or(|v| v > ours);
     if newer(&file["version"], VERSION) || newer(&file["schema"], schema::SCHEMA_VERSION as u64) {
-        return Err(bad(
-            "foi escrito por uma versão mais nova do dxtutor: actualiza a app",
-        ));
+        return Err(bad(text::file_newer()));
     }
     let known = |k: &str| {
         ["format", "version", "schema", "project"].contains(&k) || TABLES.iter().any(|t| t.0 == k)
     };
     if let Some(k) = file.as_object().and_then(|o| o.keys().find(|k| !known(k))) {
-        return Err(bad(format!("secção desconhecida: {k}")));
+        return Err(bad(text::file_unknown_section(k)));
     }
     let mut tables = vec![(
         "projects",
@@ -315,7 +311,7 @@ pub(super) fn parse(c: &Connection, text_in: &str) -> Result<Board, ProjectError
         let rows = match &file[table] {
             Value::Null => vec![],
             Value::Array(a) => read_rows(c, table, a)?,
-            _ => return Err(bad(format!("{table} não é uma lista"))),
+            _ => return Err(bad(text::file_not_a_list(table))),
         };
         tables.push((table, rows));
     }
@@ -332,10 +328,10 @@ pub(super) fn parse(c: &Connection, text_in: &str) -> Result<Board, ProjectError
 /// What the store's own operations never let in. Gives the highest number the issues of the prefix use.
 fn check(b: &Board) -> Result<i64, ProjectError> {
     let p = &b.of("projects")[0];
-    one_of(&text(p, "method"), &METHODS, "método")?;
+    one_of(&text(p, "method"), &METHODS, text::what_method)?;
     let prefix = text(p, "key_prefix");
     if prefix.is_empty() || prefix.len() > 8 || !prefix.chars().all(|c| c.is_ascii_alphanumeric()) {
-        return Err(bad(format!("prefixo inválido: {prefix}")));
+        return Err(bad(text::file_bad_prefix(prefix)));
     }
     if let Some(Sql::Text(w)) = p.get("wip") {
         serde_json::from_str::<BTreeMap<String, u32>>(w).map_err(|e| bad(format!("wip: {e}")))?;
@@ -343,33 +339,33 @@ fn check(b: &Board) -> Result<i64, ProjectError> {
     list::<String>(p, "dor")?;
     list::<String>(p, "dod")?;
     if valid_checks(b.checks()?)? != b.checks()? {
-        return Err(bad("as verificações obrigatórias não estão bem escritas"));
+        return Err(bad(text::file_bad_checks()));
     }
 
     for s in b.of("sprints") {
         one_of(
             &text(s, "state"),
             &["planned", "active", "closed"],
-            "estado de sprint",
+            text::what_sprint_state,
         )?;
     }
     let active = |s: &&BTreeMap<String, Sql>| text(s, "state") == "active";
     if b.of("sprints").iter().filter(active).count() > 1 {
-        return Err(bad("tem mais do que uma sprint activa"));
+        return Err(bad(text::file_active_sprints()));
     }
     let mut keys = BTreeSet::new();
     let mut top: i64 = 0;
     for i in b.of("issues") {
         let key = text(i, "key");
         if !key_ok(&key) {
-            return Err(bad(format!("chave de issue inválida: {key}")));
+            return Err(bad(text::file_bad_key(key)));
         }
-        one_of(&text(i, "kind"), &KINDS, "tipo")?;
-        one_of(&text(i, "priority"), &PRIORITIES, "prioridade")?;
-        one_of(&text(i, "cos"), &COS, "classe de serviço")?;
-        one_of(&text(i, "state"), &STATES, "estado")?;
+        one_of(&text(i, "kind"), &KINDS, text::what_kind)?;
+        one_of(&text(i, "priority"), &PRIORITIES, text::what_priority)?;
+        one_of(&text(i, "cos"), &COS, text::what_cos)?;
+        one_of(&text(i, "state"), &STATES, text::what_state)?;
         if !branch_ok(&text(i, "branch")) {
-            return Err(bad(format!("{key}: ramo inválido")));
+            return Err(bad(text::file_bad_branch(key)));
         }
         list::<bool>(i, "dod_done")?;
         list::<bool>(i, "dor_done")?;
@@ -377,7 +373,7 @@ fn check(b: &Board) -> Result<i64, ProjectError> {
         list::<String>(i, "deps")?;
         list::<String>(i, "functional_criteria")?;
         if requirement_ids(&list(i, "requirements")?)? != list::<String>(i, "requirements")? {
-            return Err(bad(format!("{key}: requisitos mal escritos")));
+            return Err(bad(text::file_bad_requirements(key)));
         }
         if let Some((p, n)) = key.rsplit_once('-') {
             if p == prefix {
@@ -385,15 +381,12 @@ fn check(b: &Board) -> Result<i64, ProjectError> {
             }
         }
         if !keys.insert(key.clone()) {
-            return Err(bad(format!("{key} aparece duas vezes")));
+            return Err(bad(text::file_key_twice(key)));
         }
     }
     for table in ["acceptance", "issue_links"] {
         if let Some(r) = b.of(table).iter().find(|r| !keys.contains(&text(r, "key"))) {
-            return Err(bad(format!(
-                "{table} fala de {}, que não existe",
-                text(r, "key")
-            )));
+            return Err(bad(text::file_no_such_key(table, text(r, "key"))));
         }
     }
     Ok(top)

@@ -30,7 +30,9 @@ pub mod evidence;
 pub mod incidents;
 pub mod insights;
 pub mod integration;
+pub mod lack;
 pub mod legacy;
+
 pub mod methods;
 pub mod next;
 pub mod plan;
@@ -46,6 +48,7 @@ pub mod schema;
 pub mod spec;
 pub mod team;
 pub mod testhist;
+pub mod text;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -53,6 +56,7 @@ use std::path::Path;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+use lack::Lack;
 use said::{Broken, Field, Note, Said};
 
 /// The five canonical states, in flow order.
@@ -153,7 +157,8 @@ pub struct Issue {
     /// The prompt template version the last run used (RF-B04).
     pub template_version: Option<String>,
     /// What the issue still lacks to be Ready (RF-B02); empty: Co-Dev may work on it.
-    pub missing: Vec<String>,
+    #[serde(serialize_with = "lack::with_text")]
+    pub missing: Vec<Lack>,
     /// The issue's Co-Dev budget in dollars (RF-T03); `None`: no limit.
     pub budget_usd: Option<f64>,
     /// What Co-Dev spent on it (real cost of the turns in the audit log, RF-T04).
@@ -173,13 +178,7 @@ fn requirement_ids(v: &[String]) -> Result<Vec<String>, ProjectError> {
         }
         let ids = spec::ids_in(&t);
         if ids.len() != 1 || ids[0] != t || t.starts_with("ADR-") {
-            return Err(err(
-                "invalid",
-                format!(
-                    "«{}» não é um requisito da especificação (RF-n, RNF-n, RN-n ou RT-n)",
-                    raw.trim()
-                ),
-            ));
+            return Err(err("invalid", text::not_a_requirement(raw.trim())));
         }
         if !out.contains(&t) {
             out.push(t);
@@ -215,16 +214,13 @@ pub fn is_gwt(text: &str) -> bool {
     has(&["given", "dado"]) && has(&["when", "quando"]) && has(&["then", "então", "entao"])
 }
 
-/// The prefix of a missing item of the project's own DoR (`DoR: "text"`).
-pub const DOR_ITEM: &str = "DoR: ";
-
 /// The items of the project's own Definition of Ready not yet ticked on the issue (`dor_done`,
 /// one flag per item, like the DoD).
-pub fn dor_open(dor: &[String], done: &[bool]) -> Vec<String> {
+pub fn dor_open(dor: &[String], done: &[bool]) -> Vec<Lack> {
     dor.iter()
         .enumerate()
         .filter(|(k, _)| !done.get(*k).copied().unwrap_or(false))
-        .map(|(_, t)| format!("{DOR_ITEM}\"{t}\""))
+        .map(|(_, t)| Lack::DorItem(t.clone()))
         .collect()
 }
 
@@ -232,36 +228,36 @@ pub fn dor_open(dor: &[String], done: &[bool]) -> Vec<String> {
 /// in Given/When/Then, the user story (for stories), a file scope, its dependencies Done, no
 /// open question, the project's own DoR items ticked (`dor`) — and, last, a human's approval
 /// (`ready`). `states`: every issue's state.
-pub fn readiness(i: &Issue, states: &HashMap<String, String>, dor: &[String]) -> Vec<String> {
+pub fn readiness(i: &Issue, states: &HashMap<String, String>, dor: &[String]) -> Vec<Lack> {
     let mut m = vec![];
     if i.acceptance.is_empty() {
-        m.push("critérios de aceitação".to_string());
+        m.push(Lack::Criteria);
     } else if let Some(c) = i.acceptance.iter().find(|c| !is_gwt(&c.text)) {
-        m.push(format!("critério em Dado/Quando/Então: «{}»", c.text));
+        m.push(Lack::Gwt(c.text.clone()));
     }
     if i.kind == "story"
         && (i.story_as.trim().is_empty()
             || i.story_want.trim().is_empty()
             || i.story_so.trim().is_empty())
     {
-        m.push("Como / Quero / Para".to_string());
+        m.push(Lack::Story);
     }
     if i.scope.iter().all(|s| s.trim().is_empty()) {
-        m.push("âmbito de ficheiros".to_string());
+        m.push(Lack::Scope);
     }
     for d in &i.deps {
         match states.get(d).map(String::as_str) {
             Some("done") => {}
-            Some(_) => m.push(format!("dependência {d} em Done")),
-            None => m.push(format!("dependência {d} não existe")),
+            Some(_) => m.push(Lack::Dep(d.clone())),
+            None => m.push(Lack::DepGone(d.clone())),
         }
     }
     if let Some(b) = &i.blocked {
-        m.push(format!("bloqueio em aberto: {b}"));
+        m.push(Lack::Blocked(b.clone()));
     }
     m.extend(dor_open(dor, &i.dor_done));
     if !i.ready {
-        m.push("aprovação humana (Ready)".to_string());
+        m.push(Lack::Approval);
     }
     m
 }
@@ -981,7 +977,7 @@ impl ProjectStore {
         lang: &str,
         now: i64,
     ) -> Result<methods::MethodChange, ProjectError> {
-        one_of(method, &METHODS, "método")?;
+        one_of(method, &METHODS, text::what_method)?;
         Self::ensure(&self.conn, root, now)?;
         Ok(methods::change(
             &current_settings(&self.conn, root)?,
@@ -1116,7 +1112,7 @@ impl ProjectStore {
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .optional()?
-            .ok_or_else(|| err("not_found", format!("a issue {key} não existe")))?;
+            .ok_or_else(|| err("not_found", text::no_issue(key)))?;
         let (.., dod) = settings(&self.conn, root)?;
         Ok(GateData {
             checks: self.checks(root)?,
@@ -1156,10 +1152,7 @@ impl ProjectStore {
             params![root, review, key, now],
         )?;
         if n == 0 {
-            return Err(err(
-                "invalid",
-                format!("a revisão {review} de {key} não está revista"),
-            ));
+            return Err(err("invalid", text::review_not_reviewed(review, key)));
         }
         tx.execute(
             "INSERT OR IGNORE INTO issue_links (root, key, kind, ref, title, at) VALUES (?1, ?2, 'commit', ?3, ?4, ?5)",
@@ -1868,13 +1861,13 @@ fn json<T: Serialize>(v: &T) -> String {
     serde_json::to_string(v).unwrap_or_else(|_| "null".into())
 }
 
-fn one_of(v: &str, set: &[&str], what: &str) -> Result<(), ProjectError> {
+fn one_of(v: &str, set: &[&str], what: fn() -> String) -> Result<(), ProjectError> {
     if set.contains(&v) {
         Ok(())
     } else {
         Err(err(
             "invalid",
-            format!("{what} desconhecido: {v} (válidos: {})", set.join(", ")),
+            text::unknown_value(what(), v, set.join(", ")),
         ))
     }
 }
@@ -1910,7 +1903,7 @@ fn issue_row(c: &Connection, root: &str, key: &str) -> Result<IssueRow, ProjectE
         },
     )
     .optional()?
-    .ok_or_else(|| err("not_found", format!("a issue {key} não existe")))
+    .ok_or_else(|| err("not_found", text::no_issue(key)))
 }
 
 /// method, WIP limits, DoR, DoD.
@@ -1927,30 +1920,18 @@ fn valid_checks(v: Vec<Check>) -> Result<Vec<Check>, ProjectError> {
             continue;
         }
         if name.is_empty() || command.is_empty() {
-            return Err(err(
-                "invalid",
-                "cada verificação obrigatória tem um nome e um comando",
-            ));
+            return Err(err("invalid", text::check_needs_both()));
         }
         if name.chars().count() > 60 || command.chars().count() > 500 || command.contains('\n') {
-            return Err(err(
-                "invalid",
-                "o nome de uma verificação tem até 60 caracteres e o comando é uma linha até 500",
-            ));
+            return Err(err("invalid", text::check_too_long()));
         }
         if out.iter().any(|c| c.name.eq_ignore_ascii_case(&name)) {
-            return Err(err(
-                "invalid",
-                format!("há duas verificações com o nome «{name}»"),
-            ));
+            return Err(err("invalid", text::check_twice(name)));
         }
         out.push(Check { name, command });
     }
     if out.len() > MAX_CHECKS {
-        return Err(err(
-            "invalid",
-            format!("no máximo {MAX_CHECKS} verificações obrigatórias"),
-        ));
+        return Err(err("invalid", text::too_many_checks(MAX_CHECKS)));
     }
     Ok(out)
 }
@@ -2192,10 +2173,10 @@ fn insert_issue(
     origin: impl Into<Note>,
 ) -> Result<String, ProjectError> {
     if title.trim().is_empty() {
-        return Err(err("invalid", "a issue precisa de um título"));
+        return Err(err("invalid", text::issue_needs_title()));
     }
-    one_of(kind, &KINDS, "tipo")?;
-    one_of(priority, &PRIORITIES, "prioridade")?;
+    one_of(kind, &KINDS, text::what_kind)?;
+    one_of(priority, &PRIORITIES, text::what_priority)?;
     let key = new_key(c, root)?;
     let rank = next_rank(c, root)?;
     c.execute(
@@ -2254,7 +2235,7 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
                 )?;
             }
             if let Some(m) = &method {
-                one_of(m, &METHODS, "método")?;
+                one_of(m, &METHODS, text::what_method)?;
                 // Board B: the method's defaults where the user has not set their own (the same
                 // change `method_preview` shows); the fields of this op, if any, win after it
                 let cur = current_settings(c, root)?;
@@ -2269,7 +2250,7 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             }
             if let Some(d) = iter_days {
                 if !(1..=60).contains(&d) {
-                    return Err(err("invalid", "a iteração tem de ter entre 1 e 60 dias"));
+                    return Err(err("invalid", text::bad_iteration()));
                 }
                 c.execute(
                     "UPDATE projects SET iter_days = ?2 WHERE root = ?1",
@@ -2278,7 +2259,7 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             }
             if let Some(w) = &wip {
                 if let Some(k) = w.keys().find(|k| !STATES.contains(&k.as_str())) {
-                    return Err(err("invalid", format!("estado desconhecido no WIP: {k}")));
+                    return Err(err("invalid", text::unknown_wip_state(k)));
                 }
                 c.execute(
                     "UPDATE projects SET wip = ?2 WHERE root = ?1",
@@ -2300,10 +2281,7 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             if let Some(p) = &key_prefix {
                 let p = p.trim().to_uppercase();
                 if p.is_empty() || p.len() > 8 || !p.chars().all(|ch| ch.is_ascii_alphanumeric()) {
-                    return Err(err(
-                        "invalid",
-                        "o prefixo das chaves tem de ter 1 a 8 letras ou dígitos",
-                    ));
+                    return Err(err("invalid", text::bad_key_prefix()));
                 }
                 c.execute(
                     "UPDATE projects SET key_prefix = ?2 WHERE root = ?1",
@@ -2400,10 +2378,7 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             }
             if let Some(b) = &budget_usd {
                 if b.is_some_and(|v| v.is_nan() || v < 0.0) {
-                    return Err(err(
-                        "invalid",
-                        "o orçamento é um valor em dólares, 0 ou mais",
-                    ));
+                    return Err(err("invalid", text::bad_budget()));
                 }
             }
             let mut changed: Vec<Field> = vec![];
@@ -2418,18 +2393,18 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             };
             if let Some(t) = &title {
                 if t.trim().is_empty() {
-                    return Err(err("invalid", "a issue precisa de um título"));
+                    return Err(err("invalid", text::issue_needs_title()));
                 }
                 set("title", &t.trim())?;
                 changed.push(Field::Title);
             }
             if let Some(k) = &kind {
-                one_of(k, &KINDS, "tipo")?;
+                one_of(k, &KINDS, text::what_kind)?;
                 set("kind", k)?;
                 changed.push(Field::Kind);
             }
             if let Some(p) = &priority {
-                one_of(p, &PRIORITIES, "prioridade")?;
+                one_of(p, &PRIORITIES, text::what_priority)?;
                 set("priority", p)?;
                 changed.push(Field::Priority);
             }
@@ -2466,7 +2441,7 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
                 changed.push(Field::Component);
             }
             if let Some(v) = &cos {
-                one_of(v, &COS, "classe de serviço")?;
+                one_of(v, &COS, text::what_cos)?;
                 set("cos", v)?;
                 changed.push(Field::Cos);
             }
@@ -2515,7 +2490,7 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             if let Some(v) = &deps {
                 let v = clean(v);
                 if v.contains(&key) {
-                    return Err(err("invalid", "uma issue não depende de si própria"));
+                    return Err(err("invalid", text::depends_on_itself()));
                 }
                 set("deps", &json(&v))?;
                 changed.push(Field::Deps);
@@ -2535,15 +2510,12 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
                         .map(|i| (i.key.clone(), i.state.clone()))
                         .collect();
                     if let Some(i) = p.issues.iter().find(|i| i.key == key) {
-                        let missing: Vec<String> = readiness(i, &states, &p.dor)
+                        let missing: Vec<Lack> = readiness(i, &states, &p.dor)
                             .into_iter()
-                            .filter(|m| m != "aprovação humana (Ready)")
+                            .filter(|m| *m != Lack::Approval)
                             .collect();
                         if !missing.is_empty() {
-                            return Err(err(
-                                "dor",
-                                format!("ainda não está Ready — falta: {}", missing.join("; ")),
-                            ));
+                            return Err(err("dor", text::not_ready_yet(lack::listed(&missing))));
                         }
                     }
                 }
@@ -2590,10 +2562,7 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
         Op::SetSprintBudget { id, budget_usd } => {
             sprint_exists(c, root, &id)?;
             if budget_usd.is_some_and(|v| v.is_nan() || v < 0.0) {
-                return Err(err(
-                    "invalid",
-                    "o orçamento é um valor em dólares, 0 ou mais",
-                ));
+                return Err(err("invalid", text::bad_budget()));
             }
             c.execute(
                 "UPDATE sprints SET budget_usd = ?3 WHERE root = ?1 AND id = ?2",
@@ -2603,10 +2572,7 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
         Op::SetSprintCodevs { id, codevs } => {
             sprint_exists(c, root, &id)?;
             if codevs.is_some_and(|n| n == 0 || n > plan::MAX_CODEVS) {
-                return Err(err(
-                    "invalid",
-                    format!("uma sprint tem de 1 a {} Co-Devs", plan::MAX_CODEVS),
-                ));
+                return Err(err("invalid", text::bad_codevs(plan::MAX_CODEVS)));
             }
             c.execute(
                 "UPDATE sprints SET codevs = ?3 WHERE root = ?1 AND id = ?2",
@@ -2788,18 +2754,10 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
         Op::ApproveFunctional { key, note } => {
             issue_row(c, root, &key)?;
             if criteria_texts(c, root, &key)?.is_empty() {
-                return Err(err(
-                    "invalid",
-                    format!(
-                        "{key} não tem critérios de aceitação: a aprovação funcional confirma-os"
-                    ),
-                ));
+                return Err(err("invalid", text::functional_needs_criteria(key)));
             }
             if let Some(a) = functional_of(c, root, &key)? {
-                return Err(err(
-                    "invalid",
-                    format!("{key} já tem a aprovação funcional de {}", a.by),
-                ));
+                return Err(err("invalid", text::functional_already(key, a.by)));
             }
             let note: String = note.unwrap_or_default().trim().chars().take(2000).collect();
             set_functional(
@@ -2830,13 +2788,10 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             issue_row(c, root, &key)?;
             let reason: String = reason.trim().chars().take(2000).collect();
             if reason.is_empty() {
-                return Err(err(
-                    "invalid",
-                    "retirar a aprovação funcional pede um motivo",
-                ));
+                return Err(err("invalid", text::revoke_needs_reason()));
             }
             if functional_of(c, root, &key)?.is_none() {
-                return Err(err("invalid", format!("{key} não tem aprovação funcional")));
+                return Err(err("invalid", text::no_functional(key)));
             }
             set_functional(c, root, &key, None, now)?;
             log(
@@ -2867,7 +2822,7 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
                             |r| r.get(0),
                         )
                         .optional()?
-                        .ok_or_else(|| err("not_found", format!("a issue {b} não existe")))?;
+                        .ok_or_else(|| err("not_found", text::no_issue(b)))?;
                     let prev: Option<f64> = c.query_row(
                         "SELECT MAX(rank) FROM issues WHERE root = ?1 AND rank < ?2 AND key <> ?3",
                         params![root, rb, key],
@@ -2905,7 +2860,7 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
         Op::Comment { key, text } => {
             issue_row(c, root, &key)?;
             if text.trim().is_empty() {
-                return Err(err("invalid", "comentário vazio"));
+                return Err(err("invalid", text::empty_comment()));
             }
             log(
                 c,
@@ -2927,10 +2882,7 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             capacity,
         } => {
             if name.trim().is_empty() || end <= start {
-                return Err(err(
-                    "invalid",
-                    "a sprint precisa de nome e de um fim depois do início",
-                ));
+                return Err(err("invalid", text::sprint_needs()));
             }
             let n: i64 = c.query_row(
                 "SELECT COUNT(*) FROM sprints WHERE root = ?1",
@@ -2953,10 +2905,7 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
                 )
                 .optional()?;
             if let Some(a) = active {
-                return Err(err(
-                    "invalid",
-                    format!("a sprint {a} ainda está activa: fecha-a primeiro"),
-                ));
+                return Err(err("invalid", text::sprint_still_active(a)));
             }
             c.execute(
                 "UPDATE sprints SET state = 'active', started_at = ?3, closed_at = NULL WHERE root = ?1 AND id = ?2",
@@ -3053,13 +3002,13 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             epic,
         } => {
             if version.trim().is_empty() {
-                return Err(err("invalid", "a release precisa de uma versão"));
+                return Err(err("invalid", text::release_needs_version()));
             }
             c.execute(
                 "INSERT INTO releases (root, version, date, goal, epic) VALUES (?1, ?2, ?3, ?4, ?5)",
                 params![root, version.trim(), date, goal, epic],
             )
-            .map_err(|_| err("invalid", format!("a release {version} já existe")))?;
+            .map_err(|_| err("invalid", text::release_exists(&version)))?;
         }
         Op::DeleteRelease { version } => {
             c.execute(
@@ -3068,9 +3017,9 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             )?;
         }
         Op::RetroAdd { kind, text, sprint } => {
-            one_of(&kind, &["good", "improve", "action"], "tipo de nota")?;
+            one_of(&kind, &["good", "improve", "action"], text::what_note)?;
             if text.trim().is_empty() {
-                return Err(err("invalid", "nota vazia"));
+                return Err(err("invalid", text::empty_note()));
             }
             c.execute(
                 "INSERT INTO retro (root, sprint, kind, text, at) VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -3091,9 +3040,9 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             detail,
         } => {
             if title.trim().is_empty() {
-                return Err(err("invalid", "a proposta precisa de um título"));
+                return Err(err("invalid", text::proposal_needs_title()));
             }
-            one_of(&kind, &KINDS, "tipo")?;
+            one_of(&kind, &KINDS, text::what_kind)?;
             c.execute(
                 "INSERT INTO inbox (root, title, kind, points, source, detail, state, created) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'pending', ?7)",
                 params![root, title.trim(), kind, points, source, detail, now],
@@ -3107,7 +3056,7 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
                     |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
                 )
                 .optional()?
-                .ok_or_else(|| err("not_found", "a proposta já não está na caixa de entrada"))?;
+                .ok_or_else(|| err("not_found", text::no_proposal()))?;
             insert_issue(
                 c,
                 root,
@@ -3226,7 +3175,7 @@ fn sprint_exists(c: &Connection, root: &str, id: &str) -> Result<(), ProjectErro
         |_| Ok(()),
     )
     .optional()?
-    .ok_or_else(|| err("not_found", format!("a sprint {id} não existe")))
+    .ok_or_else(|| err("not_found", text::no_sprint(id)))
 }
 
 /// One issue joined (`added`) or left (`removed`) a sprint, with its estimate at that moment
@@ -3496,7 +3445,7 @@ fn move_issue(
     to: &str,
     reason: Option<&str>,
 ) -> Result<(), ProjectError> {
-    one_of(to, &STATES, "estado")?;
+    one_of(to, &STATES, text::what_state)?;
     let m = move_check(c, root, key, to)?;
     if m.from == to {
         return Ok(());

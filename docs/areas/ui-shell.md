@@ -362,7 +362,8 @@ mostra o texto como vem.
   texto sem uma das línguas não compila. Cada catálogo passa pelo `tutor_text::check` num teste (parâmetros iguais, nenhum
   português do lado inglês). Já lá estão as permissões (`tutor_agent::permissions::text`), o turno, os checkpoints e os erros do
   provedor (`tutor_agent::text`) e a sessão do Co-Dev (`codev_agent/text.rs`), e a actividade e as regras do Project (`tutor_board::project::said`, gravadas
-  como código: `docs/areas/project.md`). As notas que só o modelo lê ficam de fora.
+  como código: `docs/areas/project.md`), os outros erros dele (`tutor_board::project::text`) e os comandos do quadro, os papéis e as regras do
+  arquitecto (`board/text.rs`, `tutor_agent::text`). As notas que só o modelo lê ficam de fora.
 - Nenhum código decide pelo texto: compara um código (o «bloqueada» do registo usa `permissions::text::is_no_request`; a
   medição pergunta `codev_agent::unsandboxed`). A excepção é o cartão «sem chave» (`provider-errors.ts`), que ainda reconhece a frase:
   muda-se dos dois lados.

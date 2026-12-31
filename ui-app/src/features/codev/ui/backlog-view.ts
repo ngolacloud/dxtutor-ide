@@ -23,7 +23,7 @@ export interface CreatedSummary {
   ready: string[];
   /** As criadas directamente em Done (já construídas). */
   done: string[];
-  notReady: Array<{ key: string; missing: string[] }>;
+  notReady: Array<{ key: string; missing: Array<{ text: string }> }>;
 }
 
 /** O pedido de criar o Project, como o cartão o faz. */
@@ -145,7 +145,7 @@ export function createdHtml(c: CreatedSummary): string {
         .map((k) => `<button class="mini pri" data-action="codev-backlog:work" data-on="${esc(k)}">${esc(t("work", { key: k }))}</button>`)
         .join("")}</div>`
     : `<div class="bl-m">${t("readyNone")}</div>`;
-  const waiting = c.notReady.map((n) => `<div class="bl-s">${esc(t("waiting", { key: n.key, missing: n.missing.join("; ") }))}</div>`).join("");
+  const waiting = c.notReady.map((n) => `<div class="bl-s">${esc(t("waiting", { key: n.key, missing: n.missing.map((m) => m.text).join("; ") }))}</div>`).join("");
   return `<div class="bl-ok">${esc(head)}</div>${done}${ready}${waiting}<div class="bl-act"><button class="mini" data-action="codev-backlog:project" data-on="">${t("openProject")}</button></div>`;
 }
 

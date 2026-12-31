@@ -184,7 +184,7 @@ fn scrum_needs_ready_to_start_and_done_needs_the_dod() {
     let e = ready(&mut s).unwrap_err();
     assert_eq!(e.code, "dor");
     assert!(
-        e.message.contains("âmbito") && e.message.contains("Dado/Quando/Então"),
+        e.message.contains("file scope") && e.message.contains("Given/When/Then"),
         "{}",
         e.message
     );
@@ -804,19 +804,14 @@ fn readiness_lists_what_is_missing_and_dependencies_must_be_done() {
     let p = s.load(ROOT, T0).unwrap();
     let ib = p.issues.iter().find(|i| i.key == b).unwrap();
     assert!(
-        ib.missing
-            .iter()
-            .any(|m| m == &format!("dependência {a} em Done")),
+        ib.missing.contains(&Lack::Dep(a.clone())),
         "{:?}",
         ib.missing
     );
-    assert!(ib.missing.iter().any(|m| m.contains("PRJ-404 não existe")));
-    assert!(ib.missing.iter().any(|m| m == "critérios de aceitação"));
-    assert!(!ib.missing.iter().any(|m| m.contains("âmbito")));
-    assert_eq!(
-        ib.missing.last().map(String::as_str),
-        Some("aprovação humana (Ready)")
-    );
+    assert!(ib.missing.contains(&Lack::DepGone("PRJ-404".into())));
+    assert!(ib.missing.contains(&Lack::Criteria));
+    assert!(!ib.missing.contains(&Lack::Scope));
+    assert_eq!(ib.missing.last(), Some(&Lack::Approval));
     assert!(is_gwt(
         "Given a user, When she logs in, Then she sees the board"
     ));
@@ -1792,9 +1787,9 @@ fn the_projects_own_dor_is_part_of_readiness_and_ticked_per_issue() {
     assert_eq!(
         i.missing,
         [
-            "DoR: \"Estimated\"",
-            "DoR: \"UX approved\"",
-            "aprovação humana (Ready)"
+            Lack::DorItem("Estimated".into()),
+            Lack::DorItem("UX approved".into()),
+            Lack::Approval
         ]
     );
     // Ready waits for the items
@@ -1841,7 +1836,7 @@ fn the_projects_own_dor_is_part_of_readiness_and_ticked_per_issue() {
     assert!(mv(&mut s, &k, "progress", T0).is_ok());
     assert!(issue_of(&s.load(ROOT, T0).unwrap(), &k)
         .missing
-        .contains(&"DoR: \"Estimated\"".to_string()));
+        .contains(&Lack::DorItem("Estimated".into())));
 }
 
 #[test]
@@ -2665,7 +2660,7 @@ fn the_functional_approval_is_recorded_audited_and_falls_with_the_criteria() {
     )
     .unwrap_err();
     assert_eq!(e.code, "invalid");
-    assert!(e.message.contains("critérios"), "{}", e.message);
+    assert!(e.message.contains("acceptance criteria"), "{}", e.message);
     let crit = |t: &str| serde_json::json!({"op": "set_acceptance", "key": k, "items": [{"text": t, "done": true}]});
     ap(
         &mut s,
@@ -2930,4 +2925,31 @@ fn the_reports_count_the_failed_runs_by_code_and_in_the_old_notes() {
     let rework = r.insights.iter().find(|i| i.code == "rework").unwrap();
     assert_eq!(rework.params["failed"], serde_json::json!(2));
     assert_eq!(rework.params["runs"], serde_json::json!(5));
+}
+
+#[test]
+fn what_the_store_refuses_is_said_in_the_interfaces_language() {
+    use tutor_text::{looks_portuguese, with, Lang};
+    let mut s = store();
+    let k = create(&mut s, "a", T0);
+    let ops = [
+        serde_json::json!({"op": "create_issue", "title": " "}),
+        serde_json::json!({"op": "create_issue", "title": "x", "kind": "nope"}),
+        serde_json::json!({"op": "update_issue", "key": k, "ready": true}),
+        serde_json::json!({"op": "update_issue", "key": k, "deps": [k]}),
+        serde_json::json!({"op": "update_issue", "key": k, "budget_usd": -1.0}),
+        serde_json::json!({"op": "update_issue", "key": k, "requirements": ["x"]}),
+        serde_json::json!({"op": "comment", "key": "PRJ-404", "text": "x"}),
+        serde_json::json!({"op": "comment", "key": k, "text": " "}),
+        serde_json::json!({"op": "approve_functional", "key": k}),
+        serde_json::json!({"op": "start_sprint", "id": "S9"}),
+        serde_json::json!({"op": "settings", "iter_days": 0}),
+        serde_json::json!({"op": "settings", "key_prefix": "--"}),
+    ];
+    for o in ops {
+        let mut say = |lang| with(lang, || apply_err(&mut s, o.clone())).message;
+        let (en, pt) = (say(Lang::En), say(Lang::PtAo));
+        assert!(!looks_portuguese(&en), "{o}: {en}");
+        assert_ne!(en, pt, "{o}");
+    }
 }

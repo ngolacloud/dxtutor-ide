@@ -62,7 +62,7 @@ pub(super) fn link_head(
         Some(b) if !tutor_eval::git::ref_arg_ok(b) => {
             return Err(ProjectError {
                 code: "invalid".into(),
-                message: format!("not a branch: {b}"),
+                message: super::text::not_a_branch(b),
                 overridable: false,
             })
         }
