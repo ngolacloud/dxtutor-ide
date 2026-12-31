@@ -10,25 +10,25 @@ A partir de uma conversa, `/backlog` escreve as issues e `/project` cria o quadr
 
 ## Escolher o método
 
-Em **Project › Settings** escolhes Kanban, Scrum, XP ou Scrum + XP. O método muda as regras: limites por coluna, capacidade da sprint, ordem dos testes.
+Em **Projecto › Definições** escolhes Kanban, Scrum, XP ou Scrum + XP. O método muda as regras: limites por coluna, capacidade da sprint, ordem dos testes.
 
 ## Entregar uma issue ao Co-Dev
 
 1. Abre a issue e confirma que tem critérios de aceitação.
-2. Carrega em **Work on it with Co-Dev**.
+2. Carrega em **Trabalhar nisto com o Co-Dev**.
 3. Revê as mudanças no editor.
 4. No fim, cada critério traz a resposta do Co-Dev e a prova.
 
-Mover uma issue para **Testing** corre os testes dela.
+Mover uma issue para **Em teste** corre os testes dela.
 
 ## Acompanhar
 
 | Vista | O que mostra |
 |---|---|
-| Board | As issues por estado |
-| Backlog e Planning | O que vem a seguir e o plano da sprint |
-| Reports | Burndown, velocidade e avisos para quem gere |
-| Spec | Os requisitos e as issues que os cobrem |
+| Quadro | As issues por estado |
+| Backlog e Planeamento | O que vem a seguir e o plano da sprint |
+| Relatórios | Burndown, velocidade e avisos para quem gere |
+| Especificação | Os requisitos e as issues que os cobrem |
 
 O Project pode ser exportado para um ficheiro no repositório, para o partilhares.
 

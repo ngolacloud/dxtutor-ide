@@ -16,7 +16,11 @@ O Learning Track ensina linguagens e ferramentas dentro do editor: lês uma idei
 - **Linguagens:** C++, C#, Go, Java, Kotlin, Python, Rust, SQL, Swift e TypeScript.
 - **Frameworks e ferramentas:** Delonix, Django, Docker, Dxjs, Kubernetes, Odoo, Podman e Seiva.
 
-Alguns cursos já têm lições interactivas em que mudas o código e vês o resultado. Os outros estão a recebê-las.
+Os 18 cursos têm lições interactivas: lês uma ideia curta, mudas o código, corres e vês o resultado ou o erro.
+
+![Uma lição do curso de Rust aberta no editor](/img/licao.png)
+
+No Kubernetes, as unidades 12 a 18 correm num cluster de prática que o IDE cria na tua máquina. Precisa do `kubectl` e do Delonix 0.2 ou mais recente.
 
 ## Quando ficas preso
 

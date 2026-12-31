@@ -1,6 +1,6 @@
 # dxtutor IDE — desktop (Tauri 2 + Rust)
 
-A aplicação desktop do protótipo dxtutor IDE (v7). A interface é a mesma do protótipo; aqui as partes que no browser eram simuladas passam a ser reais: pastas no disco, terminal, git, modelos de LLM, Docker/Podman e Kubernetes.
+Um ambiente de desenvolvimento para macOS, Windows e Linux com um assistente, o Co-Dev, que trabalha no editor à tua vista: do requisito ao código, aos testes, à revisão e ao deploy.
 
 **Documentação:** <https://ngolacloud.github.io/dxtutor-ide/> — guias, vídeo e referência (o código do site está em `docs/site/`).
 
@@ -54,24 +54,12 @@ As chaves ficam em `keys.json` na pasta de configuração da aplicação (só le
 
 O modelo e o endpoint de cada provedor editam-se nas Definições (por omissão: `claude-opus-5-5`, `gpt-4.1`, `gemini-2.5-flash`, `qwen3.5:9b`).
 
-## O que é real e o que continua a ser protótipo
+## O que a app faz
 
-**Real no desktop**
-- **Pastas**: *File → Open Folder…* (Ctrl+O), pastas recentes, *Close Folder*. Ignora `.git`, `node_modules`, `target`, `dist`, etc.; carrega até 4000 ficheiros de texto até 768 KB.
-- **Auto Save** para o disco; criar, renomear e apagar ficheiros reflecte-se no disco. Os caminhos nunca saem da pasta aberta.
-- **Terminal**: shell real na pasta do projecto, saída em tempo real, `cd`, Ctrl+C para parar.
-- **Git**: o grafo, os ramos e as tags vêm do repositório; commit, checkout, merge e o gitflow (feature/release/hotfix, com tag na release) correm `git` de verdade. Num conflito, o merge é abortado e o IDE diz como resolver no terminal. Pastas sem git oferecem `git init`.
-- **Co-Dev ao vivo** com Claude, Codex, Gemini ou Ollama (o que estiver seleccionado e configurado), com ferramentas para ler e escrever ficheiros e uma ferramenta `run_command` que corre comandos na pasta. Nos modos Manual e Assistido cada comando pede aprovação; comandos destrutivos (`git push`, `rm -rf`, `--force`…) pedem sempre.
-- **Infra**: *Connect* testa o socket do Docker/Podman/Delonix e o `KUBECONFIG` com `docker info` e `kubectl`; os contextos vêm do kubeconfig real.
-- **RUN** (Ctrl+F5) corre `docker compose up --build -d` e mostra os serviços reais; **Stop** corre `compose down`.
-- **Deploy** constrói as imagens, carrega-as no cluster local (kind/minikube/k3d), aplica `deploy/k8s` e espera pelos rollouts.
-- **Logs**: na vista de observabilidade, *Stream in terminal* segue os logs reais (`compose logs -f` ou `kubectl logs -f`).
-- **Extensões VSIX**: o JSZip vem com a aplicação, por isso instalar um `.vsix` funciona offline.
-
-**Continua a ser protótipo (modelado no browser)**
-- As missões guionadas, o conselho de modelos com juiz e as execuções de sprint. Com uma pasta real aberta ficam bloqueadas, para não escreverem código de demonstração no teu repositório; funcionam no workspace de exemplo (*Close Folder*).
-- As métricas e gráficos da observabilidade, a narração do Debug assistant, o modelo do *Visualize execution* e as verificações do Learning Track.
-- O indicador de testes da barra de estado e o `/test` e `/lint` do chat referem-se ao projecto de exemplo.
+O editor, o terminal, o git, o depurador, os testes, a infra e o Co-Dev trabalham com as ferramentas reais da máquina: não há
+dados de demonstração. A lista completa está em
+[Tudo o que o dxtutor faz](https://ngolacloud.github.io/dxtutor-ide/guia/funcionalidades), e a forma como as peças trabalham
+juntas em [Engenharia de software com IA](https://ngolacloud.github.io/dxtutor-ide/guia/ecossistema).
 
 ## PairCode (pair programming XP)
 
@@ -117,7 +105,7 @@ ui-app/src/bridge.ts   liga a interface ao backend (só actua dentro da aplicaç
 ui-app/src/pair.ts     PairCode: sessão, sincronização, controlo, chamada
 ui-app/public/         estáticos servidos tal-e-qual (jszip.min.js)
 src-tauri/src/
-  main.rs              entrada fina; lib.rs regista os 133 comandos IPC
+  main.rs              entrada fina; lib.rs regista os comandos IPC
   lib.rs               comandos ricos do dxtutor (estudo, git, debug, LSP, agent,
                        devcontainers, arch, board) + PairCode
   bridge.rs            comandos genéricos da v7 (workspace/exec/llm/keys/vsix)

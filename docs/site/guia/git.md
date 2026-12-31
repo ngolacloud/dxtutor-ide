@@ -17,8 +17,26 @@ Antes de cada commit, o IDE procura chaves e palavras-passe no que vai entrar. S
 
 Muda de ramo na barra de estado ou com **Git: Mudar de ramo…**. O **Grafo de commits** mostra os ramos e as junções. Para quem usa gitflow, a paleta tem os comandos para iniciar e finalizar uma feature, um fix ou uma release.
 
-Uma pasta sem repositório oferece `git init`.
+Uma pasta sem repositório oferece criá-lo.
+
+## Mais git
+
+Estes comandos da paleta mostram o comando exacto e pedem a tua aprovação antes de mudar alguma coisa:
+
+| Comando | Para quê |
+|---|---|
+| **Git: Rebase interactivo…** | Reordenar, juntar ou reescrever commits |
+| **Git: Guardar as alterações num stash** | Pôr o trabalho de lado |
+| **Git: Encontrar o commit que partiu um teste (bisect)…** | Procurar onde nasceu um erro |
+| **Git: Criar pull request…** | Enviar o ramo e abrir o pull request, com o `gh` |
+| **Git: Desfazer a última operação** | Voltar ao estado anterior |
 
 ## Um conflito
 
-Se um merge der conflito, o IDE desfaz a junção e explica como a resolver no terminal. O teu trabalho fica como estava.
+Quando um merge, um rebase ou um cherry-pick pára em conflitos, abre-se um separador com os dois lados de cada conflito.
+
+1. Escolhe o lado certo em cada bloco, edita o resultado ou pede ajuda à IA.
+2. Carrega em **Continuar**. O IDE procura segredos antes de gravar.
+3. **Abortar** volta ao ponto de partida.
+
+O mesmo separador abre em **Git: Resolver conflitos de merge**.
