@@ -416,6 +416,13 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (missing.length || want.length < 46 || found !== M.gitSwitchBranch || !search || out.runKey !== "Ctrl+F5" || out.runAndDebug !== 1) throw new Error("palette texts: " + JSON.stringify(out));
     return out;
   });
+  /* ADR-0023: um erro que nasce no Rust chega na língua da interface (uma sessão que não existe: nada muda) */
+  await step("backendLanguage", async () => {
+    const said = await invoke("codev_agent_rewind", { sessionId: "selftest-none", checkpoint: 1, conversation: false }).then(() => "no error", String);
+    const want = currentLocale() === "ptAO" ? "sessão desconhecida: selftest-none" : "unknown session: selftest-none";
+    if (said !== want) throw new Error(`the backend said «${said}» (wanted «${want}»)`);
+    return { locale: currentLocale(), said };
+  });
   /* ADR-0011 C2f: o compositor do Co-Dev nasce com os textos do catálogo na língua guardada (monta-se quando o módulo
      avalia, antes do arranque), e o «/» filtra pelo texto que se vê. Abre e fecha o menu; não envia nada. */
   await step("composerTexts", () => {
@@ -1265,9 +1272,14 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const p1 = (await pc.apply(root, { op: "create_issue", title: "selftest issue" })) as { issues: Array<{ key: string; title: string }> };
       const key = p1.issues.find((i) => i.title === "selftest issue")!.key;
       const p2 = (await pc.apply(root, { op: "move", key, to: "progress" })) as { issues: Array<{ key: string; state: string }> };
-      let refused: { code?: string; overridable?: boolean } = {};
+      let refused: { code?: string; overridable?: boolean; message?: string } = {};
       try { await pc.apply(root, { op: "move", key, to: "done" }); } catch (e) { refused = e as typeof refused; }
-      const detail = (await pc.issue(root, key)) as { activity: Array<{ kind: string }>; usage?: { turns: number } };
+      await pc.apply(root, { op: "update_issue", key, points: 3 });
+      const detail = (await pc.issue(root, key)) as { activity: Array<{ kind: string; note: string }>; usage?: { turns: number } };
+      // ADR-0023 T4: what a rule refuses, and the activity (kept as codes), in the interface's language
+      const pt = currentLocale() === "ptAO", edited = detail.activity.find((a) => a.kind === "edited")?.note;
+      const said = [refused.message, edited], want = pt ? [`${key} só anda um passo de cada vez (progress → done)`, "estimativa – → 3"] : [`${key} only moves one step at a time (progress → done)`, "estimate – → 3"];
+      if (said.join("|") !== want.join("|")) throw new Error("the project's language: " + JSON.stringify({ said, want }));
       // RF-B04 (bloco 4): o prompt traz o texto do template, de onde «Edit template» parte
       // ADR-0014 P4a: the Studio component is a column of the issue, and the prompt names it
       const p3 = (await pc.apply(root, { op: "update_issue", key, component: "orders-api" })) as { issues: Array<{ key: string; component?: string }> };
@@ -1360,13 +1372,17 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const { projectService, openProject } = await import("../../features/project");
       const { codevIssue } = await import("../../app/codev-issue");
       const { codevEngine } = await import("../../features/codev/index");
-      type I = { key: string; title: string; missing: string[] };
+      type I = { key: string; title: string; missing: Array<{ code: string; text: string }> };
       const op = async (o: Record<string, unknown>) => (await pc.apply(root, o)) as { issues: I[] };
       const wait = async (f: () => boolean) => { for (let i = 0; i < 100 && !f(); i++) await new Promise((r) => setTimeout(r, 50)); return f(); };
       const button = () => document.querySelector<HTMLButtonElement>('.pj-issue [data-action="pj-work"]');
       const codev = services.codev! as { -readonly [K in "agentAvailable"]: NonNullable<typeof services.codev>[K] }, prevA = codev.agentAvailable;
       const sent: Array<{ key: string; text: string; scope: string[]; template: string }> = [];
-      const key = (await op({ op: "create_issue", title: "selftest work", reason: "selftest", acceptance: ["Dado um ficheiro, quando o abro, então vejo-o"] })).issues.find((i) => i.title === "selftest work")!.key;
+      const made = (await op({ op: "create_issue", title: "selftest work", reason: "selftest", acceptance: ["Dado um ficheiro, quando o abro, então vejo-o"] })).issues.find((i) => i.title === "selftest work")!;
+      const key = made.key;
+      // ADR-0023 T5: what is missing comes as a code, with its sentence in the interface's language
+      const scopeText = made.missing.find((m) => m.code === "scope")?.text;
+      if (scopeText !== (currentLocale() === "en" ? "file scope" : "âmbito de ficheiros") || !made.missing.some((m) => m.code === "approval")) throw new Error("projectWork: the missing items " + JSON.stringify(made.missing));
       codev.agentAvailable = () => true;
       codevIssue.register((r) => { sent.push(r); return Promise.resolve(true); });
       try {

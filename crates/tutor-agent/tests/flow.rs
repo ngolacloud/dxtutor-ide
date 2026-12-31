@@ -650,7 +650,7 @@ fn project_hooks_block_give_feedback_and_run_at_stop() {
     assert!(results[0]["content"]
         .as_str()
         .unwrap()
-        .contains("bloqueado por um hook do projecto: bash proibido"));
+        .contains("blocked by a project hook: bash proibido"));
     assert!(results[1]["content"]
         .as_str()
         .unwrap()
@@ -1325,7 +1325,7 @@ fn a_call_with_a_number_written_as_text_runs_instead_of_coming_back_refused() {
         )
         .unwrap();
     let all = serde_json::to_string(t.messages()).unwrap();
-    assert!(!all.contains("input inválido"), "{all}");
+    assert!(!all.contains("invalid input"), "{all}");
     assert!(all.contains("um") && !all.contains("dois"), "{all}");
     // the transcript keeps the call as it ran
     assert!(all.contains(r#""limit":1"#), "{all}");

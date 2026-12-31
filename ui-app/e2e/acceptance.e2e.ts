@@ -29,14 +29,14 @@ function fakeBackend(seed: { api: string; prompt: string }): void {
   };
   const gwt = (t: string) => /dado|given/i.test(t) && /quando|when/i.test(t) && /então|then/i.test(t);
   /** The store's Definition of Ready (tutor-board readiness), the parts this flow touches. */
-  const missing = (i: Record<string, unknown>): string[] => {
-    const m: string[] = [];
+  const missing = (i: Record<string, unknown>): Array<{ code: string; text: string }> => {
+    const m: Array<{ code: string; text: string }> = [];
     const acc = (i.acceptance as Array<{ text: string }>) ?? [];
-    if (!acc.length) m.push("critérios de aceitação");
-    else if (acc.some((c) => !gwt(c.text))) m.push("critério em Dado/Quando/Então");
-    if (!i.storyAs || !i.storyWant || !i.storySo) m.push("Como / Quero / Para");
-    if (!((i.scope as string[]) ?? []).length) m.push("âmbito de ficheiros");
-    if (!i.ready) m.push("aprovação humana (Ready)");
+    if (!acc.length) m.push({ code: "criteria", text: "acceptance criteria" });
+    else if (acc.some((c) => !gwt(c.text))) m.push({ code: "gwt", text: "a criterion in Given/When/Then" });
+    if (!i.storyAs || !i.storyWant || !i.storySo) m.push({ code: "story", text: "As a / I want / So that" });
+    if (!((i.scope as string[]) ?? []).length) m.push({ code: "scope", text: "file scope" });
+    if (!i.ready) m.push({ code: "approval", text: "a person's approval (Ready)" });
     return m;
   };
   const snapshot = () => {
@@ -54,8 +54,8 @@ function fakeBackend(seed: { api: string; prompt: string }): void {
         const map: Record<string, string> = { story_as: "storyAs", story_want: "storyWant", story_so: "storySo", scope: "scope", deps: "deps" };
         for (const [k, v] of Object.entries(op)) if (map[k]) i[map[k]] = v;
         if (op.ready === true) {
-          const rest = missing(i).filter((m) => m !== "aprovação humana (Ready)");
-          if (rest.length) throw { code: "dor", message: `ainda não está Ready — falta: ${rest.join("; ")}`, overridable: false };
+          const rest = missing(i).filter((m) => m.code !== "approval");
+          if (rest.length) throw { code: "dor", message: `not Ready yet — missing: ${rest.map((m) => m.text).join("; ")}`, overridable: false };
           i.ready = true;
           i.readyBy = "e2e";
         }

@@ -204,7 +204,29 @@ export function acpOwnCheck(p: AcpPermissionAsk, tool: string, reason: string): 
   return { call: { id: p.request, name: tool, input: {}, read_only: false, command: p.title }, reason, dangerous: false, suggestedRule: null };
 }
 
-/** O texto que vai ao agente: no 1.º turno, o contexto do IDE antes do pedido; depois, o pedido tal como veio. */
-export function acpPromptText(root: string, text: string, first: boolean): string {
-  return first && root ? `${acpIdeContext(root)}\n${text}` : text;
+/** O modo plano num agente da conta: o programa dele não tem o `exit_plan`, por isso diz-se-lhe em cada pedido. A recusa
+ *  das edições é do motor (`acp-engine.ts`), não desta instrução. Acaba na marca que separa o que a pessoa escreveu. */
+export const ACP_PLAN_NOTE = [
+  "[dxtutor] Plan mode is on. Investigate read-only: read and search as much as you need, but do not create, edit or delete files, and run no command that changes anything. dxtutor refuses every edit, and every command it cannot tell only reads, until the person approves the plan.",
+  "Do not start the work. End your answer with the plan: the steps in order, the files each one touches, and how it will be verified. If something only the person can decide is missing, ask it.",
+  "",
+  "The person's request:",
+].join("\n");
+
+/** O pedido que segue quando a pessoa aprova o plano. */
+export const ACP_PLAN_APPROVED = [
+  "[dxtutor] The person approved the plan. Plan mode is off: you may edit files now.",
+  "",
+  "The person's request:",
+  "Carry out the approved plan.",
+].join("\n");
+
+/** As ferramentas do agente que mudam ficheiros (o `kind` do ACP): recusadas no modo plano sem perguntar. */
+export const acpChangesFiles = (name: string): boolean => ["acp_edit", "acp_delete", "acp_move"].includes(name);
+
+/** O texto que vai ao agente: no 1.º turno, o contexto do IDE antes do pedido; no modo plano, a nota dele; depois, o
+ *  pedido tal como veio. */
+export function acpPromptText(root: string, text: string, first: boolean, planning = false): string {
+  const q = planning ? `${ACP_PLAN_NOTE}\n${text}` : text;
+  return first && root ? `${acpIdeContext(root)}\n${q}` : q;
 }

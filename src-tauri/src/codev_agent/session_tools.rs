@@ -124,17 +124,13 @@ pub(super) fn session_browser_tool(meta: &SessionMeta) -> Option<Arc<dyn Tool>> 
 /// project's own repository (never the project folder itself, never another repository).
 pub(super) fn worktree_of(root: &Path, w: &Path, issue: Option<&str>) -> Result<PathBuf, String> {
     if !issue.is_some_and(|k| !k.trim().is_empty()) {
-        return Err("uma worktree só serve uma sessão que trabalha numa issue".into());
+        return Err(text::worktree_needs_issue());
     }
     if !w.is_dir() {
-        return Err(format!("a worktree não existe: {}", w.display()));
+        return Err(text::no_worktree(w.display()));
     }
     if !tutor_eval::gitwork::codev::same_repo(root, w) {
-        return Err(format!(
-            "{} não é uma worktree do repositório de {}",
-            w.display(),
-            root.display()
-        ));
+        return Err(text::not_a_worktree(w.display(), root.display()));
     }
     std::fs::canonicalize(w).map_err(|e| format!("{}: {e}", w.display()))
 }

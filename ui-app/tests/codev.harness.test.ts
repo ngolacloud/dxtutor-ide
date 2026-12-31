@@ -123,6 +123,24 @@ describe("the harness use case", () => {
     expect(gateway.trust).toHaveBeenCalledWith("/p", "hooks");
   });
 
+  it("an agent of the person's account: the panel says why there are no checkpoints and what to use", async () => {
+    const { d, gateway } = deps();
+    let why: string | null = "Use <Source Control>";
+    const h = makeHarness({ ...d, gateway: { ...gateway, noRewind: () => why } });
+    await h.refresh();
+    expect(gateway.checkpoints).not.toHaveBeenCalled();
+    const host = document.createElement("div");
+    host.innerHTML = renderHarness(h.state(), "m", 0);
+    expect(host.textContent).toContain("Use <Source Control>");
+    expect(host.textContent).not.toContain("No checkpoints in this conversation yet");
+    // the next conversation, on the Co-Dev itself, has them again
+    why = null;
+    await h.refresh();
+    host.innerHTML = renderHarness(h.state(), "m", 0);
+    expect(host.textContent).not.toContain("Use <Source Control>");
+    expect(host.querySelector('[data-action="hx-rewind"]')).not.toBeNull();
+  });
+
   it("a checkpoint event refreshes the list", async () => {
     const { d, gateway } = deps();
     const h = makeHarness(d);

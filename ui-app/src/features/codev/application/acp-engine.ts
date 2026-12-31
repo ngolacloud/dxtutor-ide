@@ -11,7 +11,7 @@
    motor não tem (pontos de restauro, regras de permissão do dxtutor) responde vazio. A9: o /backlog, o /project, o /debug, o
    /pricing e a arquitectura levam as ferramentas do dxtutor (`acpScopes`), servidas pela app só a essa conversa. */
 
-import { ACP_TOOLS, acpApproval, acpDone, acpOption, acpOwnCheck, acpOwnCommand, acpPermission, acpPromptText, acpRunOf, acpSaved, acpSavedAgent, acpScopes, acpSession, acpUpdateEvents, isAcpSession, type AcpPermissionAsk, type AcpScope, type AcpToolInfo } from "../domain/acp-engine";
+import { ACP_PLAN_APPROVED, ACP_TOOLS, acpApproval, acpChangesFiles, acpDone, acpOption, acpOwnCheck, acpOwnCommand, acpPermission, acpPromptText, acpRunOf, acpSaved, acpSavedAgent, acpScopes, acpSession, acpUpdateEvents, isAcpSession, type AcpPermissionAsk, type AcpScope, type AcpToolInfo } from "../domain/acp-engine";
 import { parseAgentEvent, parseHistory, type AgentEvent, type ApprovalRequest, type HistoryItem, type Permissions } from "../domain/agent-events";
 import { parseTurnFile, validTurnDiff, type TurnDiffInfo } from "../domain/turn-diff";
 import { roleOf } from "../domain/role-engines";
@@ -54,7 +54,7 @@ export interface AcpEngineBackend {
     /** A9: as ferramentas do dxtutor que a conversa leva (uma retomada mantém as que tinha) */
     tools?: AcpScope[],
   ): Promise<{ run: string; label: string; command: string; root: string; optionsRefused?: { option: string; why: string }[]; images?: boolean; history?: unknown }>;
-  prompt(run: string, text: string, images?: AgentImage[], checks?: AcpChecks): Promise<string>;
+  prompt(run: string, text: string, images?: AgentImage[], checks?: AcpChecks, planning?: boolean): Promise<string>;
   /** A7: as conversas desta pasta que se podem retomar */
   sessions?(root: string): Promise<unknown>;
   /** ADR-0010 C4: o que a sessão oferece agora (modelo, esforço, comandos), depois de lhe pôr `choice` (`{}`: só pergunta). */
@@ -84,7 +84,8 @@ export type AcpEngineKey =
   | "outsidePolicy" | "noAudit" | "startFailed" | "missing" | "unknown" | "acpAuthNote"
   | "acpEditUnreviewed" | "acpEditDiffers" | "acpNotRecorded" | "acpAccount" | "acpAsks" | "acpOnlyAlways" | "acpIssue" | "acpUnlinked" | "acpClaimHeld"
   | "acpTurnDiffFailed" | "acpOptionRefused" | "acpShellReviewed" | "acpEditPutBack" | "acpShellKept" | "acpShellUnreviewable"
-  | "acpAuthAgain" | "acpNoImages" | "acpNotKept";
+  | "acpAuthAgain" | "acpNoImages" | "acpNotKept"
+  | "acpNoRewind" | "acpPlanRefused" | "acpPlanCommand" | "acpPlanAsk";
 
 export interface AcpEngineDeps {
   backend: AcpEngineBackend;
@@ -134,6 +135,12 @@ interface Run {
   wanted: Record<string, string>;
   /** C4: a escolha que está a ser posta na sessão (o pedido seguinte espera por ela) */
   setting: Promise<void>;
+  /** o modo plano (`/plano`): nada muda até a pessoa aprovar o plano */
+  planning: boolean;
+  /** as revisões recusadas pelo modo plano (chamada → ficheiro): não chegam ao editor */
+  planCalls: Map<string, string>;
+  /** o plano à espera da pessoa; `null` na resposta: o turno foi parado */
+  plan: { id: string; answer(ok: boolean | null): void } | null;
 }
 
 type Handlers = Parameters<AgentGateway["subscribe"]>[0];
@@ -177,6 +184,43 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     return r.setting;
   }
 
+  /** O modo plano recusa a edição e diz qual foi. */
+  const planRefused = (r: Run, what: string): void =>
+    event(acpSession(r.run), { kind: "notice", text: d.copy("acpPlanRefused", { label: r.label, path: what }) });
+
+  /** Um bloco no modo plano: recusado logo, sem passar pelo editor. `false`: não é dele. */
+  function planHunk(r: Run, raw: unknown): boolean {
+    const h = (raw ?? {}) as Record<string, unknown>;
+    if (h.kind === "hunk_start" && r.planning) r.planCalls.set(String(h.call), String(h.path ?? ""));
+    if (h.kind === "hunk_review" && r.planning) {
+      const call = String(h.call);
+      const path = r.planCalls.get(call) ?? "";
+      r.planCalls.set(call, path);
+      planRefused(r, path);
+      const reason = "plan mode: nothing changes until the person approves the plan";
+      const hunks = Array.isArray(h.hunks) ? h.hunks.map(String) : [];
+      void d.backend.review(r.run, call, hunks.map((hunk) => ({ hunk, accept: false, reason }))).catch(() => undefined);
+      return true;
+    }
+    if (r.planning) return true;
+    // the end of a review refused while planning can arrive after the approval: the editor never saw it
+    const of = typeof h.call === "string" ? h.call : String(h.hunk ?? "").replace(/:[^:]*$/, "");
+    return r.planCalls.has(of);
+  }
+
+  /** O fim de um turno no modo plano: a pessoa aprova o plano ou continua a planear (os botões do `exit_plan`). */
+  async function askPlan(r: Run): Promise<boolean | null> {
+    const s = acpSession(r.run);
+    const id = `acp-exit-plan-${r.turns}`;
+    const answer = new Promise<boolean | null>((resolve) => {
+      r.plan = { id, answer: resolve };
+    });
+    approval(s, { call: { id, name: "exit_plan", input: {}, read_only: true, command: null }, reason: d.copy("acpPlanAsk"), dangerous: false, suggestedRule: null });
+    const ok = await answer;
+    r.plan = null;
+    return ok;
+  }
+
   /** Um evento `acp://event`; os das corridas de outros (o revisor independente) não são daqui. */
   function handle(raw: unknown): void {
     const e = (raw ?? {}) as Record<string, unknown>;
@@ -185,7 +229,9 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     const s = acpSession(r.run);
     if (e.kind === "offer") offered(r, e.offer);
     else if (e.kind === "update") for (const ev of acpUpdateEvents(e.update, r.tools)) event(s, ev);
-    else if (e.kind === "hunk") r.review?.event(e.event);
+    else if (e.kind === "hunk") {
+      if (!planHunk(r, e.event)) r.review?.event(e.event);
+    }
     else if (e.kind === "engine") {
       const own = parseAgentEvent({ session: s, event: e.event });
       if (own) event(s, own.event);
@@ -201,15 +247,22 @@ export function makeAcpEngine(d: AcpEngineDeps) {
       else if (e.code === "change_unlinked") event(s, { kind: "notice", text: d.copy("acpUnlinked", { key: r.issue ?? "", error: String(e.error ?? "") }) });
       else if (e.code === "permission_unrecorded") event(s, { kind: "notice", text: d.copy("acpNotRecorded", { title: path, error: String(e.error ?? "") }) });
       else if (e.code === "not_kept") event(s, { kind: "notice", text: d.copy("acpNotKept", { error: String(e.error ?? "") }) });
+      else if (e.code === "plan_command") event(s, { kind: "notice", text: d.copy("acpPlanCommand", { label: r.label, command: path }) });
       // 2026-12-22: o que a shell do agente escreveu foi reposto e proposto em blocos (ou não pôde ser)
       else if (e.code === "shell_reviewed") {
         const kept = String(e.kept ?? "");
-        if (path) event(s, { kind: "notice", text: d.copy(e.by === "edit" ? "acpEditPutBack" : "acpShellReviewed", { path }) });
+        // no modo plano os blocos foram logo recusados (`planHunk` já o disse): não estão no editor
+        if (path && !r.planning) event(s, { kind: "notice", text: d.copy(e.by === "edit" ? "acpEditPutBack" : "acpShellReviewed", { path }) });
         if (kept) event(s, { kind: "notice", text: d.copy("acpShellKept", { kept }) });
       } else if (e.code === "shell_unreviewable") event(s, { kind: "notice", text: d.copy("acpShellUnreviewable") });
     } else if (e.kind === "permission") {
       const p = acpPermission(e);
       if (!p) return;
+      if (r.planning && typeof e.own !== "string" && acpChangesFiles(p.name)) {
+        planRefused(r, p.title);
+        void d.backend.permission(r.run, p.request, acpOption(p.options, false)).catch(() => undefined);
+        return;
+      }
       r.asks.set(p.request, p);
       if (typeof e.own === "string") return approval(s, acpOwnCheck(p, p.name.replace(/^acp_/, ""), e.own));
       const once = d.copy("acpAsks", { label: r.label });
@@ -263,7 +316,7 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     }
     void d.audit(root, { ...entry, outcome: "ok" }).catch(() => {});
     const session = acpSession(started.run);
-    const r: Run = { run: started.run, root: started.root || root, agent: a.id, label: started.label || a.label, issue, tools: new Map(), asks: new Map(), review: null, refused: started.optionsRefused ?? [], images: !!started.images, history: parseHistory(started.history), turns: 0, busy: false, briefed: !!resume, scopes, commands: new Set(), wanted: {}, setting: Promise.resolve() };
+    const r: Run = { run: started.run, root: started.root || root, agent: a.id, label: started.label || a.label, issue, tools: new Map(), asks: new Map(), review: null, refused: started.optionsRefused ?? [], images: !!started.images, history: parseHistory(started.history), turns: 0, busy: false, briefed: !!resume, scopes, commands: new Set(), wanted: {}, setting: Promise.resolve(), planning: false, planCalls: new Map(), plan: null };
     r.review = d.hunks(session, (call, decisions) => d.backend.review(r.run, call, decisions));
     runs.set(r.run, r);
     // C4: o que ele anunciou enquanto arrancava chegou antes de a corrida ser conhecida aqui: pergunta-se
@@ -304,7 +357,7 @@ export function makeAcpEngine(d: AcpEngineDeps) {
       // 2026-12-22: no 1.º turno o agente sabe que corre no IDE (editar pela ferramenta dele, não pela shell; o `ide`)
       let reason: string;
       try {
-        reason = await d.backend.prompt(r.run, acpPromptText(r.root, q, !command && !r.briefed), r.images ? images : [], d.checks?.());
+        reason = await d.backend.prompt(r.run, acpPromptText(r.root, q, !command && !r.briefed, r.planning && !command), r.images ? images : [], d.checks?.(), r.planning);
         if (!command) r.briefed = true;
       } catch (e) {
         // a entrada na conta caducou a meio: diz-se com as palavras do agente e abre-se a entrada; a conversa fica
@@ -315,6 +368,19 @@ export function makeAcpEngine(d: AcpEngineDeps) {
       } finally {
         await turnDiff(r); // também num turno parado ou falhado: o que ficou no disco diz-se
       }
+      if (r.planning && reason === "end_turn" && runs.has(r.run)) {
+        const ok = await askPlan(r);
+        if (ok === null) reason = "cancelled";
+        else if (ok) {
+          r.planning = false;
+          event(session, { kind: "stream", event: { type: "text_delta", index: 0, text: "\n\n" } }); // o trabalho não se cola ao plano
+          try {
+            reason = await d.backend.prompt(r.run, ACP_PLAN_APPROVED, [], d.checks?.());
+          } finally {
+            await turnDiff(r);
+          }
+        }
+      }
       event(session, acpDone(reason));
     } finally {
       r.busy = false;
@@ -324,6 +390,10 @@ export function makeAcpEngine(d: AcpEngineDeps) {
 
   async function approve(session: string, request: string, allow: boolean): Promise<boolean> {
     const r = of(session);
+    if (r.plan?.id === request) {
+      r.plan.answer(allow);
+      return true;
+    }
     const p = r.asks.get(request);
     if (!p) return false;
     r.asks.delete(request);
@@ -337,6 +407,7 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     const r = runs.get(acpRunOf(session));
     if (!r) return false;
     runs.delete(r.run);
+    r.plan?.answer(null);
     r.review?.close();
     const stopped = d.backend.stop(r.run, keepWorktree).catch(() => undefined); // já tinha saído
     closing.add(stopped);
@@ -352,8 +423,14 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     review: (s, call, decisions) => d.backend.review(of(s).run, call, decisions),
     sessions: async (root) => acpSaved(await d.backend.sessions?.(root)),
     history: async (s) => of(s).history,
-    setPlan: async () => undefined,
+    setPlan: async (s, on) => {
+      of(s).planning = on;
+    },
     checkpoints: async () => [],
+    noRewind: (s) => {
+      const r = runs.get(acpRunOf(s)); // fechada entretanto: sem razão a dar, e sem erro
+      return r ? d.copy("acpNoRewind", { label: r.label }) : null;
+    },
     rewind: () => Promise.reject(new Error("o agente pela tua conta não tem pontos de restauro do dxtutor: usa o Source Control")),
     turnFile: async (s, cp, tree, path) => {
       const f = parseTurnFile(await d.backend.turnFile(of(s).run, cp, tree, path));
@@ -372,6 +449,10 @@ export function makeAcpEngine(d: AcpEngineDeps) {
     cancel: async (s) => {
       const r = runs.get(acpRunOf(s));
       if (!r) return false;
+      if (r.plan) {
+        r.plan.answer(null); // o agente já respondeu: só o plano espera
+        return true;
+      }
       await d.backend.cancel(r.run);
       return true;
     },
@@ -457,6 +538,7 @@ export function routedGateway(
     history: (s) => by(s).history(s),
     setPlan: (s, on) => by(s).setPlan(s, on),
     checkpoints: (s) => by(s).checkpoints(s),
+    noRewind: (s) => by(s).noRewind?.(s) ?? null,
     rewind: (s, cp, conv) => by(s).rewind(s, cp, conv),
     turnFile: (s, cp, tree, path) => by(s).turnFile?.(s, cp, tree, path) ?? Promise.reject(new Error("no turn diff here")),
     send: (s, text, origin, images) => by(s).send(s, text, origin, images),

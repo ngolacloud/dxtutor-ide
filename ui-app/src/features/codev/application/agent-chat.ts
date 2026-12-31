@@ -328,7 +328,8 @@ export function makeAgentChat(deps: AgentChatDeps) {
       return;
     }
     if (isPlan) {
-      presenter.agentPlan?.(ref, typeof r.call.input.plan === "string" ? r.call.input.plan : "");
+      // an agent of the person's account wrote the plan in its answer, already above: only the buttons
+      if (typeof r.call.input.plan === "string") presenter.agentPlan?.(ref, r.call.input.plan);
       const ok = await gate
         .ask<boolean>(ref, [
           { l: copy("planApprove"), v: true, pri: true, done: copy("planApproved") },
@@ -555,6 +556,11 @@ export function makeAgentChat(deps: AgentChatDeps) {
   async function rewindMenu(): Promise<void> {
     const card = presenter.thinking(deps.speaker());
     try {
+      const never = session ? gateway.noRewind?.(session) : null;
+      if (never) {
+        presenter.assistantText(card, never);
+        return;
+      }
       const list = session ? await gateway.checkpoints(session) : [];
       if (!list.length) {
         presenter.assistantText(card, copy("noCheckpoints"));

@@ -46,6 +46,7 @@ import {
   type ProjectError,
   type Reports,
   type State,
+  lacksText,
 } from "../domain/types";
 
 export interface ProjectState {
@@ -635,7 +636,7 @@ export function makeProjectService(deps: ProjectDeps) {
         return;
       }
       if (i.missing.length) {
-        deps.notify.toast(copy("notReady", { key, missing: i.missing.join("; ") }));
+        deps.notify.toast(copy("notReady", { key, missing: lacksText(i.missing) }));
         return;
       }
       // Board B: the issue goes to In progress by the normal move when its Co-Dev session really starts

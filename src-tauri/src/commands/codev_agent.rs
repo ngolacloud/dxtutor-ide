@@ -26,7 +26,7 @@ pub(crate) async fn issue_worktree(
 ) -> Result<Option<std::path::PathBuf>, String> {
     match (wanted.unwrap_or(false), issue) {
         (false, _) => Ok(None),
-        (true, None) => Err("uma worktree só serve uma sessão que trabalha numa issue".into()),
+        (true, None) => Err(crate::codev_agent::text::worktree_needs_issue()),
         (true, Some(key)) => {
             let base = super::codev_worktree::base(app)?;
             let at = crate::place::Place::of(root, project)?;
@@ -39,9 +39,7 @@ pub(crate) async fn issue_worktree(
             .map_err(|e| format!("worktree task failed: {e}"))??;
             match found {
                 Some(w) => Ok(Some(std::path::PathBuf::from(w.dir))),
-                None => Err(format!(
-                    "a worktree de {key} não existe: começa a issue de novo para a criar"
-                )),
+                None => Err(crate::codev_agent::text::no_issue_worktree(key)),
             }
         }
     }

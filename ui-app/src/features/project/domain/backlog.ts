@@ -1,11 +1,11 @@
 /* ═════════ feature `project` — domain: what creating the Project from a backlog did (`/project`) ═════════
    The answer of `project_create_from_backlog` (`tutor_board::project::backlog::Created`), narrowed. Pure. */
 
-import { parseProject, type Project } from "./types";
+import { parseLacks, parseProject, type Lack, type Project } from "./types";
 
 export interface NotReady {
   key: string;
-  missing: string[];
+  missing: Lack[];
 }
 
 export interface BacklogCreated {
@@ -49,7 +49,7 @@ export function parseBacklogCreated(v: unknown): BacklogCreated | null {
   const notReady = Array.isArray(o.notReady)
     ? o.notReady
         .filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null && typeof (x as Record<string, unknown>).key === "string")
-        .map((x) => ({ key: x.key as string, missing: strings(x.missing) }))
+        .map((x) => ({ key: x.key as string, missing: parseLacks(x.missing) }))
     : [];
   return { project, created: pairs(o.created), existing: pairs(o.existing), sprints: strings(o.sprints), ready: strings(o.ready), done: strings(o.done), notReady };
 }

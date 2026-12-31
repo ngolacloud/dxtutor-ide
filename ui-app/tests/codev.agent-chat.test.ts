@@ -452,6 +452,17 @@ test("F6: /reverter sem sessão ou sem checkpoints explica porquê", async () =>
   expect(t.gateway.rewind).not.toHaveBeenCalled();
 });
 
+test("/reverter num agente da conta diz porque não há e o que usar, sem perguntar pelos checkpoints", async () => {
+  const t = setup();
+  t.setScript(() => t.emit(done()));
+  await t.chat.send("olá");
+  t.gateway.noRewind = () => "usa o Source Control";
+  await t.chat.rewindMenu();
+  expect(t.calls).toContain("text usa o Source Control");
+  expect(t.gateway.checkpoints).not.toHaveBeenCalled();
+  expect(t.gateway.rewind).not.toHaveBeenCalled();
+});
+
 test("F7: /comandos lista comandos, skills, hooks e MCP; confiar nos hooks fecha a sessão para a próxima os ligar", async () => {
   const t = setup("hooks");
   t.setScript(() => t.emit(done()));

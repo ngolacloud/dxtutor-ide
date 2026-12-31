@@ -8,7 +8,7 @@ import { translator } from "../../../app/i18n";
 import type { ProjectState } from "../application/project-service";
 import { stateLabels } from "./labels";
 import { MAX_CODEVS, laneCells, type LeftOut, type Overlap, type PlannedIssue, type SprintPlan } from "../domain/plan";
-import type { Project, Sprint, State } from "../domain/types";
+import { lacksText, type Project, type Sprint, type State } from "../domain/types";
 import { PROJECT_PLAN_MESSAGES } from "./plan-messages";
 
 const t = translator(PROJECT_PLAN_MESSAGES);
@@ -35,7 +35,7 @@ function card(i: PlannedIssue): string {
 function reason(l: LeftOut, p: Project): string {
   switch (l.reason) {
     case "not_ready":
-      return esc(t("reasonNotReady", { missing: l.missing.join("; ") }));
+      return esc(t("reasonNotReady", { missing: lacksText(l.missing) }));
     case "in_flow": {
       const s = l.keys[0] as State | undefined;
       return esc(t("reasonInFlow", { state: s ? (stateLabels(p.method)[s] ?? s) : "" }));

@@ -2,7 +2,7 @@
 // arranque aprovado e auditado (sem auditoria não corre), as permissões de uma vez, o fim do turno e o encaminhador
 // entre o agente v2 e o ACP.
 import { test, expect } from "vitest";
-import { acpDone, acpIdeContext, acpOption, acpPermission, acpPromptText, acpScopes, acpUpdateEvents, isAcpSession, type AcpToolInfo } from "../src/features/codev/domain/acp-engine";
+import { ACP_PLAN_APPROVED, ACP_PLAN_NOTE, acpDone, acpIdeContext, acpOption, acpPermission, acpPromptText, acpScopes, acpUpdateEvents, isAcpSession, type AcpToolInfo } from "../src/features/codev/domain/acp-engine";
 import { makeAcpEngine, routedGateway, type AcpAudit, type AcpChecks, type AcpEngineBackend } from "../src/features/codev/application/acp-engine";
 import { makeAcpOffers } from "../src/features/codev/application/acp-offers";
 import { currentName, effortOption, modelOption, parseOffer, type AcpOffer } from "../src/features/codev/domain/acp-offer";
@@ -72,6 +72,7 @@ function rig(o: { approve?: boolean; audit?: boolean; stopReason?: string; fails
   let emit: (e: unknown) => void = () => undefined;
   const audits: AcpAudit[] = [];
   const hunkEvents: unknown[] = [];
+  const plannings: boolean[] = [];
   let reviewer: ((call: string, d: Array<{ hunk: string; accept: boolean }>) => Promise<void>) | null = null;
   const backend: AcpEngineBackend = {
     available: () => true,
@@ -84,7 +85,8 @@ function rig(o: { approve?: boolean; audit?: boolean; stopReason?: string; fails
       calls.push(`start ${root} ${agent} ${command}${issue ? ` issue ${issue}` : ""}${wt}${tools?.length ? ` tools ${tools.join()}` : ""}`);
       return { run: "r1", label: "Gemini CLI", command, root };
     },
-    prompt: async (run, t, images, checks) => {
+    prompt: async (run, t, images, checks, planning) => {
+      plannings.push(!!planning);
       calls.push(`prompt ${run} ${t}${images?.length ? ` +${images.map((i) => i.name).join()}` : ""}${checks ? ` ${JSON.stringify(checks)}` : ""}`);
       emit({ run, kind: "update", update: { sessionUpdate: "agent_message_chunk", content: text("feito") } });
       o.during?.();
@@ -133,7 +135,7 @@ function rig(o: { approve?: boolean; audit?: boolean; stopReason?: string; fails
   void engine.gateway.subscribe({ event: (s, e) => void events.push([s, e]), approval: (s, r) => void approvals.push([s, r]), error: () => undefined });
   const start = () =>
     engine.gateway.start({ root: "/w", provider: "acp:gemini", model: "gemini", effort: "high", testCmd: null, lintCmd: null, mode: "assist" });
-  return { engine, calls, audits, events, approvals, hunkEvents, emit: (e: unknown) => emit(e), start, reviewer: () => reviewer };
+  return { engine, calls, plannings, audits, events, approvals, hunkEvents, emit: (e: unknown) => emit(e), start, reviewer: () => reviewer };
 }
 
 test("arranque: o comando exacto no diálogo, auditado antes e com o resultado; a sessão é codev-acp:<corrida>", async () => {
@@ -625,4 +627,111 @@ test("ADR-0010 A9: o comando do dxtutor leva o contexto mesmo que o agente tenha
   expect(r.approvals.at(-1)?.[1]).toMatchObject({ reason: "lança o teste x", call: { name: "debugger", command: null, input: { description: "debugger start x" } } });
   const call = r.approvals.at(-1)![1].call;
   expect(describeCall(call.name, call.input, call.command)).toBe("debugger start x");
+});
+
+/** Uma conversa em modo plano; `step` responde aos botões do plano quando eles aparecem. */
+const untilPlan = async (r: ReturnType<typeof rig>, n = 1): Promise<ApprovalRequest> => {
+  await expect.poll(() => r.approvals.filter(([, a]) => a.call.name === "exit_plan").length).toBe(n);
+  return r.approvals.filter(([, a]) => a.call.name === "exit_plan")[n - 1][1];
+};
+const prompts = (r: ReturnType<typeof rig>): string[] => r.calls.filter((c) => c.startsWith("prompt "));
+
+test("/plano: o agente recebe a nota do modo plano; só depois de aprovado recebe a ordem de executar", async () => {
+  const r = rig();
+  const s = await r.start();
+  await r.engine.gateway.setPlan(s, true);
+  const turn = r.engine.gateway.send(s, "muda o login");
+  const ask = await untilPlan(r);
+  expect(prompts(r)).toEqual([`prompt r1 ${acpIdeContext("/w")}\n${ACP_PLAN_NOTE}\nmuda o login`]);
+  expect(ACP_PLAN_NOTE.endsWith("The person's request:")).toBe(true); // o título e o histórico ficam só com o pedido
+  expect(r.events.some(([, e]) => e.kind === "done")).toBe(false); // o turno espera pela pessoa
+  expect(await r.engine.gateway.approve(s, ask.call.id, true)).toBe(true);
+  await turn;
+  expect(prompts(r)[1]).toBe(`prompt r1 ${ACP_PLAN_APPROVED}`);
+  expect(r.events.at(-1)?.[1]).toEqual({ kind: "done", outcome: { type: "done", truncated: false } });
+  // aprovado, o modo plano acabou
+  await r.engine.gateway.send(s, "e agora os testes");
+  expect(prompts(r)[2]).toBe("prompt r1 e agora os testes");
+  expect(r.plannings).toEqual([true, false, false]); // o backend recusa os comandos que mudam só antes de aprovado
+});
+
+test("/plano: «continuar a planear» não executa nada e o pedido seguinte continua em modo plano", async () => {
+  const r = rig();
+  const s = await r.start();
+  await r.engine.gateway.setPlan(s, true);
+  const turn = r.engine.gateway.send(s, "muda o login");
+  await r.engine.gateway.approve(s, (await untilPlan(r)).call.id, false);
+  await turn;
+  expect(prompts(r)).toHaveLength(1);
+  const next = r.engine.gateway.send(s, "sem mexer na base de dados");
+  await r.engine.gateway.approve(s, (await untilPlan(r, 2)).call.id, false);
+  await next;
+  expect(prompts(r)[1]).toBe(`prompt r1 ${ACP_PLAN_NOTE}\nsem mexer na base de dados`);
+});
+
+test("/plano: parar ou fechar enquanto o plano espera acaba o turno, sem executar", async () => {
+  for (const how of ["cancel", "close"] as const) {
+    const r = rig();
+    const s = await r.start();
+    await r.engine.gateway.setPlan(s, true);
+    const turn = r.engine.gateway.send(s, "muda o login");
+    await untilPlan(r);
+    await r.engine.gateway[how](s);
+    await turn;
+    expect(prompts(r)).toHaveLength(1);
+    expect(r.events.at(-1)?.[1]).toEqual({ kind: "done", outcome: { type: "cancelled" } });
+  }
+});
+
+test("/plano: uma edição do agente é recusada sem chegar ao editor; um comando continua a perguntar", async () => {
+  const options = [{ optionId: "once", name: "Uma vez", kind: "allow_once" }, { optionId: "no", name: "Não", kind: "reject_once" }];
+  let edit = (): void => undefined;
+  const r = rig({ during: () => edit() });
+  const s = await r.start();
+  edit = () => {
+    r.emit({ run: "r1", kind: "hunk", event: { kind: "hunk_start", hunk: "acp-5:1", call: "acp-5", path: "src/login.rs" } });
+    r.emit({ run: "r1", kind: "hunk", event: { kind: "hunk_review", call: "acp-5", hunks: ["acp-5:1", "acp-5:2"], reason: "" } });
+    r.emit({ run: "r1", kind: "notice", code: "shell_reviewed", by: "shell", path: "src/login.rs", kept: "logo.png (binário)" });
+    r.emit({ run: "r1", kind: "notice", code: "plan_command", path: "rm -r dist" });
+    r.emit({ run: "r1", kind: "permission", request: "p1", toolCall: { kind: "delete", title: "Apagar old.rs" }, options });
+    r.emit({ run: "r1", kind: "permission", request: "p2", toolCall: { kind: "execute", title: "ls" }, options });
+  };
+  await r.engine.gateway.setPlan(s, true);
+  const turn = r.engine.gateway.send(s, "muda o login");
+  const ask = await untilPlan(r);
+  const reason = "plan mode: nothing changes until the person approves the plan";
+  expect(r.calls).toContain(`review r1 acp-5 ${JSON.stringify([{ hunk: "acp-5:1", accept: false, reason }, { hunk: "acp-5:2", accept: false, reason }])}`);
+  expect(r.calls).toContain("permission r1 p1 no");
+  expect(r.hunkEvents).toEqual([]);
+  expect(r.approvals.map(([, a]) => a.call.id)).toEqual(["p2", ask.call.id]);
+  const said = r.events.flatMap(([, e]) => (e.kind === "notice" && e.text.startsWith("acpPlanRefused") ? [e.text] : []));
+  expect(said).toEqual([expect.stringContaining("src/login.rs"), expect.stringContaining("Apagar old.rs")]);
+  const notices = r.events.flatMap(([, e]) => (e.kind === "notice" ? [e.text] : []));
+  expect(notices).toContain('acpPlanCommand {"label":"Gemini CLI","command":"rm -r dist"}');
+  expect(notices.some((n) => n.startsWith("acpShellKept"))).toBe(true); // o que não se pôde repor diz-se
+  expect(notices.some((n) => n.startsWith("acpShellReviewed"))).toBe(false); // e não se manda ver blocos que não há
+  edit = () => undefined;
+  await r.engine.gateway.approve(s, ask.call.id, true);
+  await turn;
+  // o fim da revisão recusada chega tarde e não vai ao editor; uma edição depois da aprovação vai
+  r.emit({ run: "r1", kind: "hunk", event: { kind: "hunk_rejected", hunk: "acp-5:1", by: "human", reason } });
+  expect(r.hunkEvents).toEqual([]);
+  r.emit({ run: "r1", kind: "hunk", event: { kind: "hunk_review", call: "acp-6", hunks: ["acp-6:1"], reason: "" } });
+  expect(r.hunkEvents).toHaveLength(1);
+});
+
+test("/plano pelo encaminhador, e a razão por que uma conversa da conta não tem pontos de restauro", async () => {
+  const r = rig();
+  const v2 = { available: () => true, start: async () => "v2-1", subscribe: async () => () => undefined } as unknown as AgentGateway;
+  const g = routedGateway(v2, r.engine, () => "gemini", () => null);
+  const s = await g.start({ root: "/w", provider: "claude", model: "m", effort: "high", testCmd: null, lintCmd: null, mode: "assist", planning: true });
+  await g.setPlan(s, true);
+  const turn = g.send(s, "muda o login");
+  await g.approve(s, (await untilPlan(r)).call.id, false);
+  await turn;
+  expect(prompts(r)[0]).toContain(ACP_PLAN_NOTE);
+  expect(g.noRewind!(s)).toBe('acpNoRewind {"label":"Gemini CLI"}');
+  expect(g.noRewind!("v2-1")).toBeNull();
+  await g.close(s);
+  expect(g.noRewind!(s)).toBeNull(); // o painel relê depois de fechar: sem erro
 });

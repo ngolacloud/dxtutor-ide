@@ -3,7 +3,7 @@
 //! What is said in the moment (an error, a notice, the reason of an approval) is written here in Rust, in a catalogue
 //! per area made with [`texts!`]: each text is a function with its parameters, in English and in Portuguese side by
 //! side. The language is one per process — the interface's, English until the page says otherwise ([`set`]). What is
-//! kept (the activity of a Project) is not said this way: it is stored as a code and rendered by the page.
+//! kept (the activity of a Project) is stored as a code and its parameters, and said when it is read.
 
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -104,11 +104,12 @@ pub fn check(all: &[Entry]) -> Vec<String> {
     bad
 }
 
-fn params(s: &str) -> Vec<&str> {
-    let mut v: Vec<&str> = s
+fn params(s: &str) -> Vec<String> {
+    let s = s.replace("{{", "").replace("}}", ""); // the braces the text shows
+    let mut v: Vec<String> = s
         .split('{')
         .skip(1)
-        .filter_map(|x| x.split_once('}').map(|(p, _)| p))
+        .filter_map(|x| x.split_once('}').map(|(p, _)| p.to_string()))
         .collect();
     v.sort_unstable();
     v
@@ -177,6 +178,12 @@ mod tests {
     #[test]
     fn a_wrong_catalogue_is_said() {
         assert!(check(text::ALL).is_empty());
+        assert!(check(&[(
+            "j",
+            "{x}: {{\"a\": \"<why>\"}}",
+            "{x}: {{\"a\": \"<porquê>\"}}"
+        )])
+        .is_empty());
         let bad = check(&[
             ("a", "{x} gone", "{y} foi"),
             ("b", " ", "b"),

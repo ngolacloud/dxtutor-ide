@@ -10,6 +10,7 @@
 //! - leituras do mesmo turno correm em paralelo; mutações em série, pela ordem pedida;
 //! - todos os resultados de um turno voltam numa só mensagem.
 
+use crate::text;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -480,14 +481,9 @@ impl std::fmt::Display for AgentError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             AgentError::Provider(e) => write!(f, "{e}"),
-            AgentError::MaxTokensExhausted => write!(
-                f,
-                "a resposta excedeu o máximo de tokens a meio de uma ferramenta"
-            ),
-            AgentError::UnexpectedStop(s) => {
-                write!(f, "o modelo parou por um motivo desconhecido: {s}")
-            }
-            AgentError::NothingToContinue => write!(f, "não há nada para continuar"),
+            AgentError::MaxTokensExhausted => f.write_str(&text::max_tokens_in_tool()),
+            AgentError::UnexpectedStop(s) => f.write_str(&text::unexpected_stop(s)),
+            AgentError::NothingToContinue => f.write_str(&text::nothing_to_continue()),
         }
     }
 }
@@ -615,9 +611,10 @@ pub fn web_search_events(content: &[Value]) -> Vec<AgentEvent> {
                     }
                     other => (
                         true,
-                        format!(
-                            "a pesquisa falhou: {}",
-                            other["error_code"].as_str().unwrap_or("erro desconhecido")
+                        text::web_search_failed(
+                            other["error_code"]
+                                .as_str()
+                                .map_or_else(text::unknown_error, String::from),
                         ),
                     ),
                 };
@@ -667,9 +664,10 @@ pub fn server_tool_events(content: &[Value]) -> Vec<AgentEvent> {
                     }
                     _ => (
                         true,
-                        format!(
-                            "a procura falhou: {}",
-                            c["error_code"].as_str().unwrap_or("erro desconhecido")
+                        text::tool_search_failed(
+                            c["error_code"]
+                                .as_str()
+                                .map_or_else(text::unknown_error, String::from),
                         ),
                     ),
                 };
@@ -890,9 +888,7 @@ impl Agent {
             Ok(k) => k,
             Err(why) => {
                 events(AgentEvent::Notice {
-                    text: format!(
-                        "um hook pre_compact adiou a compactação ({why}): o pedido segue sem ela"
-                    ),
+                    text: text::compaction_postponed(why),
                 });
                 return None;
             }
@@ -901,23 +897,19 @@ impl Agent {
             Ok(Some(s)) => {
                 self.last_prompt.store(0, Ordering::Relaxed);
                 events(AgentEvent::Notice {
-                    text: format!(
-                        "contexto compactado: o início da conversa ({cut} mensagens, ~{}k tokens no último pedido) foi resumido",
-                        last / 1000
-                    ),
+                    text: text::compacted_start(cut, last / 1000),
                 });
                 Some((s, cut))
             }
             Ok(None) => {
                 events(AgentEvent::Notice {
-                    text: "a compactação do contexto não devolveu um resumo: continua sem ela"
-                        .into(),
+                    text: text::compaction_empty(),
                 });
                 None
             }
             Err(e) => {
                 events(AgentEvent::Notice {
-                    text: format!("a compactação do contexto falhou ({e}): continua sem ela"),
+                    text: text::compaction_failed(e),
                 });
                 None
             }
@@ -953,7 +945,7 @@ impl Agent {
         let outcome = TurnOutcome::Done { truncated: false };
         if self.cfg.client_compaction_at.is_none() {
             events(AgentEvent::Notice {
-                text: "este modelo compacta o contexto no servidor quando é preciso: /compact não muda nada".into(),
+                text: text::compaction_on_server(),
             });
             events(AgentEvent::Done {
                 outcome: outcome.clone(),
@@ -974,7 +966,7 @@ impl Agent {
             Ok(k) => k,
             Err(why) => {
                 events(AgentEvent::Notice {
-                    text: format!("um hook pre_compact recusou a compactação: {why}"),
+                    text: text::compaction_refused(why),
                 });
                 events(AgentEvent::Done {
                     outcome: outcome.clone(),
@@ -992,7 +984,7 @@ impl Agent {
         ]));
         self.last_prompt.store(0, Ordering::Relaxed);
         events(AgentEvent::Notice {
-            text: format!("contexto compactado: {n} mensagens resumidas"),
+            text: text::compacted(n),
         });
         events(AgentEvent::Done {
             outcome: outcome.clone(),
@@ -1282,7 +1274,7 @@ impl Agent {
         let got = self.take_inbox();
         if !got.is_empty() {
             events(AgentEvent::Notice {
-                text: format!("{} mensagem(ns) tua(s) entrou(aram) no turno", got.len()),
+                text: text::messages_entered(got.len()),
             });
         }
         got.into_iter()
@@ -1366,7 +1358,7 @@ impl Agent {
         let mut hunk_jobs: HashMap<usize, HunkJob> = HashMap::new();
         for (i, c) in calls.iter().enumerate() {
             if self.cancelled() {
-                out[i] = Some(ToolOutput::err("cancelado pelo utilizador antes de correr"));
+                out[i] = Some(ToolOutput::err(text::cancelled_before()));
                 continue;
             }
             if let Some(raw) = invalid.get(&c.id) {
@@ -1374,14 +1366,11 @@ impl Agent {
                 continue;
             }
             let Some(tool) = by_name.get(c.name.as_str()) else {
-                out[i] = Some(ToolOutput::err(format!(
-                    "ferramenta desconhecida: {}",
-                    c.name
-                )));
+                out[i] = Some(ToolOutput::err(text::unknown_tool(&c.name)));
                 continue;
             };
             if let Err(e) = schema::validate(&tool.input_schema(), &c.input) {
-                out[i] = Some(ToolOutput::err(format!("input inválido: {e}")));
+                out[i] = Some(ToolOutput::err(text::invalid_input(e)));
                 continue;
             }
             // the same call failed too many times: neither run nor asked about again
@@ -1427,9 +1416,7 @@ impl Agent {
                         if let (Some(p), Some(t)) = (&plan, tracker.as_deref_mut()) {
                             t.reject(p, RejectedBy::Validation, &why, events);
                         }
-                        out[i] = Some(ToolOutput::err(format!(
-                            "bloqueado por um hook do projecto: {why}"
-                        )));
+                        out[i] = Some(ToolOutput::err(text::blocked_by_hook(why)));
                         continue;
                     }
                     crate::hooks::PreOutcome::Ask(reason) => {
@@ -1521,14 +1508,10 @@ impl Agent {
                 Ok(()) => runnable.push((i, Arc::clone(tool))),
                 Err((by, why)) => {
                     out[i] = Some(ToolOutput::err(match by {
-                        DeniedBy::Human => {
-                            format!("o humano não autorizou esta chamada: {why}")
-                        }
+                        DeniedBy::Human => text::denied_by_person(why),
                         // dizer que foi o humano mandava o modelo pedir outra vez em vez de
                         // seguir o caminho que a própria recusa indica
-                        DeniedBy::Rule => format!(
-                            "uma regra recusou esta chamada, e ninguém foi perguntado: {why}"
-                        ),
+                        DeniedBy::Rule => text::denied_by_rule(why),
                     }));
                 }
             }
@@ -1539,7 +1522,7 @@ impl Agent {
         while k < runnable.len() {
             if self.cancelled() {
                 for (i, _) in &runnable[k..] {
-                    out[*i] = Some(ToolOutput::err("cancelado pelo utilizador antes de correr"));
+                    out[*i] = Some(ToolOutput::err(text::cancelled_before()));
                 }
                 break;
             }
@@ -1562,7 +1545,7 @@ impl Agent {
                             label: cp.label,
                         }),
                         Err(e) => events(AgentEvent::Notice {
-                            text: format!("não foi possível criar o checkpoint: {e}"),
+                            text: text::checkpoint_failed(e),
                         }),
                     }
                 }
@@ -1623,7 +1606,7 @@ impl Agent {
                     hs.into_iter()
                         .map(|h| {
                             h.join()
-                                .unwrap_or_else(|_| ToolOutput::err("a ferramenta falhou (panic)"))
+                                .unwrap_or_else(|_| ToolOutput::err(text::tool_panicked()))
                         })
                         .collect()
                 })
@@ -1675,7 +1658,7 @@ impl Agent {
             .zip(ran)
             .zip(repeated)
             .map(|(((c, o), ran), repeated)| {
-                let mut o = o.unwrap_or_else(|| ToolOutput::err("não executada"));
+                let mut o = o.unwrap_or_else(|| ToolOutput::err(text::not_run()));
                 if !repeated && !self.cancelled() {
                     let changed = by_name
                         .get(c.name.as_str())
@@ -1761,7 +1744,7 @@ fn run_observed_group(
         hs.into_iter()
             .map(|h| {
                 h.join()
-                    .unwrap_or_else(|_| ToolOutput::err("a ferramenta falhou (panic)"))
+                    .unwrap_or_else(|_| ToolOutput::err(text::tool_panicked()))
             })
             .collect()
     })

@@ -23,7 +23,10 @@ describe("erros dos provedores", () => {
   it("chave recusada, sem chave, limite, sobrecarga, modelo e rede", () => {
     expect(explainProviderError('Anthropic returned 401: {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}')?.kind).toBe("auth");
     expect(explainProviderError("No API key for claude. Add it in Settings → Models and providers, or set ANTHROPIC_API_KEY.")).toMatchObject({ kind: "nokey", provider: "Claude (Anthropic)" });
-    expect(explainProviderError("sem chave da Anthropic: guarda-a em Definições → Modelos e provedores, ou define ANTHROPIC_API_KEY")?.kind).toBe("nokey");
+    /* o texto do agente (`codev_agent/text.rs`, `no_key`) nas duas línguas */
+    expect(explainProviderError("No API key for Anthropic: save it in Settings → Models & Providers, or set ANTHROPIC_API_KEY")).toMatchObject({ kind: "nokey", provider: "Claude (Anthropic)" });
+    expect(explainProviderError("Sem chave para Anthropic: guarda-a em Definições → Modelos e provedores, ou define ANTHROPIC_API_KEY")?.kind).toBe("nokey");
+    expect(explainProviderError("No API key for the gateway: save it in Settings → Models & Providers, or set DXTUTOR_GATEWAY_KEY")?.kind).toBe("nokey");
     expect(explainProviderError('Anthropic returned 429: {"type":"error","error":{"type":"rate_limit_error","message":"rate limited"}}')?.kind).toBe("rate");
     expect(explainProviderError('Anthropic returned 529: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}')?.kind).toBe("overloaded");
     expect(explainProviderError('Anthropic returned 404: {"type":"error","error":{"type":"not_found_error","message":"model: claude-x"}}')?.kind).toBe("model");

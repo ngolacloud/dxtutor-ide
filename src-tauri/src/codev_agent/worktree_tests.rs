@@ -175,7 +175,7 @@ fn only_a_worktree_of_the_projects_repository_serves_an_issue_session() {
     spec.worktree = Some(other.path().to_path_buf());
     assert!(start(spec, &key("sk"), None)
         .unwrap_err()
-        .contains("não é uma worktree"));
+        .contains("is not a worktree"));
 }
 
 #[test]
@@ -345,5 +345,5 @@ fn closing_removes_a_clean_worktree_keeps_a_dirty_one_and_both_are_audited() {
     };
     assert!(start(resumed, &key("sk"), None)
         .unwrap_err()
-        .contains("já não existe"));
+        .contains("no longer exists"));
 }

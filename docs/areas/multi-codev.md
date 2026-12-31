@@ -130,7 +130,7 @@ verificações ou dos critérios torna a revisão velha (`stale_*`); sem verific
   recomeça a conta (`review_returns.cleared`). **Abrir issues** (`codev_review_open_issues`): uma por achado que não é
   `high`, no backlog, sem critérios, com a ligação `found_in` à de origem. O mesmo achado (tipo, ficheiro e as mesmas
   palavras, ou 60% delas com 4 em comum; as linhas não contam) nunca abre duas, nem depois de apagada
-  (`finding_issues`). Os textos passam pelo `Redactor` antes de se gravarem. Migração 27; as duas tabelas ficam na
+  (`finding_issues`). Os textos passam pelo `Redactor` antes de se gravarem. Migração 28; as duas tabelas ficam na
   máquina. GOTCHA: no auto-teste devolve-se pelo comando, porque o botão, sem sessão, começa o Co-Dev com um modelo.
 - **O revisor num agente da conta (ADR-0010 G2c, `codev_review/account.rs`):** com `account`, o plano aprovado ganha a
   linha do comando exacto do agente e só o `request_on_account` o corre; o agente corre na worktree temporária SÓ de

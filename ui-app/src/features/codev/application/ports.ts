@@ -335,6 +335,8 @@ export interface AgentGateway {
   history(session: string): Promise<HistoryItem[]>;
   setPlan(session: string, on: boolean): Promise<void>;
   checkpoints(session: string): Promise<Checkpoint[]>;
+  /** Why this session never has checkpoints, and what to use instead (`null` or absent: it can have them). */
+  noRewind?(session: string): string | null;
   /** With `conversation`, the conversation goes back too («Rewind to here»). */
   rewind(session: string, checkpoint: number, conversation?: boolean): Promise<string>;
   /** Phase 3: one file of a turn's diff (from the turn's checkpoint to the tree its `turn_diff` named). */

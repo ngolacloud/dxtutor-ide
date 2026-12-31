@@ -99,9 +99,7 @@ pub(super) fn bash_scope_end(s: &Session, call: &str, emit: &mut dyn FnMut(Agent
     let scope = origin.scope.join(", ");
     let files = outside.join(", ");
     emit(AgentEvent::Notice {
-        text: format!(
-            "O `bash` alterou ficheiros fora do âmbito do pedido ({scope}): {files}. Confirma que ficam, ou desfaz com «Rewind to here»."
-        ),
+        text: text::bash_changed_outside(&scope, &files),
     });
     s.notes.lock().unwrap().push(format!(
         "O teu último comando bash alterou ficheiros fora do âmbito do pedido ({scope}): {files}. Não escrevas fora do âmbito: se for preciso, pede autorização com ask_human ou sugere-o com suggest."
@@ -112,7 +110,7 @@ pub(super) fn bash_scope_end(s: &Session, call: &str, emit: &mut dyn FnMut(Agent
     e.path = Some(files);
     e.verdict = Some("warn".into());
     e.outcome = Some("outside_scope".into());
-    e.reason = Some(format!("o bash escreveu fora do âmbito ({scope})"));
+    e.reason = Some(text::bash_wrote_outside(scope));
     audit(s, e);
 }
 
@@ -172,9 +170,9 @@ pub(super) fn issue_asked(
     let p = super::issue_flow::project_of(s).filter(|p| !p.issues.is_empty());
     let binding = |i: &tutor_board::project::Issue| {
         let note = match (i.state.as_str(), i.ready) {
-            ("todo", false) => "(o teu sim aprova-a como Ready e passa-a a Em curso)",
-            ("todo", true) => "(o teu sim passa-a a Em curso)",
-            _ => "(já está Em curso: o Co-Dev continua-a)",
+            ("todo", false) => text::yes_makes_ready(),
+            ("todo", true) => text::yes_starts(),
+            _ => text::already_started(),
         };
         crate::ide_tool::WorkBinding::Issue {
             key: i.key.clone(),
@@ -213,7 +211,7 @@ pub(super) fn issue_asked(
         )),
         Some(i) if i.state == "todo" && !missing_but_the_yes(i).is_empty() => Err(format!(
             "{key} is not Ready: {} — tell the person (they complete it on the board)",
-            missing_but_the_yes(i).join("; ")
+            tutor_board::project::lack::listed(missing_but_the_yes(i))
         )),
         Some(i) => Ok(binding(i)),
     })
@@ -308,15 +306,7 @@ pub(super) fn guided_gate(
         return verdict;
     }
     Verdict::Deny {
-        reason: format!(
-            "porta guiada do projecto: {} é código de produção, e este pedido não é de uma issue nem está ligado a um \
-             requisito. Primeiro: `ide` spec.trace e spec.show (talvez já exista o requisito); se não existe, pergunta \
-             à pessoa o que quer (ask_human: o comportamento, os casos, o que fica de fora), escreve o requisito em \
-             docs/spec/requirements.md (## RF-n — título, Critérios: em Dado/Quando/Então) e liga-o com `ide` \
-             work.bind {{\"requirement\": \"RF-n\"}} — a pessoa aprova-o. Uma mudança realmente trivial (gralha, \
-             nome, comentário) pede-se com work.bind {{\"trivial\": \"<motivo>\"}}. Testes e documentos mudam sem isto.",
-            production.join(", ")
-        ),
+        reason: text::guided(production.join(", ")),
     }
 }
 
@@ -349,10 +339,7 @@ pub(super) fn rewrite_gate(
     let pct = (removed * 100 / total).min(100);
     if pct > 60 {
         return Verdict::Ask {
-            reason: format!(
-                "write reescreve {pct}% de {path} (mais de 60%): só para ficheiros novos, gerados \
-                 ou reescritas justificadas — confirma, ou pede alterações por linhas"
-            ),
+            reason: text::big_rewrite(pct, path),
             dangerous: true,
             suggested_rule: None,
         };
@@ -363,7 +350,7 @@ pub(super) fn rewrite_gate(
             dangerous,
             suggested_rule,
         } => Verdict::Ask {
-            reason: format!("{reason} (write: {pct}% de {path})"),
+            reason: text::rewrites_part(reason, pct, path),
             dangerous,
             suggested_rule,
         },

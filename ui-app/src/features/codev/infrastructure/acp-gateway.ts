@@ -20,7 +20,7 @@ export const acpBackend: AcpEngineBackend = {
   // A7: a retoma, as imagens e a verificação final são só do Co-Dev
   start: (root, agent, command, issue, where, resume, tools) =>
     invoke("agents_acp_start", { root, agent, command, issue: issue ?? null, worktree: !!where?.worktree, project: where?.project ?? null, resume: resume ?? null, tools: tools ?? [] }),
-  prompt: (run, text, images, checks) => invoke<string>("agents_acp_prompt", { run, text, images: images?.length ? images : null, checks: checks ?? null }),
+  prompt: (run, text, images, checks, planning) => invoke<string>("agents_acp_prompt", { run, text, images: images?.length ? images : null, checks: checks ?? null, planning: !!planning }),
   // com os agentes da conta desligados nas Definições, as conversas deles não se oferecem
   sessions: (root) => (bridge.isDesktop() && bridge.acpEngineOn() ? invoke<unknown>("agents_acp_sessions", { root }) : Promise.resolve([])),
   turnDiff: acpTurnDiff, turnFile: acpTurnFile, options: (run, options) => invoke<unknown>("agents_acp_options", { run, options }),

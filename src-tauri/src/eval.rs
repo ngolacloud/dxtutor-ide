@@ -305,7 +305,7 @@ pub struct TaskResult {
     pub refused: u32,
     /// The notices the session gave (e.g. «no OS sandbox on this machine»).
     pub notices: Vec<String>,
-    /// H1: the agent's commands ran in the OS sandbox (no notice said otherwise).
+    /// H1: the agent's commands ran in the OS sandbox (in every session of the task).
     pub sandboxed: bool,
     #[serde(flatten)]
     pub track: Track,
@@ -334,11 +334,6 @@ impl TaskResult {
             check_output: String::new(),
         }
     }
-}
-
-/// The notice of a session whose commands run without the OS sandbox.
-fn no_sandbox(notice: &str) -> bool {
-    notice.contains("sem sandbox") || notice.contains("sandbox desligada")
 }
 
 fn outcome_name(o: &Result<TurnOutcome, String>) -> String {
@@ -456,7 +451,7 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
     let mut steps = t.steps.iter();
     let mut answered = 0;
     let person = cfg.mode != "auto";
-    let unsandboxed = std::cell::Cell::new(false);
+    let mut unsandboxed = codev_agent::unsandboxed(&id);
     let mut limit = false;
     loop {
         let mut question = false;
@@ -484,10 +479,7 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
                     } => meter.subagent_on(&call, &turn, model.as_deref()),
                     AgentEvent::ToolStart { name, .. } => *r.tools.entry(name).or_default() += 1,
                     AgentEvent::Question { .. } => question = true,
-                    AgentEvent::Notice { text } => {
-                        unsandboxed.set(unsandboxed.get() || no_sandbox(&text));
-                        r.notices.push(text)
-                    }
+                    AgentEvent::Notice { text } => r.notices.push(text),
                     AgentEvent::HunkReview { call, hunks, .. } => {
                         // the simulated person accepts (in Auto a review comes only when nothing can validate
                         // the change); one that breaks the architect's rules cannot be accepted: it is refused
@@ -509,8 +501,8 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
             &mut |req| {
                 // nobody at the keyboard: the plan goes ahead; anything else the policy asks is refused. The
                 // simulated person also approves what is not dangerous, inside the sandbox
-                let allow = req.call.name == "exit_plan"
-                    || (person && !req.dangerous && !unsandboxed.get());
+                let allow =
+                    req.call.name == "exit_plan" || (person && !req.dangerous && !unsandboxed);
                 asked += 1;
                 if !allow {
                     refused += 1;
@@ -545,7 +537,10 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
         if step.resume {
             codev_agent::close(&id);
             match open(Some(id.clone())) {
-                Ok(again) => id = again,
+                Ok(again) => {
+                    id = again;
+                    unsandboxed |= codev_agent::unsandboxed(&id);
+                }
                 Err(e) => {
                     r.outcome = format!("error: resume: {e}");
                     break;
@@ -556,7 +551,7 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
         text = Some(step.prompt.clone());
     }
     r.agent_seconds = started.elapsed().as_secs_f64();
-    r.sandboxed = !r.notices.iter().any(|n| no_sandbox(n));
+    r.sandboxed = !unsandboxed;
     // the sub-agents' tokens count too
     r.requests = meter.requests;
     r.tokens.input = meter.usage.input_tokens;

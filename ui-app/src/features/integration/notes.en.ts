@@ -74,9 +74,9 @@ export const INTEGRATION_NOTES_EN: FeatureText = {
         "If the issue is blocked after the 2 rounds, read the findings, unblock it in Project and decide: the rounds start again.",
       ],
       flow: [
-        "`codev_review_return` only accepts the newest review, with the branch where it was reviewed, once per review; it records `review.return` in the audit log before and with the result. The rounds are in `review_returns` (migration 27).",
+        "`codev_review_return` only accepts the newest review, with the branch where it was reviewed, once per review; it records `review.return` in the audit log before and with the result. The rounds are in `review_returns` (migration 28).",
         "`project_issue_prompt` adds the findings of the newest review to the issue's request, marked as data.",
-        "`codev_review_open_issues` recognizes a finding by its kind, its file and its words, even reworded (`finding_issues`, migration 27), and links the new issue to this one (`found_in`); it records `review.issues`.",
+        "`codev_review_open_issues` recognizes a finding by its kind, its file and its words, even reworded (`finding_issues`, migration 28), and links the new issue to this one (`found_in`); it records `review.issues`.",
       ],
       limits: [
         "The new issues are not Ready and have no acceptance criteria: a person decides them.",

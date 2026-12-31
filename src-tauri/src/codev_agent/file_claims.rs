@@ -44,12 +44,10 @@ pub(crate) fn claim_abandoned(c: &tutor_board::project::claims::Claim) -> bool {
 /// The refusal a write to a claimed file gets (the model reads it; the audit log keeps it).
 fn held_text(path: &str, c: &tutor_board::project::claims::Claim) -> String {
     let by = match &c.issue {
-        Some(k) => format!("pelo Co-Dev da issue {k} (sessão {})", c.session),
-        None => format!("pela sessão Co-Dev {}", c.session),
+        Some(k) => text::by_issue(k, &c.session),
+        None => text::by_session(&c.session),
     };
-    format!(
-        "{path} está reservado {by}: outro Co-Dev não o muda enquanto essa sessão estiver aberta. Trabalha noutros ficheiros, ou pergunta ao humano (ask_human) se deves esperar que ela feche."
-    )
+    text::reserved(path, by)
 }
 
 /// Where the claims of a session of `root` are kept, and what its paths start with there: the top of its
@@ -70,7 +68,7 @@ pub(crate) fn claim_scope(root: &Path) -> (String, String) {
 
 /// Claims `path` (project-relative) for the session.
 fn claim_path(s: &Session, path: &str) -> Result<tutor_board::project::claims::Outcome, String> {
-    let db = s.change_log.as_ref().ok_or("sem base do Project")?;
+    let db = s.change_log.as_ref().ok_or_else(text::no_project_base)?;
     let issue = s.issue_key.lock().unwrap().clone();
     let who = tutor_board::project::claims::Claimant {
         session: &s.id,
@@ -131,9 +129,7 @@ pub(super) fn claim_gate(
         ),
         Err(e) => (
             Verdict::Deny {
-                reason: format!(
-                    "as reservas de ficheiros do Project não se verificam ({e}): a escrita em {rel} fica bloqueada"
-                ),
+                reason: text::claims_unchecked(e, rel),
             },
             None,
         ),
@@ -176,7 +172,7 @@ pub(super) fn bash_claims(
                 None => format!("{rel} ({})", c.session),
             }),
             Ok(_) => {}
-            Err(e) => held.push(format!("{rel} (sem verificação: {e})")),
+            Err(e) => held.push(text::unchecked(rel, e)),
         }
     }
     if held.is_empty() {
@@ -184,9 +180,7 @@ pub(super) fn bash_claims(
     }
     let files = held.join(", ");
     emit(AgentEvent::Notice {
-        text: format!(
-            "O `bash` alterou ficheiros reservados por outro Co-Dev: {files}. Confirma que ficam, ou desfaz com «Rewind to here»."
-        ),
+        text: text::bash_changed_reserved(&files),
     });
     s.notes.lock().unwrap().push(format!(
         "O teu último comando bash alterou ficheiros que outro Co-Dev reservou: {files}. Não mexas neles enquanto essa sessão estiver aberta."
@@ -197,6 +191,6 @@ pub(super) fn bash_claims(
     e.path = Some(files);
     e.verdict = Some("warn".into());
     e.outcome = Some("held".into());
-    e.reason = Some("o bash escreveu ficheiros reservados por outra sessão".into());
+    e.reason = Some(text::bash_wrote_reserved());
     audit(s, e);
 }

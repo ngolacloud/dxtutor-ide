@@ -83,7 +83,7 @@ export function explainProviderError(msg: string, active?: string | null): Provi
   if (/credit balance is too low|insufficient[_ ]quota|exceeded your current quota|billing|payment required|purchase credits/.test(t) || status === 402) {
     return { kind: "credit", ...base, url: p?.billing || null };
   }
-  if (/^no api key for|sem chave/.test(t)) {
+  if (/no api key for|sem chave/.test(t)) {
     return { kind: "nokey", ...base, url: p?.keys || null };
   }
   if (status === 401 || status === 403 || /authentication_error|invalid x-api-key|invalid api key|incorrect api key|api_key_invalid|permission_error/.test(t)) {

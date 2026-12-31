@@ -26,6 +26,23 @@ export interface Link {
   at: number;
 }
 
+/** One thing an issue lacks to be Ready: the store's code, what it is about, and the sentence it says. What decides
+ *  is the code; `text` is only shown. */
+export interface Lack {
+  code: string;
+  what: string;
+  text: string;
+}
+
+/** A list of [`Lack`] from the store; what is not one is left out. */
+export const parseLacks = (v: unknown): Lack[] =>
+  (Array.isArray(v) ? v : [])
+    .filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null && typeof (x as Record<string, unknown>).code === "string")
+    .map((x) => ({ code: x.code as string, what: typeof x.what === "string" ? x.what : "", text: typeof x.text === "string" ? x.text : (x.code as string) }));
+
+/** All of them in one line. */
+export const lacksText = (l: ReadonlyArray<Pick<Lack, "text">>): string => l.map((x) => x.text).join("; ");
+
 export interface Issue {
   key: string;
   title: string;
@@ -75,7 +92,7 @@ export interface Issue {
   /** The prompt template version of the last run (RF-B04). */
   templateVersion: string | null;
   /** What it still lacks to be Ready (RF-B02, from the store); empty = Co-Dev may work on it. */
-  missing: string[];
+  missing: Lack[];
   /** Co-Dev budget in dollars (RF-T03) and what it spent (real cost of its turns, RF-T04). */
   budgetUsd: number | null;
   spentUsd: number;
@@ -335,7 +352,7 @@ function parseIssue(o: Record<string, unknown>): Issue {
     attempts: num(o.attempts),
     criteriaReport: parseReport(o.criteriaReport),
     templateVersion: strOrNull(o.templateVersion),
-    missing: arr(o.missing).filter((x): x is string => typeof x === "string"),
+    missing: parseLacks(o.missing),
     budgetUsd: numOrNull(o.budgetUsd),
     spentUsd: num(o.spentUsd),
     functional: isObj(o.functional) && typeof o.functional.by === "string" ? { by: o.functional.by, at: num(o.functional.at), note: str(o.functional.note) } : null,

@@ -52,6 +52,7 @@ pub mod retry;
 pub mod sandbox;
 pub mod schema;
 pub mod session;
+pub mod text;
 pub mod tool;
 pub mod tools;
 pub mod trust;

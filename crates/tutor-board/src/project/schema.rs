@@ -556,7 +556,10 @@ const MIGRATIONS: &[&str] = &[
         at      INTEGER NOT NULL,
         issues  INTEGER NOT NULL
     );",
-    // 27 — ADR-0021 R2: the reviews that returned an issue to its Co-Dev, with the findings' text (`cleared`: a
+    // 27 — ADR-0023 T4: what the activity says, as codes and parameters (JSON, `said::Said`); the note keeps the
+    // sentence in English. `NULL`: plain text, and the rows that exist, which stay as they were written.
+    "ALTER TABLE activity ADD COLUMN said TEXT;",
+    // 28 — ADR-0021 R2: the reviews that returned an issue to its Co-Dev, with the findings' text (`cleared`: a
     // person unblocked the issue since, or it was integrated: the rounds start again), and the issue each of the
     // other findings opened (`words`: the finding's text, normalised — the same finding never opens two).
     "CREATE TABLE review_returns (
@@ -956,7 +959,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(r, "[]");
-        assert_eq!(SCHEMA_VERSION, 27);
+        assert_eq!(SCHEMA_VERSION, 28);
     }
 
     #[test]

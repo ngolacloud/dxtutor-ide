@@ -19,21 +19,13 @@ pub fn issue_prompt_from(
         .find(|i| i.key == key)
         .ok_or_else(|| ProjectError {
             code: "not_found".into(),
-            message: format!("a issue {key} não existe"),
+            message: tutor_board::project::text::no_issue(key),
             overridable: false,
         })?;
     let detail = st.detail(root, key)?;
     // RF-B07: the error of the last failed test run goes with the next attempt
     let previous_failure = if i.attempts > 0 {
-        detail
-            .activity
-            .iter()
-            .find(|a| a.kind == "tests" && a.note.starts_with("os testes falharam"))
-            .map(|a| {
-                a.note
-                    .trim_start_matches("os testes falharam: ")
-                    .to_string()
-            })
+        detail.activity.iter().find_map(|a| a.failed_tests())
     } else {
         None
     };

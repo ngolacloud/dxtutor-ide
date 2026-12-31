@@ -13,7 +13,7 @@ import { branchName, daysIn, doneProgress, nextState, prevState } from "../domai
 import { answeredCriteria, gwtSteps } from "../domain/criteria";
 import type { IssueDrift } from "../domain/drift";
 import { approvalBlocker } from "../domain/gate";
-import { COS, KINDS, PRIORITIES, type Issue, type IssueUsage, type Project } from "../domain/types";
+import { COS, KINDS, PRIORITIES, type Issue, type IssueUsage, type Lack, type Project } from "../domain/types";
 import { KIND_MARK, fmtDate } from "./format";
 import { pokerText } from "./poker-view";
 import { lb, stateLabels } from "./labels";
@@ -74,30 +74,19 @@ function criteriaBlock(i: Issue, p: Project): string {
 
 /* ── readiness ── */
 
-const HUMAN_READY = "aprovação humana (Ready)";
+const LACKS = new Map<string, Key>([
+  ["criteria", "mCriteria"], ["gwt", "mGwt"], ["story", "mStory"], ["scope", "mScope"], ["dep", "mDep"], ["depGone", "mDepGone"], ["blocked", "mBlocked"],
+]);
 
-/** What the store says is missing (its codes are Portuguese phrases), as an instruction in the interface's language;
- *  a phrase this file does not know is shown as it came. */
-export function missingText(m: string): string {
-  const say = (re: RegExp, k: Key): string | null => {
-    const x = re.exec(m);
-    return x ? t(k, { x: x[1] ?? "" }) : null;
-  };
-  return (
-    say(/^critérios de aceitação$/, "mCriteria") ??
-    say(/^critério em Dado\/Quando\/Então: (.*)$/s, "mGwt") ??
-    say(/^Como \/ Quero \/ Para$/, "mStory") ??
-    say(/^âmbito de ficheiros$/, "mScope") ??
-    say(/^dependência (\S+) em Done$/, "mDep") ??
-    say(/^dependência (\S+) não existe$/, "mDepGone") ??
-    say(/^bloqueio em aberto: (.*)$/s, "mBlocked") ??
-    m
-  );
+/** What the store says is missing, as an instruction; a code this file does not know shows the store's own sentence. */
+export function missingText(m: Lack): string {
+  const k = LACKS.get(m.code);
+  return k ? t(k, { x: m.what }) : m.text;
 }
 
 function readyBlock(i: Issue, p: Project): string {
   // the project's own DoR items have their checkboxes below (Board B)
-  const rest = i.missing.filter((m) => m !== HUMAN_READY && !m.startsWith("DoR: "));
+  const rest = i.missing.filter((m) => m.code !== "approval" && m.code !== "dorItem");
   const missing = rest.length
     ? `<div class="pj-missing"><div class="pj-sub">${esc(t("missingTitle"))}</div>${rest.map((m) => `<div class="pj-li bad">${esc(missingText(m))}</div>`).join("")}</div>`
     : "";

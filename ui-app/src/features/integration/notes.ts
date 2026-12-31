@@ -86,9 +86,9 @@ export const INTEGRATION_NOTES: FeatureNotes = {
         "Se a issue ficar bloqueada depois das 2 voltas, lê os achados, desbloqueia-a no Project e decide: as voltas recomeçam.",
       ],
       flow: [
-        "`codev_review_return` só aceita a revisão mais recente, com o ramo onde foi revisto, uma vez por revisão; regista `review.return` no registo de auditoria antes e com o resultado. As voltas ficam em `review_returns` (migração 27).",
+        "`codev_review_return` só aceita a revisão mais recente, com o ramo onde foi revisto, uma vez por revisão; regista `review.return` no registo de auditoria antes e com o resultado. As voltas ficam em `review_returns` (migração 28).",
         "`project_issue_prompt` junta ao pedido da issue os achados da revisão mais recente, marcados como dados.",
-        "`codev_review_open_issues` reconhece um achado pelo tipo, pelo ficheiro e pelas palavras, mesmo dito de outra forma (`finding_issues`, migração 27), e liga a issue nova a esta (`found_in`); regista `review.issues`.",
+        "`codev_review_open_issues` reconhece um achado pelo tipo, pelo ficheiro e pelas palavras, mesmo dito de outra forma (`finding_issues`, migração 28), e liga a issue nova a esta (`found_in`); regista `review.issues`.",
       ],
       limits: [
         "As issues novas não estão Ready e não têm critérios de aceitação: decide-as uma pessoa.",

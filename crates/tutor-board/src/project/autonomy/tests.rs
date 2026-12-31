@@ -90,7 +90,7 @@ fn a_grant_is_bounded_and_unambiguous() {
     assert!(validate_grant(&grant("issue", "P-1", &[], 1)).is_err());
     assert!(validate_grant(&grant("issue", "P-1", &["review", "review"], 1)).is_err());
     let e = validate_grant(&grant("issue", "P-1", &["integrate", "pr"], 1)).unwrap_err();
-    assert!(e.message.contains("excluem-se"), "{e:?}");
+    assert!(e.message.contains("exclude each other"), "{e:?}");
     // the review needs the reviewer's provider
     let mut g = grant("issue", "P-1", &["review"], 1);
     g.provider = Some("  ".into());
@@ -127,7 +127,7 @@ fn a_delegation_covers_its_issue_or_the_issues_of_its_sprint_until_it_expires() 
         row.reason
             .as_deref()
             .unwrap()
-            .contains("review, integrate de sprint S1"),
+            .contains("review, integrate of sprint S1"),
         "{row:?}"
     );
     // P-1 is in S1, P-2 is not
@@ -204,7 +204,7 @@ fn revoking_takes_it_back_once_with_its_audit_row() {
     let rows = s.audit(ROOT, Some("P-1")).unwrap();
     assert!(rows.iter().any(|x| x.id == a
         && x.reason.as_deref()
-            == Some(&format!("delegação #{} revogada: mudámos de ideias", d.id))));
+            == Some(&format!("delegation #{} revoked: mudámos de ideias", d.id))));
     // twice: refused; an unknown one: refused
     assert!(s
         .delegation_revoke(ROOT, d.id, "Rui", "", T0 + 20, audit("autonomy.revoke"))

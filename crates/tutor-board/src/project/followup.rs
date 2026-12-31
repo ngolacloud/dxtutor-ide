@@ -9,7 +9,8 @@ use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::Serialize;
 
 use super::integration::Verdict;
-use super::{err, insert_issue, issue_row, log, ProjectError, ProjectStore};
+use super::said::Said;
+use super::{err, insert_issue, issue_row, log, text as say, ProjectError, ProjectStore};
 
 /// How many times a review returns an issue to its Co-Dev before a person has to look at it.
 pub const MAX_ROUNDS: u32 = 2;
@@ -246,16 +247,20 @@ impl ProjectStore {
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let row = issue_row(&tx, root, key)?;
         if row.state == "done" {
-            return Err(err("invalid", format!("{key} já está concluída")));
+            return Err(err("invalid", say::already_done(key)));
         }
         if let Some(b) = &row.blocked {
-            return Err(err("blocked", format!("{key} está bloqueada: {b}")));
+            return Err(err(
+                "blocked",
+                Said::BlockedBy {
+                    key: key.into(),
+                    why: b.clone(),
+                }
+                .text(),
+            ));
         }
         if already_returned(&tx, root, key, review)? {
-            return Err(err(
-                "returned",
-                format!("a revisão {review} já devolveu {key}"),
-            ));
+            return Err(err("returned", say::already_returned(review, key)));
         }
         let round = rounds(&tx, root, key)? + 1;
         let blocked = round > MAX_ROUNDS;
@@ -268,29 +273,25 @@ impl ProjectStore {
         } else {
             row.state.clone()
         };
-        let why = blocked.then(|| {
-            format!("precisa de ajuda: o revisor ainda encontra defeitos graves depois de {MAX_ROUNDS} voltas")
-        });
+        let why = blocked.then_some(Said::ReviewNeedsHelp { limit: MAX_ROUNDS });
         tx.execute(
             "UPDATE issues SET state = ?3, blocked = ?4, updated = ?5 WHERE root = ?1 AND key = ?2",
-            params![root, key, state, why, now],
+            params![root, key, state, why.as_ref().map(Said::text), now],
         )?;
         let head = if blocked {
-            format!("a revisão {review} encontrou defeitos graves outra vez")
+            Said::ReviewStillFinds {
+                review,
+                findings: text.into(),
+            }
         } else {
-            format!("a revisão {review} devolveu a issue ao Co-Dev (volta {round} de {MAX_ROUNDS})")
+            Said::ReviewReturned {
+                review,
+                round,
+                limit: MAX_ROUNDS,
+                findings: text.into(),
+            }
         };
-        log(
-            &tx,
-            root,
-            key,
-            now,
-            actor,
-            "returned",
-            None,
-            None,
-            &format!("{head}:\n{text}"),
-        )?;
+        log(&tx, root, key, now, actor, "returned", None, None, head)?;
         if state != row.state {
             log(
                 &tx,
@@ -301,10 +302,10 @@ impl ProjectStore {
                 "moved",
                 Some(&row.state),
                 Some(&state),
-                "defeitos graves na revisão",
+                Said::ReviewSentBack,
             )?;
         }
-        if let Some(b) = &why {
+        if let Some(b) = why {
             // when it became blocked: the reports measure blocked time from this entry
             log(&tx, root, key, now, actor, "blocked", None, None, b)?;
         }
@@ -371,7 +372,10 @@ impl ProjectStore {
                 &description(f, origin, review),
                 &[],
                 None,
-                &format!("achado da revisão {review} de {origin}"),
+                Said::FromReview {
+                    review,
+                    origin: origin.into(),
+                },
             )?;
             tx.execute(
                 "UPDATE issues SET component = ?3 WHERE root = ?1 AND key = ?2",
@@ -394,7 +398,7 @@ impl ProjectStore {
                 "follow_up",
                 None,
                 None,
-                &format!("{key}: {}", title(f)),
+                format!("{key}: {}", title(f)).as_str(),
             )?;
             out.push(FindingIssue {
                 finding: f.label(),
