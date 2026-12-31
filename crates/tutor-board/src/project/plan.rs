@@ -19,6 +19,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use super::Lack;
+
 use serde::{Deserialize, Serialize};
 
 /// The most Co-Devs a sprint may have (phase 1; each one is an agent session at the same time).
@@ -43,7 +45,7 @@ pub struct PlanIssue {
     pub scope: Vec<String>,
     pub deps: Vec<String>,
     /// What the issue lacks to be Ready, its dependencies apart (they become waves).
-    pub missing: Vec<String>,
+    pub missing: Vec<Lack>,
     /// Files known to be touched by the issue: its change sets, its linked commits, its branch.
     pub known_files: Vec<String>,
     /// Files where merging the issue's branch into HEAD would conflict (`predict_conflicts`).
@@ -88,7 +90,8 @@ pub struct LeftOut {
     /// `not_ready | in_flow | blocked_by_deps | dep_cycle | overlaps_in_flow`.
     pub reason: String,
     /// What it lacks to be Ready (`not_ready`).
-    pub missing: Vec<String>,
+    #[serde(serialize_with = "super::lack::with_text")]
+    pub missing: Vec<Lack>,
     /// The issues behind the reason: the dependencies (`blocked_by_deps`, `dep_cycle`), the
     /// issue in the flow it overlaps with (`overlaps_in_flow`); the state for `in_flow`.
     pub keys: Vec<String>,
@@ -319,7 +322,7 @@ fn overlap_of(
     })
 }
 
-fn left(i: &PlanIssue, reason: &str, missing: Vec<String>, keys: Vec<String>) -> LeftOut {
+fn left(i: &PlanIssue, reason: &str, missing: Vec<Lack>, keys: Vec<String>) -> LeftOut {
     LeftOut {
         key: i.key.clone(),
         title: i.title.clone(),
@@ -617,7 +620,7 @@ impl super::ProjectStore {
     ) -> Result<ScopeSource, super::ProjectError> {
         let p = self.load(root, now)?;
         if let Some(k) = keys.iter().find(|k| !p.issues.iter().any(|i| &i.key == *k)) {
-            return Err(super::err("not_found", format!("a issue {k} não existe")));
+            return Err(super::err("not_found", super::text::no_issue(k)));
         }
         let files = self.change_set_files(root)?;
         let mut commits = BTreeMap::new();
@@ -657,8 +660,8 @@ impl super::ProjectStore {
             super::err(
                 "not_found",
                 match sprint {
-                    Some(id) => format!("a sprint {id} não existe"),
-                    None => "não há uma sprint activa nem planeada".to_string(),
+                    Some(id) => super::text::no_sprint(id),
+                    None => super::text::no_sprint_to_plan(),
                 },
             )
         })?;

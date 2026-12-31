@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use tutor_text::Lang;
 
 use super::backlog::Evidence;
+use super::lack::{listed, Lack};
 use super::{rule, ProjectError};
 
 /// One thing the activity says. The names are stored: a variant is never renamed, and a new one is only added.
@@ -95,7 +96,7 @@ pub enum Said {
     },
     NotReady {
         key: String,
-        missing: Vec<String>,
+        missing: Vec<Lack>,
     },
     NotDone {
         key: String,
@@ -226,7 +227,7 @@ impl Said {
                 count,
             } => text::expedite(state, count, limit),
             Said::NotReady { key, missing } if missing.is_empty() => text::not_ready(key),
-            Said::NotReady { key, missing } => text::not_ready_missing(key, missing.join("; ")),
+            Said::NotReady { key, missing } => text::not_ready_missing(key, listed(missing)),
             Said::NotDone {
                 key,
                 criteria,

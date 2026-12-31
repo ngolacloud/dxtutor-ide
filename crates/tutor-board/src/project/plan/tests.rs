@@ -286,7 +286,7 @@ fn a_dependency_done_outside_the_sprint_does_not_hold_the_issue() {
 #[test]
 fn what_does_not_go_in_says_why() {
     let mut not_ready = issue("P-1", &["src/**"]);
-    not_ready.missing = vec!["critérios de aceitação".into()];
+    not_ready.missing = vec![Lack::Criteria];
     let mut flow = issue("P-2", &["src/pay/**"]);
     flow.state = "progress".into();
     let mut overlaps_flow = issue("P-3", &["src/pay/mod.rs"]);
@@ -319,11 +319,7 @@ fn what_does_not_go_in_says_why() {
     let r = |k: &str| reason(&p, k).map(|l| (l.reason.clone(), l.keys.clone(), l.missing.clone()));
     assert_eq!(
         r("P-1"),
-        Some((
-            "not_ready".into(),
-            vec![],
-            vec!["critérios de aceitação".into()]
-        ))
+        Some(("not_ready".into(), vec![], vec![Lack::Criteria]))
     );
     assert_eq!(
         r("P-2"),
@@ -578,18 +574,16 @@ fn the_sprint_keeps_its_codevs_and_the_source_comes_from_the_store() {
     );
     let ia = &src.issues[0];
     assert_eq!(ia.known_files, vec!["Cargo.toml"]);
-    assert!(
-        !ia.missing.iter().any(|m| m.contains("âmbito")),
-        "{:?}",
-        ia.missing
-    );
+    assert!(!ia.missing.contains(&Lack::Scope), "{:?}", ia.missing);
     let ib = &src.issues[1];
     assert!(
-        !ib.missing.iter().any(|m| m.contains("dependência")),
+        !ib.missing
+            .iter()
+            .any(|m| matches!(m, Lack::Dep(_) | Lack::DepGone(_))),
         "its dependencies are not a reason here: {:?}",
         ib.missing
     );
-    assert!(ib.missing.iter().any(|m| m.contains("critérios")));
+    assert!(ib.missing.contains(&Lack::Criteria));
     assert_eq!(
         src.branches.get(&a).map(String::as_str),
         Some("feature/cart")

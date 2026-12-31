@@ -44,7 +44,7 @@ export const PROJECT_NOTES: FeatureNotes = {
       ],
       flow: [
         "A resposta do Co-Dev (`criteriaReport`) junta-se ao critério com o mesmo texto (`domain/criteria.ts`), nunca pela posição: um critério mudado depois da resposta aparece sem ela, e a resposta antiga fica em «Answers to earlier criteria».",
-        "O que falta para a issue estar pronta vem do Rust (`readiness`); o painel escreve cada item na língua da interface.",
+        "O que falta para a issue estar pronta vem do Rust (`readiness`) como código, com a frase já na língua da interface; o painel decide pelo código.",
       ],
       tips: ["As secções ficam como as deixaste enquanto a issue estiver aberta.", "Um critério por cumprir mostra logo a prova."],
       limits: ["Com o separador muito estreito, o painel ocupa-o todo: fecha-o para voltares ao quadro."],

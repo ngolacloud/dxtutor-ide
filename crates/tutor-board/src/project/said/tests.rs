@@ -111,7 +111,7 @@ fn all() -> Vec<Said> {
         },
         Said::NotReady {
             key: s("DX-1"),
-            missing: vec![s("Design")],
+            missing: vec![Lack::Scope, Lack::DorItem(s("Design"))],
         },
         Said::NotDone {
             key: s("DX-1"),

@@ -18,7 +18,7 @@ pub fn accept_risk(
     days: i64,
     decided_at: Option<i64>,
 ) -> Result<AcceptedRisk, String> {
-    crate::roles::require_on_issue(at, &RISK_ROLES, "aceitar um risco de segurança")?;
+    crate::roles::require_on_issue(at, &RISK_ROLES, &crate::board::text::act_accept_risk())?;
     let reason = reason.trim();
     if reason.chars().count() < 3 {
         return Err("accepting a security risk needs a reason".into());

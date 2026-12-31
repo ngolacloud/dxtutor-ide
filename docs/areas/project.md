@@ -110,6 +110,9 @@ um motivo, gravado como `override` («excepção (código): motivo») na activid
   que falhou é `Activity::failed_tests` (que ainda reconhece as notas antigas em português). As recusas das regras são os
   mesmos `Said` (`Broken`). Testes: `cargo test -p tutor-board said::`, `the_activity_is_read_`, `the_reports_count_`, e o
   passo `project` do auto-teste.
+- **O que falta para Ready também é código** (ADR-0023 T5): `project/lack.rs` (`Lack`). `Issue.missing`, `LeftOut.missing` e o `notReady` do
+  `/project` chegam à página como `{code, what, text}`; quem decide compara o `code` (`approval`, `dorItem`…), nunca o `text`.
+  Os outros erros do store estão em `project/text.rs`, e os dos comandos (com as recusas por papel) em `src-tauri/src/board/text.rs`.
 - **Método:** escolher um aplica os seus valores (iteração, WIP de `progress`/`review`/`accept`, sugestões de DoR/DoD,
   na língua pedida) SÓ onde a definição ainda é a do método anterior (uma DoR/DoD vazia nunca é do utilizador). O
   `project_method_preview` (só leitura) mostra o que muda e o que fica; o `settings` com `method` aplica a mesma
@@ -120,7 +123,7 @@ um motivo, gravado como `override` («excepção (código): motivo») na activid
 - **Scrum, XP, Scrum + XP:** capacidade da sprint (`capacity`) em `plan_issue`, `create_issue` com sprint e
   `update_issue` com pontos — recusa só quando a mudança acrescenta pontos e passa a capacidade; fechar uma sprint e
   passar o resto à seguinte não é recusado. A DoR do projecto marca-se por issue (`issues.dor_done`, migração 17,
-  como a `dod_done`): entra na prontidão (`DoR: «item»`) e na saída de To Do.
+  como a `dod_done`): entra na prontidão (`Lack::DorItem`) e na saída de To Do.
 - **XP, Scrum + XP — teste primeiro:** de Em curso para Review, uma issue com change sets do Co-Dev precisa de uma
   linha `tdd`/`red` do registo de auditoria (o anfitrião grava-a no primeiro `run_tests` que FALHOU com só testes
   mudados — `tdd_observe`) cujos ficheiros de teste estejam nas alterações aceites. Trabalho só humano não é verificado.

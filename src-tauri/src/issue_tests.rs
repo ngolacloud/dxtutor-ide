@@ -8,6 +8,7 @@
 //! - **not_run** (timed out, or the issue's branch is not checked out anywhere: another branch's tests say nothing about
 //!   it): back to Review, with why.
 
+use crate::board::text;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -58,9 +59,7 @@ fn folder(at: &Place, branch: Option<&str>) -> Result<PathBuf, String> {
         .into_iter()
         .find(|w| w.branch.as_deref() == Some(b) && !w.prunable)
         .map(|w| at.checks_dir(Path::new(&w.path)))
-        .ok_or_else(|| {
-            format!("o ramo «{b}» da issue não está aberto em nenhuma pasta: muda para ele e volta a movê-la")
-        })
+        .ok_or_else(|| text::branch_not_open(b))
 }
 
 /// The project's mandatory checks; without any, the test command detected in `dir`.
@@ -149,10 +148,7 @@ fn run(
     timeout: Duration,
 ) -> (Outcome, String) {
     if checks.is_empty() {
-        return (
-            Outcome::NoTests,
-            "o projecto não tem testes: nenhum comando de testes detectado nem verificação obrigatória".into(),
-        );
+        return (Outcome::NoTests, text::no_tests());
     }
     let (mut failed, mut unfinished) = (vec![], vec![]);
     let (mut any, mut none) = (false, false);
@@ -181,17 +177,14 @@ fn run(
             None => {}
         }
         if o.timed_out || o.cancelled {
-            unfinished.push(format!("`{}`: passou o tempo limite", c.command));
+            unfinished.push(text::test_timed_out(&c.command));
         } else if !o.ok() {
-            let code = o.code.map_or("terminado".into(), |n| format!("exit {n}"));
+            let code = o.code.map_or("killed".into(), |n| format!("exit {n}"));
             failed.push(format!("`{}`: {code}: {}", c.command, last_line(&text)));
         }
     }
     if none && !any {
-        return (
-            Outcome::NoTests,
-            format!("nenhum teste correu (`{}`)", checks[0].command),
-        );
+        return (Outcome::NoTests, text::no_test_ran(&checks[0].command));
     }
     if !failed.is_empty() {
         return (Outcome::Failed, failed.join("; "));
@@ -244,20 +237,19 @@ fn test_issue_within(
     env: Option<&HashMap<String, String>>,
     timeout: Duration,
 ) -> Result<Tested, String> {
-    let _mine =
-        Running::take(at, key).ok_or_else(|| format!("os testes de {key} já estão a correr"))?;
+    let _mine = Running::take(at, key).ok_or_else(|| text::tests_running(key))?;
     let open = || ProjectStore::open(db);
     let issue = |p: &Project| {
         p.issues
             .iter()
             .find(|i| i.key == key)
             .map(|i| (i.state.clone(), i.branch.clone()))
-            .ok_or_else(|| format!("a issue {key} não existe"))
+            .ok_or_else(|| tutor_board::project::text::no_issue(key))
     };
     let mut st = open()?;
     let (state, branch) = issue(&st.load(&at.board, now_ms()).map_err(|e| e.message)?)?;
     if state != "accept" {
-        return Err(format!("{key} não está em Testing"));
+        return Err(text::not_in_testing(key));
     }
     let (outcome, summary, commands) = match folder(at, branch.as_deref()) {
         Err(why) => (Outcome::NotRun, why, vec![]),
@@ -428,7 +420,7 @@ mod tests {
     fn a_project_without_tests_or_whose_command_runs_none_sends_it_back() {
         let (o, s, state, _) = world(None, None).test();
         assert_eq!((o, state.as_str()), (Outcome::NoTests, "progress"));
-        assert!(s.contains("não tem testes"), "{s}");
+        assert!(s.contains("has no tests"), "{s}");
         let (o, _, state, _) = world(Some("echo running 0 tests"), None).test();
         assert_eq!((o, state.as_str()), (Outcome::NoTests, "progress"));
     }

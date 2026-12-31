@@ -4,6 +4,8 @@
    the issues that may change the same files. The rules live in the Rust planner
    (`tutor_board::project::plan`); here only the shape and what the view needs. PURE. */
 
+import { parseLacks, type Lack } from "./types";
+
 export const MAX_CODEVS = 8;
 
 export interface PlannedIssue {
@@ -34,7 +36,7 @@ export interface LeftOut {
   key: string;
   title: string;
   reason: LeftOutReason;
-  missing: string[];
+  missing: Lack[];
   keys: string[];
 }
 
@@ -89,7 +91,7 @@ export function parseSprintPlan(v: unknown): SprintPlan | null {
     leftOut: (Array.isArray(v.leftOut) ? v.leftOut : [])
       .filter(isObj)
       .filter((l) => REASONS.includes(l.reason as LeftOutReason))
-      .map((l) => ({ key: str(l.key), title: str(l.title), reason: l.reason as LeftOutReason, missing: strs(l.missing), keys: strs(l.keys) })),
+      .map((l) => ({ key: str(l.key), title: str(l.title), reason: l.reason as LeftOutReason, missing: parseLacks(l.missing), keys: strs(l.keys) })),
     overlaps: (Array.isArray(v.overlaps) ? v.overlaps : []).filter(isObj).map((o) => ({
       a: str(o.a),
       b: str(o.b),

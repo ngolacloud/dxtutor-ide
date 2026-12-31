@@ -1372,13 +1372,17 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const { projectService, openProject } = await import("../../features/project");
       const { codevIssue } = await import("../../app/codev-issue");
       const { codevEngine } = await import("../../features/codev/index");
-      type I = { key: string; title: string; missing: string[] };
+      type I = { key: string; title: string; missing: Array<{ code: string; text: string }> };
       const op = async (o: Record<string, unknown>) => (await pc.apply(root, o)) as { issues: I[] };
       const wait = async (f: () => boolean) => { for (let i = 0; i < 100 && !f(); i++) await new Promise((r) => setTimeout(r, 50)); return f(); };
       const button = () => document.querySelector<HTMLButtonElement>('.pj-issue [data-action="pj-work"]');
       const codev = services.codev! as { -readonly [K in "agentAvailable"]: NonNullable<typeof services.codev>[K] }, prevA = codev.agentAvailable;
       const sent: Array<{ key: string; text: string; scope: string[]; template: string }> = [];
-      const key = (await op({ op: "create_issue", title: "selftest work", reason: "selftest", acceptance: ["Dado um ficheiro, quando o abro, então vejo-o"] })).issues.find((i) => i.title === "selftest work")!.key;
+      const made = (await op({ op: "create_issue", title: "selftest work", reason: "selftest", acceptance: ["Dado um ficheiro, quando o abro, então vejo-o"] })).issues.find((i) => i.title === "selftest work")!;
+      const key = made.key;
+      // ADR-0023 T5: what is missing comes as a code, with its sentence in the interface's language
+      const scopeText = made.missing.find((m) => m.code === "scope")?.text;
+      if (scopeText !== (currentLocale() === "en" ? "file scope" : "âmbito de ficheiros") || !made.missing.some((m) => m.code === "approval")) throw new Error("projectWork: the missing items " + JSON.stringify(made.missing));
       codev.agentAvailable = () => true;
       codevIssue.register((r) => { sent.push(r); return Promise.resolve(true); });
       try {

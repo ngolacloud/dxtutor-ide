@@ -23,7 +23,7 @@ export const PROJECT_NOTES_EN: FeatureText = {
       ],
       flow: [
         "Co-Dev's answer (`criteriaReport`) is attached to the criterion with the same text (`domain/criteria.ts`), never by position: a criterion changed after the answer appears without it, and the old answer stays under \"Answers to earlier criteria\".",
-        "What the issue still needs to be ready comes from Rust (`readiness`); the panel writes each item in the interface language.",
+        "What the issue still needs to be ready comes from Rust (`readiness`) as a code, with its sentence already in the interface language; the panel decides by the code.",
       ],
       tips: ["Sections stay as you left them while the issue is open.", "An unmet criterion shows the proof right away."],
       limits: ["When the tab is very narrow, the panel takes all of it: close it to return to the board."],

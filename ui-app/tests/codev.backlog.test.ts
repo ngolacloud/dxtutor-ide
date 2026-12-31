@@ -45,7 +45,7 @@ test("a proposta estreita-se; o plano vai tal como veio para o backend", () => {
 });
 
 let deps: BacklogActionDeps;
-const created = { created: [["B1", "SHOP-1"], ["B2", "SHOP-2"], ["B3", "SHOP-3"]] as Array<[string, string]>, existing: [], sprints: ["S1"], ready: ["SHOP-1", "SHOP-3"], done: [] as string[], notReady: [{ key: "SHOP-2", missing: ["dependência SHOP-1 em Done"] }] };
+const created = { created: [["B1", "SHOP-1"], ["B2", "SHOP-2"], ["B3", "SHOP-3"]] as Array<[string, string]>, existing: [], sprints: ["S1"], ready: ["SHOP-1", "SHOP-3"], done: [] as string[], notReady: [{ key: "SHOP-2", missing: [{ code: "dep", what: "SHOP-1", text: "dependency SHOP-1 Done" }] }] };
 beforeAll(() => {
   deps = { openFile: vi.fn(), prefill: vi.fn(), create: vi.fn(async () => created), openProject: vi.fn(), workOn: vi.fn() };
   bindBacklogActions(deps);
@@ -80,7 +80,7 @@ test("o cartão do plano: criar com Ready mostra as issues prontas, cada uma com
   await vi.waitFor(() => expect(card.querySelector(".bl-ok")).not.toBeNull());
   expect(deps.create).toHaveBeenCalledWith({ hash: "abc", plan, ready: true, issues: 3, sprints: 1, built: [], done: false });
   expect(card.querySelector(".bl-ok")!.textContent).toBe("Project created: 3 issues, 1 sprints.");
-  expect(card.textContent).toContain("SHOP-2 waits for: dependência SHOP-1 em Done");
+  expect(card.textContent).toContain("SHOP-2 waits for: dependency SHOP-1 Done");
   const work = Array.from(card.querySelectorAll('[data-action="codev-backlog:work"]')).map((b) => b.getAttribute("data-on"));
   expect(work).toEqual(["SHOP-1", "SHOP-3"]);
   click(card.querySelector('[data-action="codev-backlog:work"]'));
@@ -106,10 +106,10 @@ test("sem nenhuma Ready, o resultado di-lo", () => {
 
 test("o que o Project devolveu estreita-se", () => {
   const project = { root: "/w", keyPrefix: "S", method: "scrum", iterDays: 14, wip: {}, dor: [], dod: [], checks: [], issues: [], sprints: [], releases: [], retro: [], inbox: [] };
-  const c = parseBacklogCreated({ project, created: [["B1", "S-1"], ["bad"]], existing: [], sprints: ["S1"], ready: ["S-1"], notReady: [{ key: "S-2", missing: ["x"] }, { nokey: 1 }] });
+  const c = parseBacklogCreated({ project, created: [["B1", "S-1"], ["bad"]], existing: [], sprints: ["S1"], ready: ["S-1"], notReady: [{ key: "S-2", missing: [{ code: "blocked", what: "x", text: "open blocker: x" }, "x"] }, { nokey: 1 }] });
   expect(c).not.toBeNull();
   expect(c!.created).toEqual([["B1", "S-1"]]);
-  expect(c!.notReady).toEqual([{ key: "S-2", missing: ["x"] }]);
+  expect(c!.notReady).toEqual([{ key: "S-2", missing: [{ code: "blocked", what: "x", text: "open blocker: x" }] }]);
   expect(c!.done).toEqual([]);
   expect(parseBacklogCreated({ project, created: [], existing: [], sprints: [], ready: [], done: ["S-4", 7], notReady: [] })!.done).toEqual(["S-4"]);
   expect(parseBacklogCreated({ created: [] })).toBeNull();

@@ -6,7 +6,7 @@
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 
-use super::ProjectError;
+use super::{text, ProjectError};
 
 /// The longest an acceptance can last.
 pub const MAX_DAYS: i64 = 30;
@@ -28,10 +28,10 @@ pub struct AcceptedRisk {
     pub expires: i64,
 }
 
-fn invalid(m: &str) -> ProjectError {
+fn invalid(message: String) -> ProjectError {
     ProjectError {
         code: "invalid".into(),
-        message: m.into(),
+        message,
         overridable: false,
     }
 }
@@ -51,10 +51,10 @@ pub fn accept(
 ) -> Result<AcceptedRisk, ProjectError> {
     let reason = reason.trim();
     if reason.chars().count() < 3 {
-        return Err(invalid("an accepted risk needs a reason"));
+        return Err(invalid(text::risk_needs_reason()));
     }
     if key.trim().is_empty() || !matches!(kind, "finding" | "drift" | "security") {
-        return Err(invalid("not a finding, a drift or a security finding"));
+        return Err(invalid(text::not_a_risk()));
     }
     let days = days.clamp(1, MAX_DAYS);
     let clip = |s: &str, n: usize| s.chars().take(n).collect::<String>();
