@@ -941,9 +941,9 @@ fn grade(
     Ok(Correctness {
         passed,
         summary: if passed {
-            "verificações passaram".to_string()
+            crate::text::checks_passed()
         } else {
-            format!("{failed} de {total} verificações falharam")
+            crate::text::checks_failed(failed, total)
         },
         raw: report.join("\n"),
     })

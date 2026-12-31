@@ -103,7 +103,7 @@ pub fn run_rust_snippet_measured(code: &str) -> Result<(RunOutput, Telemetry)> {
     let dir = tempfile::Builder::new()
         .prefix("dxtutor-measured-")
         .tempdir()
-        .context("criar directório temporário da execução medida")?;
+        .context(crate::text::no_temp_folder())?;
     let root = dir.path();
     scaffold_bin(root, code)?;
 
@@ -113,17 +113,14 @@ pub fn run_rust_snippet_measured(code: &str) -> Result<(RunOutput, Telemetry)> {
     build.args(["build", "--quiet"]).current_dir(root);
     configure_cargo_env(&mut build);
     let b = run_guarded(build, root, "build", CARGO_TIMEOUT, None)
-        .context("compilar o programa do aluno")?;
+        .context(crate::text::compile_run())?;
 
     if b.timed_out {
         return Ok((
             RunOutput {
                 ok: false,
                 stdout: b.stdout,
-                stderr: format!(
-                    "a compilação excedeu o tempo limite ({}s)",
-                    CARGO_TIMEOUT.as_secs()
-                ),
+                stderr: crate::text::compile_timeout(CARGO_TIMEOUT.as_secs()),
             },
             Telemetry::default(),
         ));
@@ -143,7 +140,7 @@ pub fn run_rust_snippet_measured(code: &str) -> Result<(RunOutput, Telemetry)> {
     // 2) Correr o binário compilado directamente, medindo a rusage.
     let bin = root.join("target/debug/drill");
     let measured = run_measured_binary(&bin, root)
-        .with_context(|| format!("correr o binário medido em {}", bin.display()))?;
+        .with_context(|| crate::text::measured_run(bin.display()))?;
 
     let run = RunOutput {
         ok: measured.ok(),
@@ -239,8 +236,8 @@ fn run_measured_binary(bin: &Path, root: &Path) -> Result<MeasuredOutcome> {
 
     let out_path = root.join(".dxtutor-measured.out");
     let err_path = root.join(".dxtutor-measured.err");
-    let out_file = File::create(&out_path).context("criar stdout da execução medida")?;
-    let err_file = File::create(&err_path).context("criar stderr da execução medida")?;
+    let out_file = File::create(&out_path).context(crate::text::no_capture())?;
+    let err_file = File::create(&err_path).context(crate::text::no_capture())?;
 
     let mut cmd = Command::new(bin);
     cmd.current_dir(root);
@@ -252,7 +249,7 @@ fn run_measured_binary(bin: &Path, root: &Path) -> Result<MeasuredOutcome> {
     install_hardening(&mut cmd, Some(PROBE_LIMITS));
 
     let start = Instant::now();
-    let child = cmd.spawn().context("arrancar o binário medido")?;
+    let child = cmd.spawn().context(crate::text::measured_start())?;
     let pid = child.id() as libc::pid_t;
     // Reapamos nós próprios com `wait4`; impedimos o `Child` de voltar a esperar
     // o mesmo pid (que poderia já ter sido reciclado) descartando-o sem `wait`.
@@ -361,11 +358,7 @@ fn run_measured_binary(bin: &Path, root: &Path) -> Result<MeasuredOutcome> {
     };
 
     let stderr = if timed_out {
-        format!(
-            "{}\nexcedeu o tempo limite ({}s) — foi terminado",
-            read_lossy(&err_path),
-            PROBE_TIMEOUT.as_secs()
-        )
+        crate::text::time_limit_killed(read_lossy(&err_path), PROBE_TIMEOUT.as_secs())
     } else {
         read_lossy(&err_path) + &note
     };
@@ -411,10 +404,10 @@ pub fn compile_pipeline(code: &str) -> Result<Pipeline> {
     let dir = tempfile::Builder::new()
         .prefix("dxtutor-pipeline-")
         .tempdir()
-        .context("criar directório temporário do pipeline")?;
+        .context(crate::text::no_temp_folder())?;
     let root = dir.path();
     let src = root.join("main.rs");
-    std::fs::write(&src, code).context("escrever o código-fonte do pipeline")?;
+    std::fs::write(&src, code).context(crate::text::code_not_written())?;
 
     let mut notes = String::new();
 
@@ -444,7 +437,7 @@ pub fn compile_pipeline(code: &str) -> Result<Pipeline> {
     let llvm_ir = match emit_file(root, &src, "llvm-ir", "pipeline_ll", "ll") {
         Ok(text) => truncate_lines(&text, PIPELINE_MAX_LINES),
         Err(e) => {
-            notes.push_str(&format!("LLVM-IR indisponível: {e}\n"));
+            notes.push_str(&crate::text::no_llvm_ir(&e));
             String::new()
         }
     };
@@ -453,7 +446,7 @@ pub fn compile_pipeline(code: &str) -> Result<Pipeline> {
     let asm = match emit_file(root, &src, "asm", "pipeline_asm", "s") {
         Ok(text) => truncate_lines(&text, PIPELINE_MAX_LINES),
         Err(e) => {
-            notes.push_str(&format!("Assembly indisponível: {e}\n"));
+            notes.push_str(&crate::text::no_assembly(&e));
             String::new()
         }
     };
@@ -462,10 +455,7 @@ pub fn compile_pipeline(code: &str) -> Result<Pipeline> {
     let mir = match emit_file(root, &src, "mir", "pipeline_mir", "mir") {
         Ok(text) => truncate_lines(&text, PIPELINE_MAX_LINES),
         Err(_) => {
-            notes.push_str(
-                "MIR não disponível nesta toolchain (normalmente requer o canal nightly: \
-                 `rustc +nightly --emit=mir`).\n",
-            );
+            notes.push_str(&crate::text::no_mir());
             String::new()
         }
     };
@@ -474,11 +464,11 @@ pub fn compile_pipeline(code: &str) -> Result<Pipeline> {
     let disasm = match disassemble(root, &bin) {
         Ok(Some(text)) => truncate_lines(&text, DISASM_MAX_LINES),
         Ok(None) => {
-            notes.push_str("Desmontagem indisponível: `objdump` não está no PATH.\n");
+            notes.push_str(&crate::text::no_objdump());
             String::new()
         }
         Err(e) => {
-            notes.push_str(&format!("Desmontagem falhou: {e}\n"));
+            notes.push_str(&crate::text::disassembly_failed(&e));
             String::new()
         }
     };
@@ -513,10 +503,7 @@ fn rustc_emit(root: &Path, src: &Path, args: &[&str]) -> Result<RustcOut> {
 
     let out = run_guarded(cmd, root, "rustc", CARGO_TIMEOUT, None).context("executar `rustc`")?;
     if out.timed_out {
-        anyhow::bail!(
-            "`rustc` excedeu o tempo limite ({}s)",
-            CARGO_TIMEOUT.as_secs()
-        );
+        anyhow::bail!(crate::text::rustc_time(CARGO_TIMEOUT.as_secs()));
     }
     Ok(RustcOut {
         ok: out.status.map(|s| s.success()).unwrap_or(false),
@@ -533,10 +520,10 @@ fn emit_file(root: &Path, src: &Path, kind: &str, crate_name: &str, ext: &str) -
         &[&emit, "--crate-name", crate_name, "--out-dir", "."],
     )?;
     if !out.ok {
-        anyhow::bail!("rustc --emit={kind} falhou:\n{}", trim_notes(&out.stderr));
+        anyhow::bail!(crate::text::rustc_failed(kind, trim_notes(&out.stderr)));
     }
     let path = root.join(format!("{crate_name}.{ext}"));
-    std::fs::read_to_string(&path).with_context(|| format!("ler {}", path.display()))
+    std::fs::read_to_string(&path).with_context(|| crate::text::not_read(path.display()))
 }
 
 /// Desmonta o binário com `objdump -d` se a ferramenta existir no PATH.
@@ -555,10 +542,10 @@ fn disassemble(root: &Path, bin: &Path) -> Result<Option<String>> {
     let out =
         run_guarded(cmd, root, "objdump", CARGO_TIMEOUT, None).context("executar `objdump`")?;
     if out.timed_out {
-        anyhow::bail!("`objdump` excedeu o tempo limite");
+        anyhow::bail!(crate::text::objdump_time());
     }
     if !out.status.map(|s| s.success()).unwrap_or(false) {
-        anyhow::bail!("objdump falhou:\n{}", trim_notes(&out.stderr));
+        anyhow::bail!(crate::text::objdump_failed(trim_notes(&out.stderr)));
     }
     Ok(Some(out.stdout))
 }
@@ -581,7 +568,7 @@ fn truncate_lines(text: &str, max: usize) -> String {
     let head: Vec<&str> = lines.by_ref().take(max).collect();
     let mut out = head.join("\n");
     if lines.next().is_some() {
-        out.push_str(&format!("\n… ({max} linhas; truncated)"));
+        out.push_str(&crate::text::lines_cut(max));
     }
     out
 }
@@ -604,11 +591,7 @@ fn run_measured_binary(bin: &Path, root: &Path) -> Result<MeasuredOutcome> {
     let wall_ms = start.elapsed().as_secs_f64() * 1000.0;
     let exit_code = out.status.and_then(|s| s.code()).unwrap_or(-1);
     let stderr = if out.timed_out {
-        format!(
-            "{}\nexcedeu o tempo limite ({}s) — foi terminado",
-            out.stderr,
-            PROBE_TIMEOUT.as_secs()
-        )
+        crate::text::time_limit_killed(&out.stderr, PROBE_TIMEOUT.as_secs())
     } else {
         out.stderr
     };
@@ -639,7 +622,7 @@ mod tests {
         assert!(!run.ok && tel.exit_code != 0, "{run:?} {tel:?}");
         #[cfg(target_os = "macos")]
         assert!(
-            run.stderr.contains("limite de memória (1024 MiB)"),
+            run.stderr.contains("the memory limit (1024 MiB)"),
             "{}",
             run.stderr
         );

@@ -5886,6 +5886,7 @@ dependencies = [
  "tutor-eval",
  "tutor-plugins",
  "tutor-protect",
+ "tutor-text",
  "tutor-tui",
 ]
 
@@ -5912,6 +5913,7 @@ dependencies = [
  "tutor-eval",
  "tutor-plugins",
  "tutor-testkit",
+ "tutor-text",
 ]
 
 [[package]]
@@ -5954,6 +5956,7 @@ dependencies = [
  "tutor-core",
  "tutor-eval",
  "tutor-plugins",
+ "tutor-text",
 ]
 
 [[package]]
@@ -5966,6 +5969,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tutor-protect",
+ "tutor-text",
  "ureq",
 ]
 

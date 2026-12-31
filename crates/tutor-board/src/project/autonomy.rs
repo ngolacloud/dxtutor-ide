@@ -658,9 +658,9 @@ impl ProjectStore {
         )?;
         audit.reason = Some(if reason.is_empty() {
             if paused {
-                "autonomia em pausa".to_string()
+                "autonomy paused".to_string()
             } else {
-                "autonomia retomada".to_string()
+                "autonomy resumed".to_string()
             }
         } else {
             reason.clone()

@@ -21,10 +21,11 @@ use anyhow::{anyhow, Result};
 
 use http::SendCompact;
 
-/// Local Dev-Assistant chat (Ollama). Separate from the pedagogical hint providers.
 pub mod chat;
 pub mod gateway;
 mod http;
+/// Local Dev-Assistant chat (Ollama). Separate from the pedagogical hint providers.
+pub mod text;
 
 /// r23 F4a (X02): the body of an outgoing request with its secrets masked (and the count reported
 /// to the app, which shows it and audits it). Every request this crate sends goes through it.
@@ -153,15 +154,11 @@ pub struct OfflineProvider;
 
 impl HintProvider for OfflineProvider {
     fn hint(&self, req: &HintRequest) -> Result<String> {
-        Ok(format!(
-            "As dicas por LLM estão indisponíveis (não está definida a variável \
-             de ambiente `{API_KEY_ENV}`). Define-a para as activar — \
-             opcionalmente escolhe o modelo com `{MODEL_ENV}`.\n\n\
-             Entretanto, uma pista genérica (nível {}): relê com calma as \
-             instruções da fase, isola o que `{}` tem de devolver, e começa \
-             pelos casos mais simples dos testes antes de pensar no caso geral.",
+        Ok(crate::text::hints_off(
+            API_KEY_ENV,
+            MODEL_ENV,
             req.level(),
-            req.entry,
+            &req.entry,
         ))
     }
 
@@ -218,16 +215,14 @@ impl ClaudeProvider {
                 let v: serde_json::Value = r
                     .body_mut()
                     .read_json()
-                    .map_err(|e| anyhow!("resposta ilegível da API: {e}"))?;
+                    .map_err(|e| anyhow!(crate::text::api_unreadable(&e)))?;
                 extract_text(&v).map(|t| tutor_protect::pii::restore(&t))
             }
-            Err(http::Failure::Status(code, detail)) => Err(anyhow!(
-                "a API devolveu HTTP {code}: {}",
+            Err(http::Failure::Status(code, detail)) => Err(anyhow!(crate::text::api_http(
+                code,
                 truncate(detail.trim(), 300)
-            )),
-            Err(http::Failure::Transport(t)) => {
-                Err(anyhow!("falha de rede ao contactar a API: {t}"))
-            }
+            ))),
+            Err(http::Failure::Transport(t)) => Err(anyhow!(crate::text::api_network(&t))),
         }
     }
 }
@@ -236,9 +231,16 @@ impl ClaudeProvider {
 /// progressivas, sem revelar a solução e deixando claro quem decide a
 /// correcção (os testes).
 fn system_prompt() -> String {
-    "És um tutor pedagógico de programação Rust dentro do dxtutor. Respondes \
-     SEMPRE em português de Angola (pt-AO), ortografia pré-AO90 («acção», \
-     «correcção», «óptimo», «directo», «facto»).\n\n\
+    // ADR-0023: the hint is read on the screen, so it comes in the interface's language
+    let reply_in = match tutor_text::current() {
+        tutor_text::Lang::En => "inglês",
+        tutor_text::Lang::PtAo => {
+            "português de Angola (pt-AO), ortografia pré-AO90 («acção», «correcção», «óptimo», «directo», «facto»)"
+        }
+    };
+    format!(
+        "És um tutor pedagógico de programação Rust dentro do dxtutor. Respondes \
+     SEMPRE em {reply_in}.\n\n\
      A tua ÚNICA tarefa é dar dicas CURTAS e PROGRESSIVAS que orientem o \
      raciocínio do aluno conforme o nível pedido:\n\
      - nível 1: aponta apenas o conceito ou a estratégia geral;\n\
@@ -253,7 +255,7 @@ fn system_prompt() -> String {
      verdade provada — isso é curado no gabarito.\n\
      - Sê breve (poucas frases), encorajador e específico ao código do aluno.\n\
      - Se o aluno já parece perto, orienta o detalhe que falta sem o entregar."
-        .to_string()
+    )
 }
 
 impl HintProvider for ClaudeProvider {
@@ -400,7 +402,7 @@ impl PlanProvider for ClaudeProvider {
         let text = self.call(plan_system_prompt(), req.user_prompt())?;
         let plan = parse_plan(&text);
         if plan.steps.is_empty() {
-            return Err(anyhow!("o plano devolvido não continha passos utilizáveis"));
+            return Err(anyhow!(crate::text::plan_empty()));
         }
         Ok(plan)
     }
@@ -508,14 +510,14 @@ fn extract_text(v: &serde_json::Value) -> Result<String> {
             .get("error")
             .and_then(|e| e.get("message"))
             .and_then(|m| m.as_str())
-            .unwrap_or("erro desconhecido");
-        return Err(anyhow!("a API de dicas recusou o pedido: {msg}"));
+            .map_or_else(crate::text::unknown_error, String::from);
+        return Err(anyhow!(crate::text::hint_refused(&msg)));
     }
 
     let blocks = v
         .get("content")
         .and_then(|c| c.as_array())
-        .ok_or_else(|| anyhow!("resposta da API sem bloco `content`"))?;
+        .ok_or_else(|| anyhow!(crate::text::no_content()))?;
 
     let mut out = String::new();
     for b in blocks {
@@ -528,9 +530,7 @@ fn extract_text(v: &serde_json::Value) -> Result<String> {
     let out = out.trim();
     if out.is_empty() {
         let stop = v.get("stop_reason").and_then(|s| s.as_str()).unwrap_or("?");
-        return Err(anyhow!(
-            "a API de dicas não devolveu texto (stop_reason: {stop})"
-        ));
+        return Err(anyhow!(crate::text::no_hint_text(stop)));
     }
     Ok(out.to_string())
 }
@@ -653,7 +653,7 @@ mod tests {
             out.contains(API_KEY_ENV),
             "devia explicar a variável de ambiente"
         );
-        assert!(out.contains("instruções"), "devia dar uma pista genérica");
+        assert!(out.contains("instructions"), "devia dar uma pista genérica");
         assert_eq!(p.name(), "offline");
     }
 
@@ -844,6 +844,21 @@ mod tests {
             fp.contains("expected `;`"),
             "mensagem no prompt da correcção"
         );
+    }
+
+    /// ADR-0023: the hint, and what is said without a key, come in the interface's language.
+    #[test]
+    fn a_hint_speaks_the_interfaces_language() {
+        use tutor_text::{looks_portuguese, with, Lang};
+        let refused = serde_json::json!({"type": "error", "error": {"message": "x"}});
+        let said = |lang| with(lang, || extract_text(&refused).unwrap_err().to_string());
+        assert_eq!(said(Lang::En), "the hint API refused the request: x");
+        assert_eq!(said(Lang::PtAo), "a API de dicas recusou o pedido: x");
+        assert!(!looks_portuguese(&with(Lang::En, || text::hints_off(
+            "K", "M", 1, "f"
+        ))));
+        assert!(with(Lang::En, system_prompt).contains("SEMPRE em inglês"));
+        assert!(with(Lang::PtAo, system_prompt).contains("SEMPRE em português de Angola"));
     }
 
     #[test]

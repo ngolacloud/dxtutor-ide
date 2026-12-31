@@ -24,6 +24,8 @@ use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::WebSocketStream;
 
+mod text;
+
 pub const DEFAULT_PORT: u16 = 47821;
 const HELLO: &[u8] = b"dxtutor-paircode-v1";
 
@@ -47,18 +49,16 @@ pub fn decode_token(s: &str) -> Result<Token, String> {
     let body = s
         .trim()
         .strip_prefix("dxp_")
-        .ok_or("this is not a PairCode token (it starts with dxp_)")?;
-    let bytes = B64
-        .decode(body)
-        .map_err(|_| "the token is damaged — copy it again")?;
-    serde_json::from_slice(&bytes).map_err(|_| "the token is damaged — copy it again".to_string())
+        .ok_or_else(text::not_a_token)?;
+    let bytes = B64.decode(body).map_err(|_| text::damaged())?;
+    serde_json::from_slice(&bytes).map_err(|_| text::damaged())
 }
 
 pub struct Crypto(ChaCha20Poly1305);
 
 impl Crypto {
     pub fn new(key: &[u8]) -> Result<Self, String> {
-        let key = Key::try_from(key).map_err(|_| "the token key has the wrong size".to_string())?;
+        let key = Key::try_from(key).map_err(|_| text::bad_key_size())?;
         Ok(Self(ChaCha20Poly1305::new(&key)))
     }
     /// nonce (12 bytes) followed by the ciphertext and tag
@@ -117,10 +117,8 @@ impl Pair {
     pub fn send(&self, msg: &str) -> Result<(), String> {
         let s = self.0.lock().unwrap();
         match (&s.out, &s.crypto) {
-            (Some((_, tx)), Some(c)) => tx
-                .send(c.seal(msg.as_bytes()))
-                .map_err(|_| "the session has ended".into()),
-            _ => Err("no one is connected".into()),
+            (Some((_, tx)), Some(c)) => tx.send(c.seal(msg.as_bytes())).map_err(|_| text::ended()),
+            _ => Err(text::no_one()),
         }
     }
 
@@ -143,7 +141,7 @@ impl Pair {
             Ok(l) => l,
             Err(_) => TcpListener::bind(("0.0.0.0", 0))
                 .await
-                .map_err(|e| format!("cannot listen: {e}"))?,
+                .map_err(|e| text::cannot_listen(&e))?,
         };
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
         let token = Token {
@@ -171,7 +169,7 @@ impl Pair {
                 tokio::select! {
                     _ = &mut idle => {
                         (ev2.status)(json!({"state": "ended", "role": "host", "reason": "expired",
-                            "message": "O token expirou: ninguém entrou a tempo. Partilha um novo."}));
+                            "message": text::expired()}));
                         break;
                     }
                     acc = listener.accept() => {
@@ -198,7 +196,7 @@ impl Pair {
                         session(ws, false, true, peer, p.clone(), c.clone(), ev2.clone()).await;
                         // single use: the guest left, the token is spent (no reconnect with it)
                         (ev2.status)(json!({"state": "ended", "role": "host", "reason": "used",
-                            "message": "O convidado saiu e o token foi usado. Para outra sessão, partilha um novo."}));
+                            "message": text::used()}));
                         break;
                     }
                 }
@@ -224,9 +222,7 @@ impl Pair {
     ) -> Result<String, String> {
         self.stop();
         let t = decode_token(token)?;
-        let key = B64
-            .decode(&t.key)
-            .map_err(|_| "the token is damaged — copy it again")?;
+        let key = B64.decode(&t.key).map_err(|_| text::damaged())?;
         let crypto = Arc::new(Crypto::new(&key)?);
         let targets: Vec<String> = match via.filter(|v| !v.trim().is_empty()) {
             Some(v) => vec![v.trim().to_string()],
@@ -242,7 +238,7 @@ impl Pair {
                 })
                 .collect(),
         };
-        let mut last = String::from("no address in the token");
+        let mut last = String::from(text::no_address());
         for target in &targets {
             let url = format!("ws://{target}/");
             match tokio::time::timeout(
@@ -267,7 +263,7 @@ impl Pair {
                 Err(_) => last = "timed out".into(),
             }
         }
-        Err(format!("could not reach {} at {} — {last}. Both machines must see each other (same network or VPN), or use \"via\" with an address that reaches the host.", t.host, targets.join(", ")))
+        Err(text::not_reached(&t.host, targets.join(", "), &last))
     }
 }
 
@@ -348,9 +344,7 @@ async fn session<S>(
     if !ok {
         let _ = sink.close().await;
         if guest {
-            (ev.status)(
-                json!({"state": "error", "role": role, "error": "the host did not accept this token (it may be from an older session)"}),
-            );
+            (ev.status)(json!({"state": "error", "role": role, "error": text::not_accepted()}));
         }
         return;
     }
