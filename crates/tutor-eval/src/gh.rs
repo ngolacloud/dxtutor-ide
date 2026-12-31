@@ -52,9 +52,9 @@ fn run(
             String::from_utf8_lossy(&o.stderr).trim().to_string(),
         )),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            Err(format!("gh is not installed. {INSTALL_HINT}"))
+            Err(crate::gitwork::text::gh_missing(INSTALL_HINT))
         }
-        Err(e) => Err(format!("could not start gh: {e}")),
+        Err(e) => Err(crate::gitwork::text::gh_not_started(&e)),
     }
 }
 
@@ -78,18 +78,18 @@ fn run_with_input(
     let mut child = match busy_retry(|| cmd.spawn()) {
         Ok(c) => c,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Err(format!("gh is not installed. {INSTALL_HINT}"))
+            return Err(crate::gitwork::text::gh_missing(INSTALL_HINT))
         }
-        Err(e) => return Err(format!("could not start gh: {e}")),
+        Err(e) => return Err(crate::gitwork::text::gh_not_started(&e)),
     };
     if let Some(mut stdin) = child.stdin.take() {
         stdin
             .write_all(input.as_bytes())
-            .map_err(|e| format!("could not write to gh: {e}"))?;
+            .map_err(|e| crate::gitwork::text::gh_not_written(&e))?;
     }
     let o = child
         .wait_with_output()
-        .map_err(|e| format!("gh failed: {e}"))?;
+        .map_err(|e| crate::gitwork::text::gh_failed(&e))?;
     Ok((
         o.status.success(),
         String::from_utf8_lossy(&o.stdout).to_string(),
@@ -106,7 +106,7 @@ fn json(program: &str, root: &Path, args: &[&str]) -> Result<Value, String> {
             err
         });
     }
-    serde_json::from_str(&out).map_err(|e| format!("gh returned something that is not JSON: {e}"))
+    serde_json::from_str(&out).map_err(|e| crate::gitwork::text::gh_not_json(&e))
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -139,7 +139,7 @@ pub fn status_with(program: &str) -> GhStatus {
                 notes: if signed_in {
                     String::new()
                 } else {
-                    "Not signed in: run `gh auth login`.".into()
+                    crate::gitwork::text::gh_not_signed_in()
                 },
             }
         }
@@ -266,7 +266,7 @@ fn check_sha(sha: &str) -> Result<&str, String> {
     if sha.len() >= 7 && sha.len() <= 40 && sha.chars().all(|c| c.is_ascii_hexdigit()) {
         Ok(sha)
     } else {
-        Err(format!("not a commit hash: {sha:?}"))
+        Err(crate::gitwork::text::bad_hash(format_args!("{sha:?}")))
     }
 }
 
@@ -366,7 +366,7 @@ fn check_branch_name(b: &str) -> Result<&str, String> {
     let b = b.trim();
     if b.is_empty() || b.starts_with('-') || b.chars().any(|c| c.is_whitespace() || c.is_control())
     {
-        return Err(format!("not a branch name: {b:?}"));
+        return Err(crate::gitwork::text::bad_branch(format_args!("{b:?}")));
     }
     Ok(b)
 }
@@ -477,10 +477,7 @@ pub fn create_pr_opts_with(
         return Err(st.notes);
     }
     if !st.signed_in {
-        return Err(
-            "gh is not signed in: run `gh auth login` yourself (dxtutor never logs in for you)"
-                .into(),
-        );
+        return Err(crate::gitwork::text::gh_signed_out());
     }
     let title: String = title.trim().chars().take(240).collect();
     let mut args = vec![
@@ -501,7 +498,7 @@ pub fn create_pr_opts_with(
     let (ok, out, err) = run_with_input(program, root, &args, body)?;
     if !ok {
         return Err(if err.is_empty() {
-            "gh pr create failed".into()
+            crate::gitwork::text::pr_create_failed()
         } else {
             format!("gh pr create: {err}")
         });
@@ -512,12 +509,7 @@ pub fn create_pr_opts_with(
         .rfind(|l| l.contains("/pull/"))
         .unwrap_or("")
         .to_string();
-    let number = number_of(&url).ok_or_else(|| {
-        format!(
-            "gh pr create did not say which pull request it opened: {}",
-            out.trim()
-        )
-    })?;
+    let number = number_of(&url).ok_or_else(|| crate::gitwork::text::pr_create_mute(out.trim()))?;
     Ok(Created { number, url })
 }
 
@@ -569,7 +561,7 @@ pub fn pr_view_with(program: &str, root: &Path, number: u64) -> Result<PrLive, S
             "number,url,state,isDraft,reviewDecision,statusCheckRollup,headRefName,headRefOid,baseRefName,mergedAt",
         ],
     )?;
-    parse_pr_live(&v).ok_or_else(|| "gh pr view returned no pull request".to_string())
+    parse_pr_live(&v).ok_or_else(crate::gitwork::text::pr_view_empty)
 }
 
 #[cfg(test)]

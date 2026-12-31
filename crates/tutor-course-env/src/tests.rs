@@ -806,6 +806,12 @@ fn the_learners_enterprise_addons_are_mounted_read_only_in_an_odoo_course() {
         "{args}"
     );
     env.odoo = false;
+    // ADR-0023: the grader is told the interface's language (nothing when it is English, its default)
+    assert!(!args.contains("DXTUTOR_LANG"), "{args}");
+    let pt = tutor_text::with(tutor_text::Lang::PtAo, || {
+        run_args(&rt, &env, "n").join(" ")
+    });
+    assert!(pt.contains("-e DXTUTOR_LANG=ptAO"), "{pt}");
     assert!(!run_args(&rt, &env, "n")
         .join(" ")
         .contains("odoo-enterprise"));

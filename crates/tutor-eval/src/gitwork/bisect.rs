@@ -137,7 +137,7 @@ fn commit(root: &Path, rev: &str) -> Result<Commit, String> {
     let t = git(root, &["log", "-1", FORMAT, rev, "--"])?;
     let f: Vec<&str> = t.trim_end().split('\u{1f}').collect();
     let [sha, short, subject, author, time] = f[..] else {
-        return Err(format!("{rev}: not a commit"));
+        return Err(crate::gitwork::text::not_a_commit(rev));
     };
     Ok(Commit {
         sha: sha.into(),
@@ -159,14 +159,14 @@ fn resolve(root: &Path, rev: &str) -> Result<Commit, String> {
             &format!("{rev}^{{commit}}"),
         ],
     )
-    .ok_or_else(|| format!("{rev}: no such commit"))?;
+    .ok_or_else(|| crate::gitwork::text::no_such_commit(rev))?;
     commit(root, &sha)
 }
 
 fn check_test(name: &str) -> Result<&str, String> {
     let n = name.trim();
     if n.starts_with('-') || n.chars().any(char::is_control) {
-        return Err(format!("not a test name: {n:?}"));
+        return Err(crate::gitwork::text::bad_test_name(format_args!("{n:?}")));
     }
     Ok(n)
 }
@@ -201,18 +201,14 @@ fn prepare(root: &Path, setup: &Setup, r: &Request) -> Result<Ready, String> {
     let (good, bad) = (resolve(root, &r.good)?, resolve(root, &r.bad)?);
     let test = check_test(&r.test)?;
     if good.sha == bad.sha {
-        return Err("the good and the bad commit are the same".into());
+        return Err(crate::gitwork::text::same_commits());
     }
-    git(root, &["merge-base", "--is-ancestor", &good.sha, &bad.sha]).map_err(|_| {
-        format!(
-            "{} is not in the history of {}: pick an earlier commit of the same line",
-            good.short, bad.short
-        )
-    })?;
+    git(root, &["merge-base", "--is-ancestor", &good.sha, &bad.sha])
+        .map_err(|_| crate::gitwork::text::not_in_history(&good.short, &bad.short))?;
     let runner = testrun::detect_runners(root)
         .into_iter()
         .find(|x| x.id == r.runner)
-        .ok_or_else(|| format!("no test runner {} in this folder", r.runner))?;
+        .ok_or_else(|| crate::gitwork::text::no_runner(&r.runner))?;
     if !runner.available {
         return Err(runner.reason);
     }
@@ -286,16 +282,13 @@ fn verdict(r: &TestRunReport, one: bool) -> (Verdict, String) {
         return (Verdict::Bad, n);
     }
     if !r.results.iter().any(|c| c.status == TestStatus::Passed) {
-        return (Verdict::Skip, "the test did not run on this commit".into());
+        return (Verdict::Skip, crate::gitwork::text::test_not_run());
     }
     // one test asked for and passed: another target that does not build says nothing about it
     if r.ok || one {
         return (Verdict::Good, String::new());
     }
-    (
-        Verdict::Skip,
-        "the runner failed without a failing test".into(),
-    )
+    (Verdict::Skip, crate::gitwork::text::runner_failed())
 }
 
 /// A search in course: owns the temporary worktree.
@@ -330,12 +323,12 @@ impl Session {
     ) -> Result<Session, String> {
         let ready = prepare(root, setup, r)?;
         if ready.plan.display != expected {
-            return Err("the repository changed since the approval: look at the plan again".into());
+            return Err(crate::gitwork::text::bisect_changed());
         }
         let folder = tempfile::Builder::new()
             .prefix("dxtutor-bisect-")
             .tempdir()
-            .map_err(|e| format!("could not create a temporary folder: {e}"))?;
+            .map_err(|e| crate::gitwork::text::bisect_no_temp(&e))?;
         let top = super::codev::canon(folder.path());
         let pre = trimmed(root, &["rev-parse", "--show-prefix"]).unwrap_or_default();
         let s = Session {
@@ -418,9 +411,7 @@ impl Session {
         let r = self.wt(args);
         let left = self.suspects();
         if left.is_empty() {
-            return Err(r
-                .err()
-                .unwrap_or_else(|| "git bisect has no commit left".into()));
+            return Err(r.err().unwrap_or_else(crate::gitwork::text::bisect_empty));
         }
         let skipped = self.skipped();
         let (kind, over) = if left.len() == 1 {
@@ -454,11 +445,7 @@ impl Session {
             .into_iter()
             .find(|x| x.id == self.request.runner)
         {
-            None => (
-                Verdict::Skip,
-                "this commit does not have that test runner".to_string(),
-                0,
-            ),
+            None => (Verdict::Skip, crate::gitwork::text::commit_no_runner(), 0),
             Some(r) => {
                 let scope = if test.is_empty() {
                     Scope::All

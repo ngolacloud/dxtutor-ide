@@ -49,6 +49,7 @@ pub use diagnostics::*;
 mod resolver;
 pub(crate) use resolver::*;
 mod sessions;
+mod text;
 use sessions::*;
 mod wire;
 use wire::*;
@@ -363,9 +364,9 @@ pub async fn lsp_user_config_save(
     let map = state.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
         if text.len() as u64 > lspconf::MAX_FILE_BYTES {
-            return Err("an override file is at most 512 KiB".to_string());
+            return Err(crate::lsp::text::override_too_big());
         }
-        let path = user_file().ok_or("dxtutor has no config folder here")?;
+        let path = user_file().ok_or_else(crate::lsp::text::no_config_folder)?;
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
@@ -407,15 +408,13 @@ pub async fn lsp_approve_server(
             .registry
             .server(&server)
             .cloned()
-            .ok_or_else(|| format!("no language server `{server}` in this project"))?;
+            .ok_or_else(|| crate::lsp::text::no_server(&server))?;
         let (program, _) = server_cmd(&entry)?;
         let lang = Lang::of(&entry, Some(project.clone()), eff.clone());
         let req = pending_approval(&lang, &program, &project)
-            .ok_or("this language server needs no approval (or it is approved already)")?;
+            .ok_or_else(crate::lsp::text::no_approval_needed)?;
         if req.hash != hash {
-            return Err(
-                "the project's command changed since it was shown — review it again".to_string(),
-            );
+            return Err(crate::lsp::text::project_command_changed());
         }
         crate::board::record_ide_audit(
             &app,

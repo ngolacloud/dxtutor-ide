@@ -751,7 +751,7 @@ fn compile_and_trace(src: &str) -> Result<TraceOutcome> {
     let dir = tempfile::Builder::new()
         .prefix("dxtutor-rtrace-")
         .tempdir()
-        .context("criar directório temporário do traçado Rust")?;
+        .context(crate::text::no_temp_folder())?;
     let root = dir.path();
     scaffold_bin(root, src)?;
 
@@ -760,11 +760,10 @@ fn compile_and_trace(src: &str) -> Result<TraceOutcome> {
     build.args(["build", "--quiet"]).current_dir(root);
     configure_cargo_env(&mut build);
     let b = run_guarded(build, root, "build", CARGO_TIMEOUT, None)
-        .context("compilar o programa instrumentado")?;
+        .context(crate::text::traced_compile())?;
     if b.timed_out {
-        return Ok(TraceOutcome::BuildFailed(format!(
-            "a compilação excedeu o tempo limite ({}s)",
-            CARGO_TIMEOUT.as_secs()
+        return Ok(TraceOutcome::BuildFailed(crate::text::compile_timeout(
+            CARGO_TIMEOUT.as_secs(),
         )));
     }
     if !b.status.map(|s| s.success()).unwrap_or(false) {
@@ -777,7 +776,7 @@ fn compile_and_trace(src: &str) -> Result<TraceOutcome> {
     run.current_dir(root);
     configure_probe_env(&mut run, root);
     let r = run_guarded(run, root, "rtrace", TRACE_RUN_TIMEOUT, Some(PROBE_LIMITS))
-        .with_context(|| format!("correr o binário instrumentado em {}", bin.display()))?;
+        .with_context(|| crate::text::traced_run(bin.display()))?;
 
     let (steps, threads, truncated, stopped_us) = parse_trace(&r.stderr);
 
@@ -818,7 +817,7 @@ fn compile_and_trace_container(src: &str) -> Result<TraceOutcome> {
     let dir = tempfile::Builder::new()
         .prefix("dxtutor-rtrace-")
         .tempdir()
-        .context("criar directório temporário do traçado Rust")?;
+        .context(crate::text::no_temp_folder())?;
     let root = dir.path();
     scaffold_bin(root, src)?;
 
