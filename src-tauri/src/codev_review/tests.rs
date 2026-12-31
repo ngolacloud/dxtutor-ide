@@ -105,7 +105,7 @@ pub(crate) fn all_met() -> Value {
             {"index": 1, "status": "met", "evidence": [{"kind": "file", "ref": "src/pay.rs", "lines": "1"}, {"kind": "output", "ref": "tests", "detail": "ok"}]},
             {"index": 2, "status": "met", "evidence": [{"kind": "test", "ref": "pay::tests::pays"}]}
         ],
-        "security": []
+        "security": [], "findings": []
     })
 }
 
@@ -572,7 +572,7 @@ fn a_reviewer_that_says_not_met_or_unclear_closes_the_gate() {
         verdict_call("v", json!({"overall": "not_met", "summary": "It charges twice.", "criteria": [
             {"index": 1, "status": "not_met", "evidence": [{"kind": "file", "ref": "src/pay.rs", "lines": "1"}], "note": "no idempotency"},
             {"index": 2, "status": "met", "evidence": [{"kind": "test", "ref": "pays"}]}
-        ], "security": []})),
+        ], "security": [], "findings": []})),
         say("ok"),
     ])));
     let s = w.state();
@@ -587,7 +587,7 @@ fn a_reviewer_that_says_not_met_or_unclear_closes_the_gate() {
             json!({"overall": "unclear", "summary": "No test for 2.", "criteria": [
                 {"index": 1, "status": "met", "evidence": [{"kind": "file", "ref": "src/pay.rs"}]},
                 {"index": 2, "status": "unclear", "evidence": [], "note": "nothing runs it"}
-            ], "security": []}),
+            ], "security": [], "findings": []}),
         ),
         say("ok"),
     ])));
@@ -634,13 +634,64 @@ fn a_high_security_finding_of_the_reviewer_closes_the_gate_and_a_forgotten_list_
         .contains("reviewer: security"));
 }
 
+/// R1 (ADR-0021): a high bug closes the gate with every criterion met; a forgotten list and an invented place go back.
+#[test]
+fn a_high_bug_of_the_reviewer_closes_the_gate_and_a_medium_one_only_shows() {
+    let w = World::new();
+    w.approve();
+    let mut forgot = all_met();
+    forgot.as_object_mut().unwrap().remove("findings");
+    let bug = |severity: &str, lines: &str| {
+        let mut v = all_met();
+        v["findings"] = json!([{"severity": severity, "kind": "bug", "file": "src/pay.rs", "lines": lines,
+            "issue": "paying twice charges twice", "scenario": "two clicks: two charges", "fix": "check it is unpaid"}]);
+        v
+    };
+    let model = scripted(vec![
+        verdict_call("v1", forgot),
+        verdict_call("v2", bug("high", "1-99")),
+        verdict_call("v3", bug("high", "1")),
+        say("ok"),
+    ]);
+    let r = w.review(reviewer(model.clone()));
+    assert_eq!(r.state, "reviewed");
+    {
+        let seen = model.seen.lock().unwrap();
+        let back = |i: usize| serde_json::to_string(&seen[i].messages).unwrap();
+        assert!(back(1).contains("input.findings"), "{}", back(1));
+        assert!(back(2).contains("has 3 lines, not 99"), "{}", back(2));
+    }
+    let s = w.state();
+    assert_eq!(
+        (s.gate.reviewer.code.as_str(), s.gate.reviewer.items.clone()),
+        ("defects", vec!["bug src/pay.rs:1".to_string()])
+    );
+    assert!(s.gate.checks.ok && s.gate.functional.ok && !s.gate.ok && s.integrate.is_none());
+    assert!(w
+        .integrate(&gi::integrate_command(w.p(), &r.candidate))
+        .unwrap_err()
+        .contains("reviewer: defects"));
+    // a medium one is kept and shown, and the gate holds
+    w.review(reviewer(scripted(vec![
+        verdict_call("v4", bug("medium", "1")),
+        say("ok"),
+    ])));
+    let s = w.state();
+    assert!(s.gate.ok && s.integrate.is_some(), "{:?}", s.gate);
+    let kept = s.review.unwrap().verdict.unwrap().findings.unwrap();
+    assert_eq!(
+        (kept[0].severity.as_str(), kept[0].scenario.as_str()),
+        ("medium", "two clicks: two charges")
+    );
+}
+
 #[test]
 fn invented_evidence_is_sent_back_and_a_reviewer_with_no_verdict_fails() {
     let w = World::new();
     let ghost = json!({"overall": "met", "summary": "s", "criteria": [
         {"index": 1, "status": "met", "evidence": [{"kind": "file", "ref": "src/ghost.rs"}]},
         {"index": 2, "status": "met", "evidence": [{"kind": "test", "ref": "refunds_twice"}, {"kind": "file", "ref": "src/pay.rs", "lines": "1-99"}]}
-    ], "security": []});
+    ], "security": [], "findings": []});
     let model = scripted(vec![
         verdict_call("v1", ghost),
         verdict_call("v2", all_met()),

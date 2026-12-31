@@ -118,6 +118,34 @@ pub struct SecurityFinding {
     pub fix: String,
 }
 
+/// R1 (ADR-0021): the kinds of a reviewer's finding — a defect, something the change leaves undone, a missing
+/// test, an engineering problem.
+pub const FINDING_KINDS: [&str; 4] = ["bug", "gap", "test", "design"];
+/// R1: the kinds that may be `high`: the ones that fail for someone. A missing test or a design problem alone
+/// never keeps the gate shut.
+pub const BLOCKING_KINDS: [&str; 2] = ["bug", "gap"];
+/// R1: at most this many findings in a verdict (the most serious ones).
+pub const MAX_FINDINGS: usize = 30;
+
+/// R1: what the reviewer found wrong in the change besides the criteria and security, on a file and lines of
+/// the candidate.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewFinding {
+    /// `high` keeps the gate shut (only a [`BLOCKING_KINDS`] one, with its `scenario`)
+    pub severity: String,
+    pub kind: String,
+    pub file: String,
+    /// `12` or `12-30`
+    pub lines: String,
+    pub issue: String,
+    /// how it fails: the input or state, and the wrong result
+    #[serde(default)]
+    pub scenario: String,
+    #[serde(default)]
+    pub fix: String,
+}
+
 /// The reviewer's verdict on a candidate.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -129,9 +157,28 @@ pub struct Verdict {
     /// before S3 have none)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub security: Vec<SecurityFinding>,
+    /// R1: the bugs, gaps and engineering problems the reviewer found (`None`: a verdict kept before R1, when
+    /// nobody looked for them)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub findings: Option<Vec<ReviewFinding>>,
 }
 
 impl Verdict {
+    /// R1: the high findings (`bug src/pay.rs:12-14`): any one keeps the gate shut.
+    pub fn high_findings(&self) -> Vec<String> {
+        self.findings
+            .iter()
+            .flatten()
+            .filter(|f| f.severity == "high")
+            .map(|f| format!("{} {}:{}", f.kind, f.file, f.lines))
+            .collect()
+    }
+
+    /// Something the reviewer found keeps the gate shut, whatever the criteria say.
+    pub fn blocks(&self) -> bool {
+        !self.high_security().is_empty() || !self.high_findings().is_empty()
+    }
+
     /// S3: the high security weaknesses (`A05 src/db.rs:12-14`): any one keeps the gate shut.
     pub fn high_security(&self) -> Vec<String> {
         self.security
@@ -528,6 +575,7 @@ pub fn validate_verdict(
         }
     }
     let security = security_findings(input, evidence_ok, &mut problems);
+    let findings = review_findings(input, evidence_ok, &mut problems);
     if problems.is_empty() {
         let all: Vec<CriterionVerdict> = out.into_iter().flatten().collect();
         let expected = if all.iter().all(|c| c.status == "met") {
@@ -547,6 +595,7 @@ pub fn validate_verdict(
                 summary,
                 criteria: all,
                 security,
+                findings: Some(findings),
             });
         }
     }
@@ -619,6 +668,81 @@ fn security_findings(
             issue,
             fix: text(&f["fix"], 2000),
         });
+    }
+    out
+}
+
+/// R1: the reviewer's `findings` list — required like `security` (`[]` when it found nothing), each with a known
+/// severity and kind, a file and lines of the candidate, what is wrong and, for a `high` one, the scenario in
+/// which it fails: a defect nobody can describe failing does not stop an integration.
+fn review_findings(
+    input: &Value,
+    evidence_ok: &dyn Fn(&Evidence) -> Result<(), String>,
+    problems: &mut Vec<String>,
+) -> Vec<ReviewFinding> {
+    let Some(items) = input["findings"].as_array() else {
+        problems.push(
+            "`findings` is missing: the list of bugs, gaps and engineering problems you found in the change, `[]` when none"
+                .to_string(),
+        );
+        return vec![];
+    };
+    if items.len() > MAX_FINDINGS {
+        problems.push(format!(
+            "`findings` has {}: keep the {MAX_FINDINGS} most serious",
+            items.len()
+        ));
+        return vec![];
+    }
+    let text = |v: &Value, max: usize| -> String {
+        v.as_str().unwrap_or("").trim().chars().take(max).collect()
+    };
+    let mut out = vec![];
+    for (i, f) in items.iter().enumerate() {
+        let n = i + 1;
+        let lines = f["lines"]
+            .as_str()
+            .map(|s| s.trim().to_string())
+            .or_else(|| f["lines"].as_u64().map(|n| n.to_string()))
+            .unwrap_or_default();
+        let found = ReviewFinding {
+            severity: text(&f["severity"], 10),
+            kind: text(&f["kind"], 10),
+            file: text(&f["file"], 500),
+            lines,
+            issue: text(&f["issue"], 2000),
+            scenario: text(&f["scenario"], 2000),
+            fix: text(&f["fix"], 2000),
+        };
+        let wrong = if !SEVERITIES.contains(&found.severity.as_str()) {
+            Some("`severity` is high, medium or low".to_string())
+        } else if !FINDING_KINDS.contains(&found.kind.as_str()) {
+            Some("`kind` is bug, gap, test or design".to_string())
+        } else if found.file.is_empty()
+            || line_range(&found.lines).is_none()
+            || found.issue.is_empty()
+        {
+            Some("it needs `file`, `lines` (`12` or `12-30`) and `issue`".to_string())
+        } else if found.severity == "high" && !BLOCKING_KINDS.contains(&found.kind.as_str()) {
+            Some(format!(
+                "a `{}` finding is medium or low; if it makes something fail, it is a bug or a gap",
+                found.kind
+            ))
+        } else if found.severity == "high" && found.scenario.is_empty() {
+            Some("a high one needs its `scenario`: the input or state, and the wrong result".into())
+        } else {
+            evidence_ok(&Evidence {
+                kind: "file".into(),
+                reference: found.file.clone(),
+                lines: Some(found.lines.clone()),
+                detail: None,
+            })
+            .err()
+        };
+        match wrong {
+            Some(why) => problems.push(format!("finding {n}: {why}")),
+            None => out.push(found),
+        }
     }
     out
 }
@@ -868,6 +992,11 @@ fn reviewer_condition(f: &GateFacts) -> Condition {
     let high = v.high_security();
     if !high.is_empty() {
         return cond(false, "security", high);
+    }
+    // R1: so does a high bug or gap
+    let high = v.high_findings();
+    if !high.is_empty() {
+        return cond(false, "defects", high);
     }
     cond(true, "ok", vec![])
 }

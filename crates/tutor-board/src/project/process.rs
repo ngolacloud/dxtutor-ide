@@ -453,6 +453,9 @@ fn review(f: &Facts) -> Step {
         for s in v.high_security().into_iter().take(5) {
             items.push(item("SECURITY_HIGH", Some(false), s, vec![]));
         }
+        for s in v.high_findings().into_iter().take(5) {
+            items.push(item("DEFECT_HIGH", Some(false), s, vec![]));
+        }
     }
     match &i.functional {
         Some(a) => items.push(item(
@@ -904,6 +907,7 @@ mod tests {
                 note: String::new(),
             }],
             security: vec![],
+            findings: None,
         });
         let cond = |ok: bool, code: &str| Condition {
             ok,
