@@ -6,21 +6,17 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 ## 1. Prontas a começar (por esta ordem)
 
-Do [0021](ADR-0021-equipa-de-codevs.md), a equipa de Co-Devs (a R1, o revisor fino, está no ramo `feat/r1-revisor-fino`):
+As R são do [0021](ADR-0021-equipa-de-codevs.md), a equipa de Co-Devs (a R1, o revisor fino, está no ramo `feat/r1-revisor-fino`);
+as W são do [0022](ADR-0022-workflow-visual-de-agentes.md), o workflow que os agentes seguem:
 
 | Fatia | O quê | Ainda por fazer se |
 |---|---|---|
+| W1 | O id estável da issue e a retoma que não a perde | o `SessionMeta` não guarda a issue |
 | R2 | Os achados graves voltam ao Co-Dev (≤ 2 voltas) e os outros viram issues | `ev_defects` ainda pára e espera por uma pessoa |
 | R3 | O interruptor do revisor, só para humanos, e a revisão de uma pessoa no lugar dele | a porta exige sempre o veredicto do revisor |
 | R4 | O orquestrador da sprint, com o commit delegado e um orçamento | `ACTIONS` do `autonomy.rs` não tem `commit` |
 | R5 | Mensagens entre Co-Devs e sub-agentes que correm testes | o papel `implementer` só tem ferramentas de ficheiros |
 | R6 | O CI e os comentários do PR que o Co-Dev abriu | o `codev_pr` só lê o estado do PR |
-
-Do [0022](ADR-0022-workflow-visual-de-agentes.md), o workflow que os agentes seguem:
-
-| Fatia | O quê | Ainda por fazer se |
-|---|---|---|
-| W1 | O id estável da issue e a retoma que não a perde | o `SessionMeta` não guarda a issue |
 | W6a | A regra que confere que nenhum merge perdeu código | a porta não compara o candidato com as linhas dos dois lados |
 | W3 | Sem issue não há código, também nos agentes da conta | os `acp_*.rs` não passam pela porta guiada |
 | W2 | As ligações entre issues (depois da W1) | o `issue_links` só tem `commit` e `pr` |
