@@ -27,6 +27,7 @@ pub mod breakpoints;
 pub mod claims;
 pub mod deploys;
 pub mod evidence;
+pub mod followup;
 pub mod incidents;
 pub mod insights;
 pub mod integration;
@@ -1160,6 +1161,7 @@ impl ProjectStore {
             None,
             &format!("integrada em {target} ({commit})"),
         )?;
+        followup::clear_rounds(&tx, root, key)?;
         let mut state = issue_row(&tx, root, key)?.state;
         while let Some(next) = STATES
             .iter()
@@ -2435,6 +2437,9 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
             }
             if let Some(b) = &blocked {
                 set("blocked", b)?;
+                if b.is_none() {
+                    followup::clear_rounds(c, root, &key)?;
+                }
                 log(
                     c,
                     root,
@@ -3770,6 +3775,8 @@ pub fn day_of(ms: i64) -> i64 {
     ms.div_euclid(DAY_MS)
 }
 
+#[cfg(test)]
+mod followup_tests;
 #[cfg(test)]
 mod portable_tests;
 #[cfg(test)]

@@ -556,6 +556,32 @@ const MIGRATIONS: &[&str] = &[
         at      INTEGER NOT NULL,
         issues  INTEGER NOT NULL
     );",
+    // 27 — ADR-0021 R2: the reviews that returned an issue to its Co-Dev, with the findings' text (`cleared`: a
+    // person unblocked the issue since, or it was integrated: the rounds start again), and the issue each of the
+    // other findings opened (`words`: the finding's text, normalised — the same finding never opens two).
+    "CREATE TABLE review_returns (
+        id      INTEGER PRIMARY KEY AUTOINCREMENT,
+        root    TEXT NOT NULL,
+        key     TEXT NOT NULL,
+        review  INTEGER NOT NULL,
+        round   INTEGER NOT NULL,
+        text    TEXT NOT NULL,
+        at      INTEGER NOT NULL,
+        cleared INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX idx_review_returns ON review_returns(root, key, id);
+    CREATE TABLE finding_issues (
+        id     INTEGER PRIMARY KEY AUTOINCREMENT,
+        root   TEXT NOT NULL,
+        kind   TEXT NOT NULL,
+        file   TEXT NOT NULL,
+        words  TEXT NOT NULL,
+        issue  TEXT NOT NULL,
+        origin TEXT NOT NULL,
+        review INTEGER NOT NULL,
+        at     INTEGER NOT NULL
+    );
+    CREATE INDEX idx_finding_issues ON finding_issues(root, kind, file);",
 ];
 
 /// The schema version this code expects.
@@ -930,7 +956,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(r, "[]");
-        assert_eq!(SCHEMA_VERSION, 26);
+        assert_eq!(SCHEMA_VERSION, 27);
     }
 
     #[test]

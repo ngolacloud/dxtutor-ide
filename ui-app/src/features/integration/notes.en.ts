@@ -62,6 +62,29 @@ export const INTEGRATION_NOTES_EN: FeatureText = {
       ],
     },
     {
+      key: "integration:return",
+      title: "Return the findings to the Co-Dev, or open issues for them",
+      where: ["\"Review & integrate\" panel › condition 2 › \"Return to the Co-Dev\" and \"Open N issue(s)\""],
+      what:
+        "Gives what the reviewer found somewhere to go. The serious findings go back to the issue's Co-Dev with their text, 2 rounds at most; after that the issue is blocked and waits for a person. Each of the others becomes an issue in the backlog, linked to this one, and the same finding never opens two.",
+      howTo: [
+        "Click \"Return to the Co-Dev\": the issue goes back to In progress. Its open Co-Dev session receives the findings; without a session, the issue starts again with them in its request.",
+        "When the Co-Dev finishes the issue again, commit the work and request another review.",
+        "Click \"Open N issue(s)\" for the findings that do not block. The panel then shows the key of each one.",
+        "If the issue is blocked after the 2 rounds, read the findings, unblock it in Project and decide: the rounds start again.",
+      ],
+      flow: [
+        "`codev_review_return` only accepts the newest review, with the branch where it was reviewed, once per review; it records `review.return` in the audit log before and with the result. The rounds are in `review_returns` (migration 27).",
+        "`project_issue_prompt` adds the findings of the newest review to the issue's request, marked as data.",
+        "`codev_review_open_issues` recognizes a finding by its kind, its file and its words, even reworded (`finding_issues`, migration 27), and links the new issue to this one (`found_in`); it records `review.issues`.",
+      ],
+      limits: [
+        "The new issues are not Ready and have no acceptance criteria: a person decides them.",
+        "A finding whose issue you deleted does not open another.",
+        "Two findings of the same kind in the same file, said with almost the same words, count as one.",
+      ],
+    },
+    {
       key: "integration:risk-accept",
       title: "Read the security analysis and accept a risk",
       where: ["\"Review & integrate\" panel › condition 1 › \"Security analysis of the change\""],
@@ -134,7 +157,7 @@ export const INTEGRATION_NOTES_EN: FeatureText = {
       title: "Delegate to Co-Dev (autonomy)",
       where: ["\"Review & integrate\" panel › \"Autonomy and pull request\" section › \"Delegations\" › \"Delegate\""],
       what:
-        "Lets Co-Dev do one or more of these actions on its own, on one issue or on its whole sprint and for a limited time (7 days at most): request the review when the Co-Dev session finishes the issue; integrate locally when the gate is open; or push the branch and open a pull request when the gate is open (these last two exclude each other). Autonomy never skips the gate and never gives the functional approval: that is always a person's.",
+        "Lets Co-Dev do one or more of these actions on its own, on one issue or on its whole sprint and for a limited time (7 days at most): request the review when the Co-Dev session finishes the issue; return the serious findings to the Co-Dev and open issues for the others; integrate locally when the gate is open; or push the branch and open a pull request when the gate is open (these last two exclude each other). Autonomy never skips the gate and never gives the functional approval: that is always a person's.",
       howTo: [
         "Choose the actions, the scope (this issue, or its sprint) and the validity (8 h, 24 h, 3 days or 7 days) and click \"Delegate\".",
         "The approval dialog shows what is delegated; approve. The delegation appears in the list, with who gave it and when it expires.",
@@ -150,6 +173,7 @@ export const INTEGRATION_NOTES_EN: FeatureText = {
       ],
       tips: [
         "If the session finished but the work is not committed in the worktree, autonomy stops and tells you to commit it; when you commit it in the \"Co-Devs\" strip, it requests the review.",
+        "Returning the findings on its own needs the issue's Co-Dev session open in this window; without it, autonomy stops and tells you. The fix also needs your commit before the next review.",
         "Autonomy never overrides a secret scan finding: integrate yourself, by hand, and give the reason.",
       ],
     },

@@ -27,7 +27,7 @@ use super::integration::Review;
 use super::{audit_insert, err, AuditEntry, FunctionalApproval, ProjectError, ProjectStore};
 
 /// What may be delegated.
-pub const ACTIONS: [&str; 3] = ["review", "integrate", "pr"];
+pub const ACTIONS: [&str; 4] = ["review", "follow", "integrate", "pr"];
 /// What a delegation covers.
 pub const SCOPES: [&str; 2] = ["issue", "sprint"];
 /// The longest a delegation may last (7 days).
@@ -759,6 +759,7 @@ impl ProjectStore {
         Ok(self.conn.query_row(
             "SELECT COUNT(*) FROM autonomy_events WHERE root = ?1 AND at >= ?2 AND (
                  (action = 'review' AND (outcome = 'started' OR code = 'request_failed'))
+              OR (action = 'follow' AND code = 'returned')
               OR (action IN ('integrate', 'pr') AND outcome IN ('ok', 'failed')))",
             params![root, since],
             |r| r.get::<_, i64>(0),

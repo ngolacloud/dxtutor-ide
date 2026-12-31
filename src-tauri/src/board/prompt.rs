@@ -48,6 +48,7 @@ pub fn issue_prompt_from(
         criteria: i.acceptance.iter().map(|c| c.text.clone()).collect(),
         scope: i.scope.clone(),
         previous_failure,
+        returned: st.returned_findings(root, key)?,
         links: issue_links(&p, i, &detail, dir),
         method: Some(methodology(&p, i, now_ms())),
         requirements: issue_requirement_refs(i, Path::new(root)),

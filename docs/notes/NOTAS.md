@@ -7,7 +7,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 ## Índice
 
 - [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 27 acções
-- [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 7 acções
+- [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 8 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 3 acções
 - [Project](#project) — 21 acções
@@ -935,6 +935,7 @@ O trabalho de um Co-Dev só entra no ramo por omissão quando três condições 
 |---|---|
 | [Abrir o painel «Rever e integrar»](#abrir-o-painel-rever-e-integrar) | Faixa «Co-Devs» › botão ⇥ de uma issue com ramo · Project › painel da issue › secção «Integration» › «Review & integrate…» |
 | [Pedir revisão](#pedir-revisao) | Painel «Rever e integrar» › «Request review» |
+| [Devolver os achados ao Co-Dev, ou abrir issues para eles](#devolver-os-achados-ao-co-dev-ou-abrir-issues-para-eles) | Painel «Rever e integrar» › condição 2 › «Return to the Co-Dev» e «Open N issue(s)» |
 | [Ler a análise de segurança e aceitar um risco](#ler-a-analise-de-seguranca-e-aceitar-um-risco) | Painel «Rever e integrar» › condição 1 › «Security analysis of the change» |
 | [Integrar](#integrar) | Painel «Rever e integrar» › «Integrate» |
 | [Abrir um pull request (em vez do merge local)](#abrir-um-pull-request-em-vez-do-merge-local) | Painel «Rever e integrar» › secção «Autonomy and pull request» › «Open a pull request» |
@@ -1000,6 +1001,33 @@ Funde o ramo da issue na ponta actual do ramo por omissão numa worktree tempor�
 - O revisor nunca age sozinho: só corre quando pedes a revisão.
 
 <sub>Cobre: `integration:request`, `integration:cancel`, `integration:detected`</sub>
+
+### Devolver os achados ao Co-Dev, ou abrir issues para eles
+
+**Onde:** Painel «Rever e integrar» › condição 2 › «Return to the Co-Dev» e «Open N issue(s)»
+
+Dá destino ao que o revisor encontrou. Os achados graves voltam ao Co-Dev da issue com o texto deles, no máximo 2 voltas; depois a issue fica bloqueada e espera por uma pessoa. Cada um dos outros vira uma issue no backlog, ligada a esta, e o mesmo achado nunca abre duas.
+
+**Como usar**
+
+1. Clica «Return to the Co-Dev»: a issue volta a «Em curso». A sessão Co-Dev aberta dela recebe os achados; sem sessão, a issue começa outra vez com eles no pedido.
+2. Quando o Co-Dev acabar a issue outra vez, commita o trabalho e pede outra revisão.
+3. Clica «Open N issue(s)» para os achados que não bloqueiam. O painel passa a mostrar a chave de cada uma.
+4. Se a issue ficar bloqueada depois das 2 voltas, lê os achados, desbloqueia-a no Project e decide: as voltas recomeçam.
+
+**Fluxo (por dentro)**
+
+1. `codev_review_return` só aceita a revisão mais recente, com o ramo onde foi revisto, uma vez por revisão; regista `review.return` no registo de auditoria antes e com o resultado. As voltas ficam em `review_returns` (migração 27).
+2. `project_issue_prompt` junta ao pedido da issue os achados da revisão mais recente, marcados como dados.
+3. `codev_review_open_issues` reconhece um achado pelo tipo, pelo ficheiro e pelas palavras, mesmo dito de outra forma (`finding_issues`, migração 27), e liga a issue nova a esta (`found_in`); regista `review.issues`.
+
+**Limites**
+
+- As issues novas não estão Ready e não têm critérios de aceitação: decide-as uma pessoa.
+- Um achado cuja issue apagaste não abre outra.
+- Dois achados do mesmo tipo no mesmo ficheiro, ditos quase com as mesmas palavras, contam como um.
+
+<sub>Cobre: `integration:return`, `integration:issues`</sub>
 
 ### Ler a análise de segurança e aceitar um risco
 
@@ -1085,7 +1113,7 @@ Com a porta aberta (as três condições a valer para as pontas de agora), envia
 
 **Onde:** Painel «Rever e integrar» › secção «Autonomy and pull request» › «Delegations» › «Delegate»
 
-Deixa o Co-Dev fazer sozinho, numa issue ou em toda a sprint dela e por um tempo (no máximo 7 dias), uma ou mais destas acções: pedir a revisão quando a sessão Co-Dev acaba a issue; integrar localmente quando a porta está aberta; ou enviar o ramo e abrir um pull request quando a porta está aberta (estas duas excluem-se). A autonomia nunca salta a porta e nunca dá a aprovação funcional: essa é sempre de uma pessoa.
+Deixa o Co-Dev fazer sozinho, numa issue ou em toda a sprint dela e por um tempo (no máximo 7 dias), uma ou mais destas acções: pedir a revisão quando a sessão Co-Dev acaba a issue; devolver ao Co-Dev os achados graves e abrir issues para os outros; integrar localmente quando a porta está aberta; ou enviar o ramo e abrir um pull request quando a porta está aberta (estas duas excluem-se). A autonomia nunca salta a porta e nunca dá a aprovação funcional: essa é sempre de uma pessoa.
 
 **Como usar**
 
@@ -1105,6 +1133,7 @@ Deixa o Co-Dev fazer sozinho, numa issue ou em toda a sprint dela e por um tempo
 **Dicas**
 
 - Se a sessão acabou mas o trabalho não está commitado na worktree, a autonomia pára («commita-o»); quando o commitares na faixa «Co-Devs», ela pede a revisão.
+- Devolver os achados sozinho precisa da sessão Co-Dev da issue aberta nesta janela; sem ela, a autonomia pára e avisa-te. A correcção também precisa do teu commit antes da revisão seguinte.
 - Um achado do secret scan nunca é ultrapassado pela autonomia: integra tu, à mão, e dá o motivo.
 
 <sub>Cobre: `integration:delegate`, `integration:revoke`, `integration:audit`</sub>

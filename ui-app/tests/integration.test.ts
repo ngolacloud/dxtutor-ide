@@ -337,6 +337,8 @@ function harness(over: Partial<ReviewGateway> = {}, approved = true) {
     acceptRisk: vi.fn(async () => ({ id: 9, key: "k", label: "l", reason: "r", actor: "Rita", at: 1, expires: Date.UTC(2026, 11, 31) })),
     revokeRisk: vi.fn(async () => true),
     integrate: vi.fn(async () => ({ key: "DX-2", target: "main", commit: "c".repeat(40), snapshot: 5, state: "done", session: "S2", worktreeRemoved: false, worktreeKept: [] })),
+    sendBack: vi.fn(async () => ({ key: "DX-2", round: 1, limit: 2, blocked: false, session: "S2", message: "fix it" })),
+    openIssues: vi.fn(async () => [{ finding: "test src/pay.rs:1", key: "DX-9", created: true }]),
     onEvent: vi.fn(async (f) => {
       listeners.push(f);
       return () => undefined;
@@ -354,6 +356,8 @@ function harness(over: Partial<ReviewGateway> = {}, approved = true) {
     detectedTest: () => "cargo test",
     setChecks: vi.fn(async () => undefined),
     closeSession: vi.fn(() => true),
+    tellSession: vi.fn(async () => true),
+    workOn: vi.fn(async () => undefined),
     projectChanged: vi.fn(),
     notify: (m) => notes.push(m),
     copy: (k: IntegrationKey, p) => t(k, p),
@@ -562,5 +566,51 @@ describe("the Project's issue panel", () => {
     expect(withBranch).toContain('data-action="pj-integration"');
     expect(withBranch).toContain("Branch feature/sh-1-cart");
     expect(renderProject(st(project(null)), NOW)).not.toContain('data-action="pj-integration"');
+  });
+});
+
+describe("R2 (ADR-0021): where the findings go", () => {
+  const follow = (over: Record<string, unknown> = {}) => ({ rounds: 0, limit: 2, serious: 1, returned: false, others: [["test src/pay.rs:1", null], ["design src/pay.rs:9", "DX-7"]], ...over });
+  const show = (followUp: unknown): HTMLElement => {
+    document.body.innerHTML = renderPanel(t, { key: "DX-2", state: state({ followUp }), error: null, stage: null, busy: false, detected: null });
+    return document.body;
+  };
+
+  it("offers to return the serious ones, says the round, and to open only the issues that are missing", () => {
+    const el = show(follow());
+    const back = el.querySelector('[data-action="integration:return"]')!;
+    expect(back.getAttribute("title")).toContain("round 1 of 2");
+    expect(el.querySelector('[data-action="integration:issues"]')!.textContent).toBe("Open 1 issue(s)");
+    expect(el.textContent).toContain("Issues of the findings: DX-7");
+    // the last round is used: the button says that it blocks
+    expect(show(follow({ rounds: 2 })).querySelector('[data-action="integration:return"]')!.getAttribute("title")).toContain("blocked");
+  });
+
+  it("already returned, or an answer that does not say: no button", () => {
+    expect(show(follow({ returned: true, rounds: 1 })).querySelector('[data-action="integration:return"]')).toBeNull();
+    expect(show(follow({ returned: undefined })).querySelector('[data-action="integration:return"]')).toBeNull();
+    expect(show(null).querySelector(".ig-follow")).toBeNull();
+  });
+
+  it("the open session gets the findings; without one the issue starts again; blocked, neither", async () => {
+    const h = harness();
+    await h.svc.sendBack("DX-2");
+    expect(h.deps.tellSession).toHaveBeenCalledWith("S2", "fix it");
+    expect(h.deps.workOn).not.toHaveBeenCalled();
+    const none = harness({ sendBack: vi.fn(async () => ({ key: "DX-2", round: 1, limit: 2, blocked: false, session: null, message: "fix it" })) });
+    await none.svc.sendBack("DX-2");
+    expect(none.deps.workOn).toHaveBeenCalledWith("DX-2");
+    const stop = harness({ sendBack: vi.fn(async () => ({ key: "DX-2", round: 3, limit: 2, blocked: true, session: "S2", message: null })) });
+    await stop.svc.sendBack("DX-2");
+    expect(stop.deps.tellSession).not.toHaveBeenCalled();
+    expect(stop.deps.workOn).not.toHaveBeenCalled();
+    expect(stop.notes.join()).toContain("DX-2 is blocked");
+  });
+
+  it("says which issues it opened", async () => {
+    const h = harness();
+    await h.svc.openIssues("DX-2");
+    expect(h.notes).toContain("Opened DX-9.");
+    expect(h.deps.projectChanged).toHaveBeenCalled();
   });
 });
