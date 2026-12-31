@@ -5,6 +5,7 @@
 //! by the architect too: its status line becomes `accepted` and who approved it is written under
 //! it. Then the IDE proposes the architect's commit of exactly those files.
 
+use crate::board::text;
 use std::path::Path;
 use std::process::Command;
 
@@ -45,17 +46,9 @@ const ARCHITECT: &[&str] = &["architect"];
 fn who_may(root: &Path) -> (bool, String) {
     let may = crate::roles::require(root, ARCHITECT, "").is_ok();
     match crate::roles::has_people(root) {
-        false => (
-            true,
-            "No people in .dxtutor/team.json: anyone here may change the rules (advisory — the \
-             real guard is CODEOWNERS on the git server)."
-                .into(),
-        ),
+        false => (true, text::anyone_may_change_rules()),
         true if may => (true, String::new()),
-        true => (
-            false,
-            "Only the architect changes the rules and accepts ADRs (.dxtutor/team.json).".into(),
-        ),
+        true => (false, text::only_the_architect()),
     }
 }
 
@@ -111,7 +104,7 @@ fn normalize(mut r: Rules) -> Rules {
 
 /// Writes the rules (the architect only; refused with every problem when they do not hold).
 pub fn save(root: &Path, rules: Rules) -> Result<RulesDoc, String> {
-    crate::roles::require(root, ARCHITECT, "alterar as regras do arquitecto")?;
+    crate::roles::require(root, ARCHITECT, &text::act_change_rules())?;
     let rules = normalize(rules);
     let problems = conformance::validate(&rules);
     if !problems.is_empty() {
@@ -208,15 +201,13 @@ fn is_template(rel: &str) -> bool {
 /// template, inside it.
 fn architect_file(rel: &str) -> Result<(), String> {
     if rel.split(['/', '\\']).any(|s| s == "..") || rel.starts_with('/') {
-        return Err(format!("{rel}: fora da pasta do projecto"));
+        return Err(text::outside_project(rel));
     }
     if rel == RULES_FILE || (crate::roles::is_adr(rel) && rel.ends_with(".md")) || is_template(rel)
     {
         Ok(())
     } else {
-        Err(format!(
-            "{rel}: não é o ficheiro de regras, um ADR nem um template de prompt"
-        ))
+        Err(text::not_architects(rel))
     }
 }
 
@@ -224,9 +215,9 @@ fn architect_file(rel: &str) -> Result<(), String> {
 pub fn accept_adr(root: &Path, rel: &str) -> Result<Adr, String> {
     architect_file(rel)?;
     if !crate::roles::is_adr(rel) {
-        return Err(format!("{rel}: não é um ADR"));
+        return Err(text::not_an_adr(rel));
     }
-    crate::roles::require(root, ARCHITECT, "aceitar um ADR")?;
+    crate::roles::require(root, ARCHITECT, &text::act_accept_adr())?;
     let path = root.join(rel);
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{rel}: {e}"))?;
     let adr = parse_adr(rel, &text);
@@ -235,16 +226,12 @@ pub fn accept_adr(root: &Path, rel: &str) -> Result<Adr, String> {
     }
     let name = git_config(root, "user.name");
     let email = git_config(root, "user.email");
-    let who =
-        match (name.is_empty(), email.is_empty()) {
-            (false, false) => format!("{name} <{email}>"),
-            (false, true) => name,
-            (true, false) => email,
-            (true, true) => return Err(
-                "sem identidade git (git config user.name): quem aceita o ADR fica escrito nele"
-                    .into(),
-            ),
-        };
+    let who = match (name.is_empty(), email.is_empty()) {
+        (false, false) => format!("{name} <{email}>"),
+        (false, true) => name,
+        (true, false) => email,
+        (true, true) => return Err(text::adr_needs_identity()),
+    };
     let next = conformance::accept_adr_text(&text, &who, &today());
     std::fs::write(&path, &next).map_err(|e| format!("{rel}: {e}"))?;
     Ok(parse_adr(rel, &next))
@@ -256,22 +243,22 @@ pub fn accept_adr(root: &Path, rel: &str) -> Result<Adr, String> {
 /// commit's short hash.
 pub fn commit(root: &Path, paths: &[String], message: &str) -> Result<String, String> {
     if paths.is_empty() {
-        return Err("nada para commitar".into());
+        return Err(text::nothing_to_commit());
     }
     for p in paths {
         architect_file(p)?;
     }
     if message.trim().is_empty() {
-        return Err("a mensagem do commit está vazia".into());
+        return Err(text::empty_commit_message());
     }
     if paths.iter().all(|p| is_template(p)) {
         crate::roles::require(
             root,
             &["architect", "tech_lead"],
-            "commitar o template de prompt",
+            &text::act_commit_template(),
         )?;
     } else {
-        crate::roles::require(root, ARCHITECT, "commitar as regras e os ADR")?;
+        crate::roles::require(root, ARCHITECT, &text::act_commit_rules())?;
     }
     tutor_eval::git::require_identity(root)?;
     let run = |args: &[&str]| -> Result<String, String> {
@@ -280,7 +267,7 @@ pub fn commit(root: &Path, paths: &[String], message: &str) -> Result<String, St
             .arg(root)
             .args(args)
             .output()
-            .map_err(|e| format!("could not start git: {e}"))?;
+            .map_err(text::git_not_started)?;
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
         } else {
@@ -376,12 +363,12 @@ mod tests {
         bad.layers[1].may_use = Some(vec!["infra".into()]);
         assert!(save(d.path(), bad)
             .unwrap_err()
-            .contains("«infra», which is not a layer"));
+            .contains("\"infra\", which is not a layer"));
         // a developer at the keyboard cannot change them
         git(d.path(), &["config", "user.email", "rui@x.pt"]);
         let doc = load(d.path());
         assert!(!doc.can_edit && doc.note.contains("Only the architect"));
-        assert!(save(d.path(), layers()).unwrap_err().contains("Arquitecto"));
+        assert!(save(d.path(), layers()).unwrap_err().contains("Architect"));
         // a broken file is reported, and the form starts empty
         std::fs::write(d.path().join(RULES_FILE), "layers = 3").unwrap();
         let doc = load(d.path());
@@ -418,9 +405,7 @@ mod tests {
         assert_eq!(list[1].title, "ADR-0007 — Queue");
         team(d.path());
         let rel = "docs/architecture/ADR-0007-queue.md";
-        assert!(accept_adr(d.path(), rel)
-            .unwrap_err()
-            .contains("Arquitecto"));
+        assert!(accept_adr(d.path(), rel).unwrap_err().contains("Architect"));
         git(d.path(), &["config", "user.email", "ana@x.pt"]);
         let a = accept_adr(d.path(), rel).unwrap();
         assert!(a.accepted && a.status == "accepted");
@@ -432,10 +417,10 @@ mod tests {
         assert_eq!(std::fs::read_to_string(d.path().join(rel)).unwrap(), text);
         assert!(accept_adr(d.path(), "docs/architecture/ARCHITECTURE.md")
             .unwrap_err()
-            .contains("não é"));
+            .contains("not the rules file"));
         assert!(accept_adr(d.path(), "../x/docs/adr/1.md")
             .unwrap_err()
-            .contains("fora"));
+            .contains("outside the project"));
     }
 
     #[test]
@@ -466,17 +451,17 @@ mod tests {
         );
         assert!(commit(d.path(), &["src/lib.rs".into()], "x")
             .unwrap_err()
-            .contains("não é"));
+            .contains("not the rules file"));
         assert!(accept_adr(d.path(), ".dxtutor/prompts/issue.en.md")
             .unwrap_err()
-            .contains("não é um ADR"));
+            .contains("not an ADR"));
         assert!(commit(d.path(), &[RULES_FILE.into()], " ")
             .unwrap_err()
-            .contains("vazia"));
+            .contains("is empty"));
         git(d.path(), &["config", "user.email", "rui@x.pt"]);
         assert!(commit(d.path(), &[RULES_FILE.into()], "x")
             .unwrap_err()
-            .contains("Arquitecto"));
+            .contains("Architect"));
     }
 
     #[test]
@@ -512,7 +497,7 @@ mod tests {
         std::fs::write(d.path().join(&t), "# Role v2\n").unwrap();
         assert!(commit(d.path(), &[t.clone(), RULES_FILE.into()], "x")
             .unwrap_err()
-            .contains("Arquitecto"));
+            .contains("Architect"));
         // a developer: neither
         git(d.path(), &["config", "user.email", "rui@x.pt"]);
         assert!(commit(d.path(), std::slice::from_ref(&t), "x")
@@ -521,6 +506,6 @@ mod tests {
         // only `.dxtutor/prompts/*.md`
         assert!(commit(d.path(), &[".dxtutor/team.json".into()], "x")
             .unwrap_err()
-            .contains("não é"));
+            .contains("not the rules file"));
     }
 }

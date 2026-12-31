@@ -30,10 +30,10 @@ describe("the criteria with Co-Dev's answers", () => {
     expect(gwtSteps("123 is one token")).toBeNull();
   });
 
-  it("says what is missing in the interface's language, and shows an unknown phrase as it came", () => {
-    expect(missingText("âmbito de ficheiros")).toBe("The files Co-Dev may change");
-    expect(missingText("dependência P-7 em Done")).toBe("P-7 must be done first");
-    expect(missingText("outra coisa")).toBe("outra coisa");
+  it("says what is missing in the interface's language, and shows the store's sentence for an unknown code", () => {
+    expect(missingText({ code: "scope", what: "", text: "file scope" })).toBe("The files Co-Dev may change");
+    expect(missingText({ code: "dep", what: "P-7", text: "dependency P-7 Done" })).toBe("P-7 must be done first");
+    expect(missingText({ code: "toString", what: "", text: "something new" })).toBe("something new");
   });
 });
 

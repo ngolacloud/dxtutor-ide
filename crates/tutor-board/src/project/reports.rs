@@ -12,7 +12,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
 use super::insights::{self, Insight, Withheld};
-use super::{day_of, ProjectError, DAY_MS, STATES};
+use super::{day_of, said, ProjectError, DAY_MS, STATES};
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -366,7 +366,7 @@ fn open_points(s: &Snapshot) -> u32 {
 pub fn compute(c: &Connection, root: &str, now: i64) -> Result<Reports, ProjectError> {
     let mut hist: BTreeMap<String, Hist> = BTreeMap::new();
     let mut st = c.prepare(
-        "SELECT key, at, kind, to_state, note FROM activity WHERE root = ?1 ORDER BY at, id",
+        "SELECT key, at, kind, to_state, note, said FROM activity WHERE root = ?1 ORDER BY at, id",
     )?;
     let rows = st.query_map(params![root], |r| {
         Ok((
@@ -375,10 +375,11 @@ pub fn compute(c: &Connection, root: &str, now: i64) -> Result<Reports, ProjectE
             r.get::<_, String>(2)?,
             r.get::<_, Option<String>>(3)?,
             r.get::<_, String>(4)?,
+            r.get::<_, Option<String>>(5)?,
         ))
     })?;
     for r in rows {
-        let (key, at, kind, to, note) = r?;
+        let (key, at, kind, to, note, said) = r?;
         let h = hist.entry(key).or_insert(Hist {
             created: at,
             moves: vec![],
@@ -403,7 +404,7 @@ pub fn compute(c: &Connection, root: &str, now: i64) -> Result<Reports, ProjectE
             }
             "tests" => {
                 h.test_runs += 1;
-                if note.starts_with("os testes falharam") {
+                if said::failed_tests(&said::read(said.as_deref()), &note).is_some() {
                     h.test_failures += 1;
                 }
             }

@@ -196,6 +196,36 @@ export interface ReviewState {
   integrate: string | null;
   uncommitted: string[];
   session: string | null;
+  /** R2: o que os achados da revisão ainda pedem (`null`: sem veredicto) */
+  followUp: FollowUp | null;
+}
+
+/** R2 (ADR-0021): o destino dos achados do revisor. */
+export interface FollowUp {
+  /** as voltas ao Co-Dev desde que uma pessoa desbloqueou a issue pela última vez, e o máximo */
+  rounds: number;
+  limit: number;
+  /** quantos achados graves tem esta revisão, e se já voltaram ao Co-Dev */
+  serious: number;
+  returned: boolean;
+  /** os outros achados e a issue de cada um (`null`: por abrir) */
+  others: Array<{ finding: string; key: string | null }>;
+}
+
+/** O que o backend fez com uma devolução: `message` é o que a sessão aberta (`session`) recebe. */
+export interface SentBack {
+  key: string;
+  round: number;
+  limit: number;
+  blocked: boolean;
+  session: string | null;
+  message: string | null;
+}
+
+export interface FindingIssue {
+  finding: string;
+  key: string;
+  created: boolean;
 }
 
 export interface Integrated {
@@ -379,8 +409,29 @@ export function parseState(v: unknown): ReviewState | null {
     integrate: strOr(o.integrate),
     uncommitted: strs(o.uncommitted),
     session: strOr(o.session),
+    followUp: parseFollowUp(o.followUp),
   };
 }
+
+function parseFollowUp(v: unknown): FollowUp | null {
+  const o = obj(v);
+  if (!o) return null;
+  const others = list(o.others, (x) => (Array.isArray(x) && typeof x[0] === "string" ? { finding: x[0], key: strOr(x[1]) } : null));
+  // sem um «não» explícito, conta como já devolvida: o painel nunca oferece mais do que o backend
+  return { rounds: num(o.rounds), limit: num(o.limit), serious: num(o.serious), returned: o.returned !== false, others };
+}
+
+export function parseSentBack(v: unknown): SentBack | null {
+  const o = obj(v);
+  if (!o || !str(o.key) || typeof o.round !== "number") return null;
+  return { key: str(o.key), round: o.round, limit: num(o.limit), blocked: o.blocked === true, session: strOr(o.session), message: strOr(o.message) };
+}
+
+export const parseFindingIssues = (v: unknown): FindingIssue[] =>
+  list(v, (x) => {
+    const o = obj(x);
+    return o && str(o.key) ? { finding: str(o.finding), key: str(o.key), created: o.created === true } : null;
+  });
 
 export function parseIntegrated(v: unknown): Integrated | null {
   const o = obj(v);

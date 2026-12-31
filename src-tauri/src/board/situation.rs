@@ -285,7 +285,7 @@ mod tests {
         assert_eq!(s.matches("do plano").count(), 1, "{s}");
         assert_eq!(s.matches("src/pay.rs").count(), 1, "{s}");
         assert!(
-            s.contains("Última corrida de testes: os testes falharam: 1 failed"),
+            s.contains("Última corrida de testes: the tests failed: 1 failed"),
             "{s}"
         );
         assert!(

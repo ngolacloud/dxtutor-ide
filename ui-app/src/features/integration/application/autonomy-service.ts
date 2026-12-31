@@ -30,7 +30,7 @@ export interface AutonomyStop {
 /** Paragens que não pedem nada a ninguém: a pessoa pausou, já se reviu, uma revisão corre. */
 const QUIET_STOPS = new Set(["paused", "already_reviewed", "running"]);
 
-const ACTION_KEY: Record<Action, AutonomyKey> = { review: "act_review", integrate: "act_integrate", pr: "act_pr" };
+const ACTION_KEY: Record<Action, AutonomyKey> = { review: "act_review", follow: "act_follow", integrate: "act_integrate", pr: "act_pr" };
 
 export function makeAutonomyService(deps: AutonomyDeps) {
   const overviews = new Map<string, Overview>();
@@ -76,11 +76,25 @@ export function makeAutonomyService(deps: AutonomyDeps) {
         // o último passo de cada issue: parado ou falhado espera por uma pessoa; um passo bem feito tira-o
         const e = n.event;
         if ((e.outcome === "stopped" || e.outcome === "failed") && !QUIET_STOPS.has(e.code)) stops.set(ref, { ref, label: refLabel(ref), code: e.code, text: eventText(e.code), at: e.at || Date.now() });
-        else if (e.outcome === "ok") stops.delete(ref);
+        // abrir issues dos achados leves não resolve o que parou a revisão
+        else if (e.outcome === "ok" && e.code !== "issues_opened") stops.delete(ref);
         changed();
         if (n.integrated) {
           if (n.session) deps.closeSession(n.session);
           deps.projectChanged();
+        }
+        if (e.action === "follow") deps.projectChanged();
+        const back = n.returned;
+        if (back?.message) {
+          // R2: a sessão aberta recebe os achados; sem ela nada começa sozinho, espera por uma pessoa
+          const told = back.session ? deps.tellSession(back.session, back.message) : Promise.resolve(false);
+          void told.catch(() => false).then((ok) => {
+            if (ok) return;
+            const text = deps.copy("ev_returned_no_session");
+            stops.set(ref, { ref, label: refLabel(ref), code: "returned_no_session", text, at: e.at || Date.now() });
+            deps.notify(deps.copy("notice", { key: refLabel(ref), text }));
+            changed();
+          });
         }
         deps.reviewChanged(ref);
         if (overviews.has(ref)) void refresh(ref);

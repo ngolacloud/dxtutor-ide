@@ -868,6 +868,7 @@ services.codevReview = {
     codevSessions.close(slot.id);
     return true;
   },
+  tellSession: (session, message) => codevSessions.tell(session, message),
 };
 
 /* ADR-0017 D2: na app desktop sem pasta aberta, o Co-Dev cria e abre a pasta do projecto sozinho e a conversa continua

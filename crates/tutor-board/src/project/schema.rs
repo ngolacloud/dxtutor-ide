@@ -556,7 +556,36 @@ const MIGRATIONS: &[&str] = &[
         at      INTEGER NOT NULL,
         issues  INTEGER NOT NULL
     );",
-    // 27 — ADR-0022 W1: the issue's stable id (`project::uid`), and the id of the issue each audit row is about (the
+    // 27 — ADR-0023 T4: what the activity says, as codes and parameters (JSON, `said::Said`); the note keeps the
+    // sentence in English. `NULL`: plain text, and the rows that exist, which stay as they were written.
+    "ALTER TABLE activity ADD COLUMN said TEXT;",
+    // 28 — ADR-0021 R2: the reviews that returned an issue to its Co-Dev, with the findings' text (`cleared`: a
+    // person unblocked the issue since, or it was integrated: the rounds start again), and the issue each of the
+    // other findings opened (`words`: the finding's text, normalised — the same finding never opens two).
+    "CREATE TABLE review_returns (
+        id      INTEGER PRIMARY KEY AUTOINCREMENT,
+        root    TEXT NOT NULL,
+        key     TEXT NOT NULL,
+        review  INTEGER NOT NULL,
+        round   INTEGER NOT NULL,
+        text    TEXT NOT NULL,
+        at      INTEGER NOT NULL,
+        cleared INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX idx_review_returns ON review_returns(root, key, id);
+    CREATE TABLE finding_issues (
+        id     INTEGER PRIMARY KEY AUTOINCREMENT,
+        root   TEXT NOT NULL,
+        kind   TEXT NOT NULL,
+        file   TEXT NOT NULL,
+        words  TEXT NOT NULL,
+        issue  TEXT NOT NULL,
+        origin TEXT NOT NULL,
+        review INTEGER NOT NULL,
+        at     INTEGER NOT NULL
+    );
+    CREATE INDEX idx_finding_issues ON finding_issues(root, kind, file);",
+    // 29 — ADR-0022 W1: the issue's stable id (`project::uid`), and the id of the issue each audit row is about (the
     // key is a counter of this store: another machine's may give the same one to another issue). The issues that
     // exist get theirs in Rust, right after ([`UID_VERSION`]); the audit rows of before keep none.
     "ALTER TABLE issues ADD COLUMN uid TEXT NOT NULL DEFAULT '';
@@ -564,7 +593,7 @@ const MIGRATIONS: &[&str] = &[
 ];
 
 /// The migration that adds `issues.uid`: the issues of before get theirs in the same transaction.
-const UID_VERSION: u32 = 27;
+const UID_VERSION: u32 = 29;
 
 /// The schema version this code expects.
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -941,7 +970,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(r, "[]");
-        assert_eq!(SCHEMA_VERSION, 27);
+        assert_eq!(SCHEMA_VERSION, 29);
     }
 
     #[test]
@@ -996,15 +1025,15 @@ mod tests {
         }
     }
 
-    /// Migration 27: every issue of before gets an id — the same on another machine with the same issue — and the
+    /// Migration 29: every issue of before gets an id — the same on another machine with the same issue — and the
     /// audit rows of before keep none.
     #[test]
-    fn migration_27_gives_the_issues_of_before_a_stable_id() {
+    fn migration_29_gives_the_issues_of_before_a_stable_id() {
         let base = |root: &str| {
             let mut c = Connection::open_in_memory().unwrap();
             c.execute_batch("CREATE TABLE schema_version (version INTEGER NOT NULL)")
                 .unwrap();
-            for (i, sql) in MIGRATIONS.iter().take(26).enumerate() {
+            for (i, sql) in MIGRATIONS.iter().take(28).enumerate() {
                 c.execute_batch(sql).unwrap();
                 c.execute(
                     "INSERT INTO schema_version (version) VALUES (?1)",

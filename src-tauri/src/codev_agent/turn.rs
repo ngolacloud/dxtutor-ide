@@ -115,7 +115,7 @@ pub fn send_with_images(
             match issue {
                 Some(i) if !i.missing.is_empty() => {
                     (*on_event)(AgentEvent::Notice {
-                        text: text::not_ready(k, i.missing.join("; ")),
+                        text: text::not_ready(k, tutor_board::project::lack::listed(&i.missing)),
                     });
                     o = None;
                 }

@@ -7,19 +7,13 @@
 //! - nothing can start but work is open: what waits, and on whom (Review and Acceptance are the human's);
 //! - every issue Done: the project is finished, and Co-Dev says so instead of inventing more work.
 
+use super::lack::{listed, Lack};
 use super::{Issue, Project};
 
-/// What `missing` says while the person has not approved the issue Ready: `project.start` asks it — their yes is
-/// that approval (the owner's decision of 2026-12-22: one yes, after reading the story).
-pub const HUMAN_READY: &str = "aprovação humana (Ready)";
-
-/// What `i` lacks to start, the person's approval apart (their yes to `project.start` gives it).
-pub fn missing_but_the_yes(i: &Issue) -> Vec<&str> {
-    i.missing
-        .iter()
-        .map(String::as_str)
-        .filter(|m| *m != HUMAN_READY)
-        .collect()
+/// What `i` lacks to start, the person's approval apart: `project.start` asks it, and their yes is that approval (the
+/// owner's decision of 2026-12-22: one yes, after reading the story).
+pub fn missing_but_the_yes(i: &Issue) -> Vec<&Lack> {
+    i.missing.iter().filter(|m| **m != Lack::Approval).collect()
 }
 
 /// The answer of [`next`].
@@ -80,7 +74,7 @@ fn held_by(p: &Project, i: &Issue) -> Option<String> {
     }
     let missing = missing_but_the_yes(i);
     if !missing.is_empty() {
-        return Some(format!("not Ready: {}", missing.join("; ")));
+        return Some(format!("not Ready: {}", listed(missing)));
     }
     None
 }
@@ -265,7 +259,7 @@ mod tests {
         let mut b = issue("P-3", "todo", "high", 1.0);
         b.blocked = Some("needs the API key".into());
         let mut c = issue("P-4", "todo", "high", 2.0);
-        c.missing = vec!["acceptance criteria".into(), HUMAN_READY.into()];
+        c.missing = vec![Lack::Criteria, Lack::Approval];
         let r = issue("P-1", "review", "high", 3.0);
         let p = project(vec![a, b, c, r]);
         match next(&p) {
@@ -291,7 +285,7 @@ mod tests {
     #[test]
     fn an_issue_that_only_lacks_the_persons_yes_can_start_project_start_asks_it() {
         let mut a = issue("P-2", "todo", "high", 0.0);
-        a.missing = vec![HUMAN_READY.into()];
+        a.missing = vec![Lack::Approval];
         let p = project(vec![issue("P-1", "done", "high", 0.0), a]);
         assert_eq!(next(&p), Next::Start(&p.issues[1]));
     }
