@@ -21,6 +21,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 flate2 = "1"
 tutor-core = { path = "../tutor-core" }
+tutor-text = { path = "../tutor-text" }
 # Learn P2b: the tool evaluator reads the learner's YAML (maintained fork of serde_yaml 0.9, the
 # same crate the Delonix Engine uses)
 serde_norway = "0.9"

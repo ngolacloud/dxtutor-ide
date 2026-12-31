@@ -131,9 +131,6 @@ impl Wires {
     }
 }
 
-/// What a run that only reads answers a write or a permission (the agent and the audit read it).
-pub const ONLY_READS: &str = "o revisor independente só lê: não muda ficheiros nem corre comandos";
-
 /// A write waiting for the person: its blocks and where the decision goes.
 type Waiting = (Vec<String>, mpsc::Sender<Decision>);
 
@@ -322,8 +319,8 @@ impl RunHost {
         let allowed = row.allowed;
         let logged = (self.log)(&Decided::Permission(row));
         match logged {
-            _ if !allowed => Err("recusado".into()),
-            Err(e) => Err(format!("a auditoria não registou a decisão: {e}")),
+            _ if !allowed => Err(crate::agents::text::refused()),
+            Err(e) => Err(crate::board::text::audit_failed(&e)),
             Ok(()) => Ok(()),
         }
     }
@@ -418,11 +415,11 @@ impl RunHost {
                 accepted: 0,
                 rejected: hunks.len(),
                 outcome: "denied",
-                reason: Some(ONLY_READS.into()),
+                reason: Some(crate::agents::text::only_reads()),
                 cancelled: false,
             };
             let _ = (self.log)(&Decided::Review(row));
-            return Decision::Deny(DeniedBy::Rule, ONLY_READS.into());
+            return Decision::Deny(DeniedBy::Rule, crate::agents::text::only_reads());
         }
         let (tx, rx) = mpsc::channel();
         self.hunks
@@ -512,7 +509,13 @@ impl RunHost {
                 _ => {}
             }
         } else if let Some(b) = before {
-            self.shell_ended(title.as_deref().unwrap_or("a shell command"), &b, "command");
+            self.shell_ended(
+                title
+                    .as_deref()
+                    .unwrap_or(&crate::agents::text::a_shell_command()),
+                &b,
+                "command",
+            );
         }
     }
 
@@ -526,7 +529,7 @@ impl RunHost {
 
     /// The reason a review of the agent's own change shows.
     fn wants(&self, rel: &str) -> String {
-        format!("{} (ACP) quer mudar {rel}", self.label)
+        crate::agents::text::wants_to_change(&self.label, rel)
     }
 
     /// An `execute` or `edit` call was announced or asks permission (`asks`): the working tree is captured before it
@@ -579,8 +582,8 @@ impl RunHost {
                 continue;
             }
             let reason = match by {
-                "edit" => format!("{} (ACP) mudou {path} sem perguntar ({title})", self.label),
-                _ => format!("{} (ACP) mudou {path} pela shell ({title})", self.label),
+                "edit" => crate::agents::text::changed_unasked(&self.label, &path, title),
+                _ => crate::agents::text::changed_by_shell(&self.label, &path, title),
             };
             let out = self.writes.write(
                 &abs.display().to_string(),
@@ -723,9 +726,9 @@ impl RunHost {
         let mut map = self.hunks.lock().unwrap();
         let (hunks, _) = map
             .get(call)
-            .ok_or_else(|| format!("no change waiting for review with the id {call}"))?;
+            .ok_or_else(|| crate::agents::text::no_change_waiting(call))?;
         if let Some(d) = decisions.iter().find(|d| !hunks.contains(&d.hunk)) {
-            return Err(format!("unknown block in this review: {}", d.hunk));
+            return Err(crate::agents::text::unknown_block(&d.hunk));
         }
         let mut accepted = vec![];
         let mut rejected = vec![];
@@ -748,7 +751,7 @@ impl RunHost {
             rejected,
             provisional: false,
         })
-        .map_err(|_| "the agent no longer waits for this decision".to_string())
+        .map_err(|_| crate::agents::text::decision_late())
     }
 
     /// The person answered a permission request (`None`: refused / dismissed).
@@ -758,9 +761,9 @@ impl RunHost {
             .lock()
             .unwrap()
             .remove(request)
-            .ok_or_else(|| format!("no permission request waiting with the id {request}"))?;
+            .ok_or_else(|| crate::agents::text::no_request_waiting(request))?;
         tx.send(option)
-            .map_err(|_| "the agent no longer waits for this answer".to_string())
+            .map_err(|_| crate::agents::text::answer_late())
     }
 
     /// Refuses everything still waiting (the run stops).
@@ -873,11 +876,11 @@ impl Host for RunHost {
                 accepted: 0,
                 rejected: 1,
                 outcome: "denied",
-                reason: Some(ONLY_READS.into()),
+                reason: Some(crate::agents::text::only_reads()),
                 cancelled: false,
             };
             let _ = (self.log)(&Decided::Review(row));
-            return Err(ONLY_READS.into());
+            return Err(crate::agents::text::only_reads());
         }
         let why = self.prose.lock().unwrap().why();
         let out = self.writes.write(
@@ -1181,11 +1184,9 @@ pub struct RefusedOption {
 /// The exact command line of the agent's ACP entry point (as the approval shows it).
 pub fn command_line(agent: &str, path: &str) -> Result<(PathBuf, Vec<String>, String), String> {
     let s = crate::agents::spec(agent)?;
-    let a = s
-        .acp
-        .ok_or_else(|| format!("{} does not speak the Agent Client Protocol", s.label))?;
+    let a = s.acp.ok_or_else(|| crate::agents::text::no_acp(s.label))?;
     let program = crate::agents::find_on(path, a.program)
-        .ok_or_else(|| format!("{} is not installed: {}", a.program, a.install))?;
+        .ok_or_else(|| crate::agents::text::not_installed(a.program, a.install))?;
     let args: Vec<String> = a.args.iter().map(|x| x.to_string()).collect();
     let shown = std::iter::once(program.display().to_string())
         .chain(args.iter().cloned())
@@ -1206,7 +1207,7 @@ pub fn start_with(
     mut mcp: Vec<tutor_agent::acp::McpStdio>,
 ) -> Result<Started, String> {
     if !root.is_absolute() || !root.is_dir() {
-        return Err(format!("not a folder: {}", root.display()));
+        return Err(crate::agents::text::not_a_folder(root.display()));
     }
     let root = root
         .canonicalize()
@@ -1220,7 +1221,7 @@ pub fn start_with(
         // two programs on one conversation would write over each other
         let open = |r: &Arc<Run>| r.agent == agent && &r.session == s;
         if RUNS.lock().unwrap().values().any(open) {
-            return Err("esta conversa já está aberta noutro painel".into());
+            return Err(crate::agents::text::conversation_open());
         }
     }
     let tools = wires.tools.take();
@@ -1308,7 +1309,7 @@ pub fn start(
 ) -> Result<Started, String> {
     let issue = issue.map(str::trim).filter(|k| !k.is_empty());
     if worktree.is_some() && issue.is_none() {
-        return Err("uma worktree só serve uma sessão que trabalha numa issue".into());
+        return Err(crate::agents::text::worktree_needs_issue());
     }
     let at = worktree.unwrap_or(root);
     let (cmd, shown, label) = entry_point(agent, at)?;
@@ -1320,9 +1321,7 @@ pub fn start(
         _ => vec![],
     };
     if tools.is_some() && mcp.is_empty() {
-        return Err(
-            "the dxtutor tools of this conversation have no server to reach the agent".into(),
-        );
+        return Err(crate::agents::text::no_tools_server());
     }
     // the folder as the Project store knows it (the path the person opened)
     let log = crate::acp_audit::project_log(agent, root, data);
@@ -1384,7 +1383,7 @@ pub fn start_reviewer(
 ) -> Result<Started, String> {
     let (cmd, line, label) = entry_point(agent, dir)?;
     if line != shown.trim() {
-        return Err(format!("the command changed since it was approved: {line}"));
+        return Err(crate::agents::text::command_changed(&line));
     }
     let wires = Wires {
         emit,
@@ -1409,7 +1408,7 @@ fn get(run: &str) -> Result<Arc<Run>, String> {
         .unwrap()
         .get(run)
         .cloned()
-        .ok_or_else(|| format!("no ACP agent running with the id {run}"))
+        .ok_or_else(|| crate::agents::text::not_running(run))
 }
 
 fn refused_options(refused: Vec<(String, String)>) -> Vec<RefusedOption> {
@@ -1453,7 +1452,7 @@ pub fn turn(
 ) -> Result<String, String> {
     let r = get(run)?;
     if !images.is_empty() && !r.images {
-        return Err(format!("{} does not take images", r.label));
+        return Err(crate::agents::text::no_images(&r.label));
     }
     r.verifier.cancel.store(false, Ordering::Relaxed);
     r.host.work(|w| *w = Work::default());
@@ -1542,7 +1541,7 @@ pub fn turn_file(
 ) -> Result<tutor_agent::checkpoint::FileDiff, String> {
     // the pane keeps the line of a conversation that was closed
     get(run)
-        .map_err(|_| "this conversation has ended and its diffs with it: see Source Control")?
+        .map_err(|_| crate::agents::text::diffs_gone())?
         .host
         .turns
         .file(turn, tree, path)
@@ -1579,7 +1578,7 @@ pub fn stop_keeping(run: &str, keep_worktree: bool) -> Result<(), String> {
         .lock()
         .unwrap()
         .remove(run)
-        .ok_or_else(|| format!("no ACP agent running with the id {run}"))?;
+        .ok_or_else(|| crate::agents::text::not_running(run))?;
     r.verifier.cancel.store(true, Ordering::Relaxed);
     if let Some(g) = &r.gate {
         g.close();
@@ -2298,7 +2297,10 @@ for line in sys.stdin:
             (reviewed[0].path.as_str(), reviewed[0].outcome),
             ("a.txt", "denied")
         );
-        assert_eq!(reviewed[0].reason.as_deref(), Some(ONLY_READS));
+        assert_eq!(
+            reviewed[0].reason.as_deref(),
+            Some(&*crate::agents::text::only_reads())
+        );
         assert_eq!(answered.len(), 1);
         assert!(!answered[0].allowed);
         stop_keeping(&started.run, false).unwrap();
@@ -2761,7 +2763,7 @@ for line in sys.stdin:
         git: bool,
         accept: fn(&str) -> bool,
     ) -> (tempfile::TempDir, Vec<Value>, Vec<Reviewed>, String) {
-        writes_itself(SHELL_WRITER, "pela shell", git, false, accept)
+        writes_itself(SHELL_WRITER, "through the shell", git, false, accept)
     }
 
     /// A fake agent whose own settings let it edit without asking: it announces an `edit` of `greet.txt`, writes
@@ -2869,7 +2871,7 @@ for line in sys.stdin:
         // the command asks, or the agent's own settings let it run
         for asks in [true, false] {
             let (dir, seen, rows, echoed) =
-                writes_itself(EDIT_THEN_COMMAND, "quer mudar", true, !asks, |_| true);
+                writes_itself(EDIT_THEN_COMMAND, "wants to change", true, !asks, |_| true);
             let reviews = hunk_kinds(&seen)
                 .into_iter()
                 .filter(|k| k == "hunk_review")
@@ -3185,7 +3187,7 @@ for line in sys.stdin:
         }
         // refused: the file goes back to what it was, and the agent hears it on its next prompt
         let (dir, seen, rows, echoed) =
-            writes_itself(UNASKED_EDITOR, "sem perguntar", true, false, |_| false);
+            writes_itself(UNASKED_EDITOR, "without asking", true, false, |_| false);
         assert_eq!(
             std::fs::read_to_string(dir.path().join("greet.txt")).unwrap(),
             "hello\nworld\n"
@@ -3213,14 +3215,14 @@ for line in sys.stdin:
             "{echoed}"
         );
         // accepted: it holds what the agent wrote
-        let (dir, ..) = writes_itself(UNASKED_EDITOR, "sem perguntar", true, false, |_| true);
+        let (dir, ..) = writes_itself(UNASKED_EDITOR, "without asking", true, false, |_| true);
         assert_eq!(
             std::fs::read_to_string(dir.path().join("greet.txt")).unwrap(),
             "hello\nthere\nworld\n"
         );
         // written before dxtutor heard of the call: nothing to put back, so it is said, as before
         let (dir, seen, rows, echoed) =
-            writes_itself(UNASKED_EDITOR, "sem perguntar", true, true, |_| true);
+            writes_itself(UNASKED_EDITOR, "without asking", true, true, |_| true);
         assert_eq!(
             std::fs::read_to_string(dir.path().join("greet.txt")).unwrap(),
             "hello\nthere\nworld\n"
@@ -3277,7 +3279,7 @@ for line in sys.stdin:
             return;
         }
         let (dir, seen, rows, echoed) =
-            writes_itself(FS_WRITER, "quer mudar", true, false, |_| true);
+            writes_itself(FS_WRITER, "wants to change", true, false, |_| true);
         assert_eq!(
             std::fs::read_to_string(dir.path().join("greet.txt")).unwrap(),
             "hello\nthere\nworld\n"
@@ -3809,7 +3811,7 @@ for line in sys.stdin:
             )
             .unwrap_err()
         };
-        assert!(again("s1").contains("já está aberta"));
+        assert!(again("s1").contains("already open"));
         // an agent that keeps nothing says so
         assert!(again("s2").contains("does not take up"));
         stop(&s.run).unwrap();

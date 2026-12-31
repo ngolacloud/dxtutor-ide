@@ -54,36 +54,35 @@ pub fn installer(
         "cli" => s.install,
         "acp" => {
             s.acp
-                .ok_or_else(|| format!("{} does not speak the Agent Client Protocol", s.label))?
+                .ok_or_else(|| crate::agents::text::no_acp(s.label))?
                 .install
         }
-        other => return Err(format!("unknown part to install: {other:?}")),
+        other => return Err(crate::agents::text::unknown_part(format_args!("{other:?}"))),
     };
     if recipe.command.is_empty() {
-        return Err(format!("{} is installed by you, not by dxtutor", s.label));
+        return Err(crate::agents::text::installed_by_you(s.label));
     }
     if approved.trim() != recipe.command {
-        return Err(format!(
-            "the command changed since it was approved: {recipe}"
-        ));
+        return Err(crate::agents::text::command_changed(recipe));
     }
     let path = env.get("PATH").map(String::as_str).unwrap_or("");
     if crate::agents::find_on(path, recipe.needs).is_none() {
-        return Err(format!("{} is needed to run: {recipe}", recipe.needs));
+        return Err(crate::agents::text::needed_to_run(recipe.needs, recipe));
     }
     let home = env
         .get("HOME")
         .or_else(|| env.get("USERPROFILE"))
         .map(PathBuf::from)
         .filter(|h| h.is_absolute() && h.is_dir())
-        .ok_or("no home folder to install from")?;
+        .ok_or_else(crate::agents::text::no_home)?;
     let (program, args) = if cfg!(windows) {
         (
             PathBuf::from("cmd"),
             vec!["/C".to_string(), recipe.command.to_string()],
         )
     } else {
-        let bash = crate::agents::find_on(path, "bash").ok_or("bash is needed to install")?;
+        let bash =
+            crate::agents::find_on(path, "bash").ok_or_else(crate::agents::text::needs_bash)?;
         // a download that fails is a failed installation, not an empty script that «worked»
         let line = format!("set -o pipefail; {recipe}");
         (bash, vec!["-c".to_string(), line])
@@ -257,7 +256,7 @@ pub fn test(agent: &str, shown: &str) -> Result<Tested, String> {
     let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
     let (cmd, line, _) = crate::acp_host::entry_point(agent, dir.path())?;
     if line != shown.trim() {
-        return Err(format!("the command changed since it was shown: {line}"));
+        return Err(crate::agents::text::shown_changed(&line));
     }
     test_with(agent, cmd, dir.path(), TEST)
 }
@@ -279,7 +278,7 @@ fn test_with(agent: &str, cmd: Command, dir: &Path, wait: Duration) -> Result<Te
     drop(done);
     let late = watch.join().unwrap_or(false);
     match r {
-        Err(_) if late => Err(format!("it did not answer in {} s", wait.as_secs())),
+        Err(_) if late => Err(crate::agents::text::no_answer_in(wait.as_secs())),
         r => r,
     }
 }
@@ -374,7 +373,7 @@ pub fn chosen(agent: &str) -> BTreeMap<String, String> {
 /// Keeps `options` for `agent` (empty: forget them).
 pub fn choose(agent: &str, options: BTreeMap<String, String>) -> Result<(), String> {
     choose_in(
-        STORE.get().ok_or("the app has no settings folder")?,
+        STORE.get().ok_or_else(crate::agents::text::no_settings)?,
         agent,
         options,
     )
@@ -384,7 +383,7 @@ fn choose_in(file: &Path, agent: &str, options: BTreeMap<String, String>) -> Res
     let id = crate::agents::spec(agent)?.id;
     let short = |s: &String| !s.is_empty() && s.len() <= 200 && !s.chars().any(char::is_control);
     if options.len() > 20 || !options.iter().all(|(k, v)| short(k) && short(v)) {
-        return Err("not an option of an agent".into());
+        return Err(crate::agents::text::not_an_option());
     }
     let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
     // a file that cannot be read is never replaced: it may hold choices this version does not know
@@ -486,20 +485,18 @@ fn check_own(label: &str, program: &str, args: &[String]) -> Result<(), String> 
         || label.chars().count() > 40
         || label.chars().any(char::is_control)
     {
-        return Err("the name has 1 to 40 characters".into());
+        return Err(crate::agents::text::own_name_length());
     }
     let absolute = Path::new(program).is_absolute();
     if !plain(program) || (!absolute && program.contains(['/', '\\'])) {
-        return Err(
-            "the program is a name on your PATH or an absolute path, without spaces".into(),
-        );
+        return Err(crate::agents::text::own_program());
     }
     if args.len() > 20 || !args.iter().all(|a| plain(a)) {
-        return Err("up to 20 arguments, each without spaces".into());
+        return Err(crate::agents::text::own_arguments());
     }
     let line = format!("{program} {}", args.join(" "));
     if tutor_agent::redact::Redactor::default().mask(&line) != line {
-        return Err("an argument looks like a key: the agent keeps its own credentials".into());
+        return Err(crate::agents::text::own_secret());
     }
     Ok(())
 }
@@ -521,7 +518,7 @@ fn own_id(label: &str) -> Result<String, String> {
     if is_own_id(&id) {
         Ok(id)
     } else {
-        Err("the name needs a letter from a to z or a digit".into())
+        Err(crate::agents::text::own_name_letter())
     }
 }
 
@@ -533,7 +530,7 @@ pub fn own_save(
     args: Vec<String>,
     approved: Option<&str>,
 ) -> Result<OwnPlan, String> {
-    let file = STORE.get().ok_or("the app has no settings folder")?;
+    let file = STORE.get().ok_or_else(crate::agents::text::no_settings)?;
     own_save_in(
         file,
         label,
@@ -556,7 +553,7 @@ fn own_save_in(
     check_own(label, program, &args)?;
     let id = own_id(label)?;
     let found = crate::agents::find_on(path, program)
-        .ok_or_else(|| format!("{program} was not found, or is not a program"))?;
+        .ok_or_else(|| crate::agents::text::own_not_found(program))?;
     let command = std::iter::once(found.display().to_string())
         .chain(args.iter().cloned())
         .collect::<Vec<_>>()
@@ -564,10 +561,10 @@ fn own_save_in(
     let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
     let mut s = load(file)?;
     if s.own.iter().any(|o| o.id == id) {
-        return Err(format!("there is already an agent named {label}"));
+        return Err(crate::agents::text::own_exists(label));
     }
     if s.own.len() >= OWN_MAX {
-        return Err(format!("up to {OWN_MAX} agents of your own"));
+        return Err(crate::agents::text::own_too_many(OWN_MAX));
     }
     let Some(approved) = approved else {
         return Ok(OwnPlan {
@@ -577,9 +574,7 @@ fn own_save_in(
         });
     };
     if approved.trim() != command {
-        return Err(format!(
-            "the command changed since it was approved: {command}"
-        ));
+        return Err(crate::agents::text::command_changed(&command));
     }
     s.own.push(Own {
         id: id.clone(),
@@ -597,7 +592,10 @@ fn own_save_in(
 
 /// Forgets an agent of the person and what they chose for it. The program stays where it is.
 pub fn own_remove(id: &str) -> Result<(), String> {
-    own_remove_in(STORE.get().ok_or("the app has no settings folder")?, id)
+    own_remove_in(
+        STORE.get().ok_or_else(crate::agents::text::no_settings)?,
+        id,
+    )
 }
 
 fn own_remove_in(file: &Path, id: &str) -> Result<(), String> {
@@ -606,7 +604,7 @@ fn own_remove_in(file: &Path, id: &str) -> Result<(), String> {
     let before = s.own.len();
     s.own.retain(|o| o.id != id);
     if s.own.len() == before {
-        return Err(format!("not an agent you added: {id:?}"));
+        return Err(crate::agents::text::own_unknown(format_args!("{id:?}")));
     }
     s.options.remove(id);
     save(file, &s)

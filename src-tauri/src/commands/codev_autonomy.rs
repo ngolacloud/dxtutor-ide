@@ -25,7 +25,7 @@ async fn blocking<T: Send + 'static>(
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f)
         .await
-        .map_err(|e| format!("autonomy task failed: {e}"))?
+        .map_err(|e| crate::codev_review::text::autonomy_task_failed(&e))?
 }
 
 /// O programa `gh`: `DXTUTOR_GH` (um caminho absoluto, para o auto-teste usar um `gh` falso), senão

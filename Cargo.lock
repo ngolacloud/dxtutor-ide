@@ -5939,6 +5939,7 @@ dependencies = [
  "tutor-core",
  "tutor-protect",
  "tutor-testkit",
+ "tutor-text",
  "ureq",
  "zip",
 ]
