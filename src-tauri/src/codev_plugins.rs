@@ -81,7 +81,7 @@ pub fn source_url(source: &str) -> Result<String, String> {
         return Ok(format!("https://github.com/{}/{}.git", gh[0], gh[1]));
     }
     let Some(rest) = s.strip_prefix("https://") else {
-        return Err("a plugin comes from an https:// git URL or owner/repo".into());
+        return Err(crate::agents::text::plugin_source());
     };
     let host = rest.split('/').next().unwrap_or("");
     if host.is_empty()
@@ -90,7 +90,7 @@ pub fn source_url(source: &str) -> Result<String, String> {
         || s.contains('?')
         || s.contains('#')
     {
-        return Err("the URL may not carry credentials, a query or a fragment".into());
+        return Err(crate::agents::text::plugin_url());
     }
     Ok(s.to_string())
 }
@@ -102,7 +102,7 @@ fn sub_path(path: &str) -> Result<PathBuf, String> {
         return Ok(PathBuf::new());
     }
     if p.components().any(|c| !matches!(c, Component::Normal(_))) {
-        return Err(format!("not a folder of the repository: {path:?}"));
+        return Err(crate::agents::text::plugin_folder(format_args!("{path:?}")));
     }
     Ok(p.to_path_buf())
 }
@@ -236,9 +236,8 @@ pub fn git_clone(url: &str, git_ref: Option<&str>, dest: &Path) -> Result<(), St
         Ok(())
     } else {
         let err = String::from_utf8_lossy(&out.stderr);
-        Err(format!(
-            "git clone failed: {}",
-            err.trim().chars().take(400).collect::<String>()
+        Err(crate::agents::text::plugin_clone_failed(
+            err.trim().chars().take(400).collect::<String>(),
         ))
     }
 }
@@ -262,7 +261,7 @@ pub fn fetch(
     let git_ref = git_ref.map(str::trim).filter(|r| !r.is_empty());
     if let Some(r) = git_ref {
         if !ref_ok(r) {
-            return Err(format!("not a branch or tag: {r:?}"));
+            return Err(crate::agents::text::plugin_ref(format_args!("{r:?}")));
         }
     }
     let now = std::time::SystemTime::now()
@@ -299,9 +298,9 @@ pub fn fetch(
             }
         }
         let _ = std::fs::remove_dir_all(&dest);
-        return Err(format!(
-            "{shown}: not a plugin ({} is missing)",
-            plugins::MANIFEST
+        return Err(crate::agents::text::plugin_missing(
+            &shown,
+            plugins::MANIFEST,
         ));
     }
     let manifest = match plugins::read_manifest(&plugin) {
@@ -355,7 +354,7 @@ pub fn install(
         let s = g
             .as_ref()
             .and_then(|m| m.get(staging))
-            .ok_or("that plugin is no longer fetched: fetch it again")?;
+            .ok_or_else(crate::agents::text::plugin_gone)?;
         (s.source.clone(), s.plugin.clone(), s.clone.clone())
     };
     let name = plugins::read_manifest(&dir)?.name;

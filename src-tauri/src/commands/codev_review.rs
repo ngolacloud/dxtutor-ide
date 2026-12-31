@@ -18,7 +18,7 @@ use crate::place::Place;
 /// A pasta das worktrees temporárias de integração (`app_local_data_dir/integration/<repo>/<issue>`).
 pub(crate) fn ibase(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(crate::local_data_dir(app)
-        .map_err(|e| format!("sem directório de dados: {e}"))?
+        .map_err(|e| crate::board::text::no_data_folder(&e))?
         .join("integration"))
 }
 
@@ -31,7 +31,7 @@ async fn blocking<T: Send + 'static>(
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f)
         .await
-        .map_err(|e| format!("review task failed: {e}"))?
+        .map_err(|e| crate::codev_review::text::review_task_failed(&e))?
 }
 
 /// O painel de revisão da issue: a porta agora (as três condições, com o porquê), a revisão mais
@@ -68,7 +68,7 @@ fn account_of(agent: Option<&str>) -> Result<Option<uc::account::Account>, Strin
         None => Ok(None),
         Some(a) => uc::account::Account::of(a)
             .map(Some)
-            .map_err(|e| format!("the reviewer's agent cannot start: {e}")),
+            .map_err(|e| crate::codev_review::text::reviewer_not_started(&e)),
     }
 }
 

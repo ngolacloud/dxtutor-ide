@@ -35,7 +35,7 @@ pub fn check_key(key: &str) -> Result<&str, String> {
     if ok {
         Ok(k)
     } else {
-        Err(format!("not an issue key: {key:?}"))
+        Err(super::text::bad_key(format_args!("{key:?}")))
     }
 }
 
@@ -58,7 +58,7 @@ pub(crate) fn trimmed(root: &Path, args: &[&str]) -> Option<String> {
 /// The repository's common git dir (the same for every worktree of it), absolute.
 pub(super) fn common_dir(root: &Path) -> Result<PathBuf, String> {
     let d = trimmed(root, &["rev-parse", "--git-common-dir"])
-        .ok_or_else(|| format!("not a git repository: {}", root.display()))?;
+        .ok_or_else(|| super::text::not_a_repo_at(root.display()))?;
     let p = PathBuf::from(&d);
     Ok(canon(&if p.is_absolute() { p } else { root.join(p) }))
 }
@@ -211,16 +211,16 @@ pub fn plan_with(
     let key = check_key(key)?;
     let branch = branch.trim();
     if trimmed(root, &["rev-parse", "--is-inside-work-tree"]).as_deref() != Some("true") {
-        return Ok(unavailable(key, branch, "not a git repository"));
+        return Ok(unavailable(key, branch, &super::text::not_a_repo()));
     }
     let Some(head) = trimmed(root, &["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]) else {
-        return Ok(unavailable(key, branch, "the repository has no commit yet"));
+        return Ok(unavailable(key, branch, &super::text::no_commit_yet()));
     };
     if branch.is_empty()
         || branch.starts_with('-')
         || git(root, &["check-ref-format", "--branch", branch]).is_err()
     {
-        return Err(format!("not a branch name: {branch:?}"));
+        return Err(super::text::bad_branch(format_args!("{branch:?}")));
     }
     let path = location(root, base, key)?;
     let path_s = path.display().to_string();
@@ -247,19 +247,13 @@ pub fn plan_with(
         // registered, but its folder is gone (a crash, a manual delete): git forgets it first
         steps.push(vec!["worktree".into(), "prune".into()]);
     } else if path.exists() {
-        return Err(format!(
-            "{} is in the way and is not a worktree of this repository: move it away and try again",
-            path.display()
-        ));
+        return Err(super::text::in_the_way(path.display()));
     }
     if let Some(w) = list
         .iter()
         .find(|w| w.branch.as_deref() == Some(branch) && !same_path(&w.path, &path) && !w.prunable)
     {
-        return Err(format!(
-            "the branch {branch} is checked out in {}: a branch lives in one worktree at a time — switch that one to another branch first",
-            w.path
-        ));
+        return Err(super::text::branch_in_use(branch, &w.path));
     }
     let exists = git(
         root,
@@ -280,7 +274,7 @@ pub fn plan_with(
         None => head.clone(),
         Some(f) => {
             if f.starts_with('-') {
-                return Err(format!("not a branch, tag or commit: {f:?}"));
+                return Err(super::text::bad_ref(format_args!("{f:?}")));
             }
             trimmed(
                 root,
@@ -291,7 +285,7 @@ pub fn plan_with(
                     &format!("{f}^{{commit}}"),
                 ],
             )
-            .ok_or_else(|| format!("not a branch, tag or commit of this repository: {f}"))?
+            .ok_or_else(|| super::text::unknown_ref(f))?
         }
     };
     steps.push(if exists {
@@ -507,7 +501,7 @@ pub fn find(root: &Path, base: &Path, key: &str) -> Result<Option<WorktreeInfo>,
 fn main_top(root: &Path) -> Result<PathBuf, String> {
     trimmed(root, &["rev-parse", "--show-toplevel"])
         .map(|t| canon(Path::new(&t)))
-        .ok_or_else(|| format!("not a git repository: {}", root.display()))
+        .ok_or_else(|| super::text::not_a_repo_at(root.display()))
 }
 
 /// What a new worktree of the repository at `root` would get from `setup` now (the steps and the entries
@@ -576,25 +570,19 @@ pub fn create_with_progress(
 ) -> Result<WorktreeInfo, String> {
     let p = plan_with(root, base, key, branch, opts)?;
     if !p.available {
-        return Err(p
-            .reason
-            .unwrap_or_else(|| "worktrees are not available here".into()));
+        return Err(p.reason.unwrap_or_else(super::text::no_worktrees));
     }
     if p.exists {
-        return find(root, base, key)?
-            .ok_or_else(|| format!("the worktree of {key} was not created"));
+        return find(root, base, key)?.ok_or_else(|| super::text::not_created(key));
     }
     if p.command != approved.trim() {
-        return Err(format!(
-            "the repository changed since the approval: the commands are now\n{}",
-            p.command
-        ));
+        return Err(super::text::repo_changed(&p.command));
     }
     let parent = Path::new(&p.path)
         .parent()
-        .ok_or("the worktree has no parent folder")?;
+        .ok_or_else(super::text::no_parent)?;
     std::fs::create_dir_all(parent)
-        .map_err(|e| format!("could not create {}: {e}", parent.display()))?;
+        .map_err(|e| super::text::cannot_create(parent.display(), &e))?;
     let wt = Path::new(&p.path);
     let ctx = if p.setup.is_empty() {
         None
@@ -621,8 +609,7 @@ pub fn create_with_progress(
         }
         on(tell(i + 1, &line, "done", None));
     }
-    let mut info =
-        find(root, base, key)?.ok_or_else(|| format!("the worktree of {key} was not created"))?;
+    let mut info = find(root, base, key)?.ok_or_else(|| super::text::not_created(key))?;
     if let Some((top, common, lines)) = ctx {
         let mut done = Vec::with_capacity(p.setup.len());
         for (j, s) in p.setup.iter().enumerate() {
@@ -633,7 +620,7 @@ pub fn create_with_progress(
             on(tell(n, line, "running", None));
             let d = setup::apply(&top, &common, wt, std::slice::from_ref(s))
                 .pop()
-                .ok_or("the setup step did not run")?;
+                .ok_or_else(super::text::setup_not_run)?;
             on(tell(n, line, d.outcome, d.error.clone()));
             done.push(d);
         }
@@ -691,7 +678,7 @@ pub fn remove_plan(root: &Path, base: &Path, key: &str) -> Result<Removal, Strin
     let w = list(root, base)?
         .into_iter()
         .find(|w| w.key == key)
-        .ok_or_else(|| format!("there is no Co-Dev worktree for {key}"))?;
+        .ok_or_else(|| super::text::no_worktree(key))?;
     Ok(removal_of(root, w))
 }
 
@@ -700,15 +687,15 @@ pub fn remove_plan(root: &Path, base: &Path, key: &str) -> Result<Removal, Strin
 pub fn remove_at(root: &Path, dir: &Path) -> Result<Removal, String> {
     let top = trimmed(dir, &["rev-parse", "--show-toplevel"])
         .map(PathBuf::from)
-        .ok_or_else(|| format!("not a git worktree: {}", dir.display()))?;
+        .ok_or_else(|| super::text::not_a_worktree(dir.display()))?;
     let all = worktrees(root)?;
     if all.first().is_some_and(|w| same_path(&w.path, &top)) {
-        return Err("the main worktree is never removed".into());
+        return Err(super::text::main_stays());
     }
     let w = all
         .iter()
         .find(|w| same_path(&w.path, &top))
-        .ok_or_else(|| format!("{} is not a worktree of this repository", top.display()))?;
+        .ok_or_else(|| super::text::not_of_this_repo(top.display()))?;
     let key = top
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
@@ -728,10 +715,7 @@ pub fn remove(
     let r = remove_plan(root, base, key)?;
     if let Some(a) = approved {
         if a.trim() != r.command {
-            return Err(format!(
-                "the worktree changed since the approval: the command is now\n{}",
-                r.command
-            ));
+            return Err(super::text::worktree_changed(&r.command));
         }
     }
     run_removal(root, r)
@@ -777,20 +761,19 @@ pub struct FilePair {
 
 /// Reads `path` (project-relative) of the worktree of `key`. Never writes.
 pub fn file(root: &Path, base: &Path, key: &str, path: &str) -> Result<FilePair, String> {
-    let w =
-        find(root, base, key)?.ok_or_else(|| format!("there is no Co-Dev worktree for {key}"))?;
+    let w = find(root, base, key)?.ok_or_else(|| super::text::no_worktree(key))?;
     let rel = gitx::check_path(path)?;
     if Path::new(rel)
         .components()
         .any(|c| !matches!(c, std::path::Component::Normal(_)))
     {
-        return Err(format!("not a path inside the project: {path}"));
+        return Err(super::text::not_inside(path));
     }
     let dir = PathBuf::from(&w.dir);
     let abs = dir.join(rel);
     // a link inside the worktree must not lead out of it
     if abs.exists() && !canon(&abs).starts_with(canon(Path::new(&w.path))) {
-        return Err(format!("{path} leads out of the worktree"));
+        return Err(super::text::leads_out(path));
     }
     let now = std::fs::read(&abs)
         .ok()
@@ -819,24 +802,20 @@ pub fn file(root: &Path, base: &Path, key: &str, path: &str) -> Result<FilePair,
 pub fn commit(root: &Path, base: &Path, key: &str, message: &str) -> Result<String, String> {
     let m = message.trim();
     if m.is_empty() {
-        return Err("empty commit message".into());
+        return Err(super::text::empty_message());
     }
-    let w =
-        find(root, base, key)?.ok_or_else(|| format!("there is no Co-Dev worktree for {key}"))?;
+    let w = find(root, base, key)?.ok_or_else(|| super::text::no_worktree(key))?;
     if w.branch.is_none() {
-        return Err(format!(
-            "the worktree of {key} is not on a branch (detached HEAD): check out its branch first"
-        ));
+        return Err(super::text::detached(key));
     }
     let top = Path::new(&w.path);
     git(top, &["add", "-A"])?;
     if trimmed(top, &["diff", "--cached", "--name-only"]).is_none() {
-        return Err(format!("the worktree of {key} has nothing to commit"));
+        return Err(super::text::nothing_to_commit(key));
     }
     tutor_protect::scan::guard_commit_as(top, root, &tutor_protect::scan::Scope::Staged)?;
     git(top, &["commit", "-m", m])?;
-    trimmed(top, &["rev-parse", "--short", "HEAD"])
-        .ok_or_else(|| "commit made but HEAD unreadable".into())
+    trimmed(top, &["rev-parse", "--short", "HEAD"]).ok_or_else(super::text::commit_unread)
 }
 
 #[cfg(test)]

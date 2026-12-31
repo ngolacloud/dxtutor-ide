@@ -641,7 +641,9 @@ fn what_the_tests_write_comes_back_through_the_editor() {
     );
     let (msg, _) = result_of(&t, "t");
     assert!(
-        msg.contains("ok") && msg.contains("Este comando mudou") && msg.contains("a.txt: recusado"),
+        msg.contains("ok")
+            && msg.contains("This command changed")
+            && msg.contains("a.txt: recusado"),
         "{msg}"
     );
 }
@@ -698,7 +700,7 @@ fn what_an_mcp_tool_writes_comes_back_through_the_editor() {
     );
     assert!(!root.join("new.txt").exists());
     let (msg, _) = result_of(&t, "m");
-    assert!(msg.contains("Esta ferramenta MCP mudou"), "{msg}");
+    assert!(msg.contains("This MCP tool changed"), "{msg}");
     // the editor saw a one-line hunk, as for an `edit`
     let start = evs
         .iter()
@@ -750,7 +752,7 @@ fn what_a_post_tool_hook_writes_after_an_edit_comes_back_through_the_editor() {
     );
     let (msg, _) = result_of(&t, "e");
     assert!(
-        msg.contains("applied 1 of 1") && msg.contains("Um hook do projecto mudou"),
+        msg.contains("applied 1 of 1") && msg.contains("A project hook changed"),
         "{msg}"
     );
 }
@@ -776,7 +778,7 @@ fn what_a_stop_hook_writes_comes_back_through_the_editor() {
     );
     assert!(!root.join("s.txt").exists(), "refused: put back");
     assert!(evs.iter().any(|e| matches!(e,
-        AgentEvent::Notice { text } if text.contains("o hook stop do projecto mudou ficheiros"))));
+        AgentEvent::Notice { text } if text.contains("the project's stop hook changed files"))));
     // the turn still ends with `done`, after the review
     assert_eq!(kind(evs.last().unwrap()), "done");
 }

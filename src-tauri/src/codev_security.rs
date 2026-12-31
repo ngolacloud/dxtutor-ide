@@ -29,12 +29,12 @@ const LIST: usize = 12;
 /// How long one compilation of the candidate may take (the same as a mandatory check's ceiling).
 const COMPILE_TIMEOUT: Duration = Duration::from_secs(600);
 
-fn severity_pt(s: &str) -> &str {
+fn severity(s: &str) -> String {
     match s {
-        "high" => "alto",
-        "medium" => "médio",
-        "low" => "baixo",
-        x => x,
+        "high" => crate::codev_review::text::sec_high(),
+        "medium" => crate::codev_review::text::sec_medium(),
+        "low" => crate::codev_review::text::sec_low(),
+        x => x.to_string(),
     }
 }
 
@@ -42,18 +42,18 @@ fn line_of(f: &SecFinding, with_file: bool) -> String {
     let at = match (with_file, f.line) {
         (true, Some(l)) => format!("{}:{l}", f.file),
         (true, None) => f.file.clone(),
-        (false, Some(l)) => format!("linha {l}"),
+        (false, Some(l)) => crate::codev_review::text::sec_line(l),
         (false, None) => String::new(),
     };
     let fix = if f.fix.is_empty() {
         String::new()
     } else {
-        format!(" Correcção: {}", f.fix)
+        crate::codev_review::text::sec_fix(&f.fix)
     };
     format!(
         "- {at} · {} · {} · {}: {}.{fix}",
         f.category,
-        severity_pt(&f.severity),
+        severity(&f.severity),
         f.rule,
         f.message.trim_end_matches('.')
     )
@@ -66,7 +66,7 @@ fn list(found: &[&SecFinding], with_file: bool) -> String {
         .map(|f| line_of(f, with_file))
         .collect();
     if found.len() > LIST {
-        s.push(format!("- … e mais {}", found.len() - LIST));
+        s.push(crate::codev_review::text::sec_more(found.len() - LIST));
     }
     s.join("\n")
 }
@@ -102,10 +102,10 @@ pub fn advise(work: &Path, tool: &str, input: &Value) -> Option<String> {
         return None;
     }
     let refs: Vec<&SecFinding> = found.iter().collect();
-    Some(format!(
-        "[segurança — OWASP Top 10:2025] {file}: {} achado(s) nas linhas que escreveste:\n{}\nCorrige agora com o idioma seguro (skill `secure-coding`): um achado alto retém o finish_issue e fecha a porta de integração.",
+    Some(crate::codev_review::text::sec_written(
+        &file,
         found.len(),
-        list(&refs, false)
+        list(&refs, false),
     ))
 }
 
@@ -226,9 +226,8 @@ pub fn check_work(
     let (base, tree) = match snap {
         Ok(x) => x,
         Err(e) => {
-            return Ok(format!(
-                "[segurança] a análise do teu trabalho não correu ({}); a revisão de integração corre-a.",
-                e.lines().next().unwrap_or("").trim()
+            return Ok(crate::codev_review::text::sec_not_run(
+                e.lines().next().unwrap_or("").trim(),
             ))
         }
     };
@@ -239,10 +238,9 @@ pub fn check_work(
         .filter(|f| f.severity == "high" && !accepted.contains(&f.key))
         .collect();
     if !high.is_empty() {
-        return Err(format!(
-            "Retido: a análise de segurança encontrou {} achado(s) alto(s) no teu trabalho (OWASP Top 10:2025):\n{}\nCorrige-os com o idioma seguro (skill `secure-coding`) e chama o finish_issue outra vez. Se um for um falso positivo, não o escondas: diz ao humano porquê (ask_human) — só uma pessoa aceita um risco, na revisão de integração.",
+        return Err(crate::codev_review::text::sec_held(
             high.len(),
-            list(&high, true)
+            list(&high, true),
         ));
     }
     let rest: Vec<&SecFinding> = r.findings.iter().filter(|f| f.severity != "high").collect();
@@ -254,17 +252,13 @@ pub fn check_work(
         .collect();
     let mut note = vec![];
     if !rest.is_empty() {
-        note.push(format!(
-            "[segurança] {} achado(s) médio(s)/baixo(s) não retêm a issue, mas diz no resumo o que fizeste com eles:\n{}",
+        note.push(crate::codev_review::text::sec_rest(
             rest.len(),
-            list(&rest, true)
+            list(&rest, true),
         ));
     }
     if !missing.is_empty() {
-        note.push(format!(
-            "[segurança] não correram: {} (as regras do dxtutor correram).",
-            missing.join(", ")
-        ));
+        note.push(crate::codev_review::text::sec_missing(missing.join(", ")));
     }
     Ok(note.join("\n"))
 }

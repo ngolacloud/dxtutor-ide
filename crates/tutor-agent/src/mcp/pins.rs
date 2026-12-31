@@ -196,16 +196,14 @@ pub fn approve(path: &Path, key: &str, tool: &str, hash: &str) -> Result<Pending
     let mut file = read(path);
     let s = file
         .get_mut(key)
-        .ok_or_else(|| format!("no pinned tools for this MCP server ({key})"))?;
+        .ok_or_else(|| crate::text::pins_none(key))?;
     let new = s
         .pending
         .get(tool)
         .cloned()
-        .ok_or_else(|| format!("«{tool}» has no change waiting for approval"))?;
+        .ok_or_else(|| crate::text::pins_nothing_waiting(tool))?;
     if new.hash != hash {
-        return Err(format!(
-            "«{tool}» changed again since you reviewed it: review it once more"
-        ));
+        return Err(crate::text::pins_changed_again(tool));
     }
     let old = s.tools.insert(tool.to_string(), new.clone());
     s.pending.remove(tool);

@@ -421,7 +421,11 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const said = await invoke("codev_agent_rewind", { sessionId: "selftest-none", checkpoint: 1, conversation: false }).then(() => "no error", String);
     const want = currentLocale() === "ptAO" ? "sessão desconhecida: selftest-none" : "unknown session: selftest-none";
     if (said !== want) throw new Error(`the backend said «${said}» (wanted «${want}»)`);
-    return { locale: currentLocale(), said };
+    /* T6: um agendamento com uma hora que não existe (o plano só lê; nada se grava) */
+    const input = { name: "selftest-lang", when: "never", prompt: "x" };
+    const when = await invoke("schedule_plan", { root: "/", input }).then(() => "no error", String);
+    if (!when.startsWith(currentLocale() === "ptAO" ? "«never»: usa hourly" : '"never": use hourly')) throw new Error(`the schedule's plan said «${when}»`);
+    return { locale: currentLocale(), said, when };
   });
   /* ADR-0011 C2f: o compositor do Co-Dev nasce com os textos do catálogo na língua guardada (monta-se quando o módulo
      avalia, antes do arranque), e o «/» filtra pelo texto que se vê. Abre e fecha o menu; não envia nada. */

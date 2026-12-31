@@ -169,7 +169,7 @@ pub fn grant(db: &Path, at: &Place, g: &Grant, who: &Identity) -> Result<Delegat
     let assignee = if g.scope == "issue" {
         st.issue_assignment(&at.board, &g.target)
             .map_err(|e| e.message)?
-            .ok_or_else(|| format!("a issue {} não existe", g.target))?
+            .ok_or_else(|| tutor_board::project::text::no_issue(&g.target))?
             .0
     } else {
         String::new()
@@ -203,7 +203,7 @@ pub fn revoke(
     let d = st
         .delegation(&at.board, id)
         .map_err(|e| e.message)?
-        .ok_or_else(|| format!("a delegação #{id} não existe"))?;
+        .ok_or_else(|| tutor_board::project::text::no_delegation(id))?;
     let scope = format!("autonomy · {} {}", d.scope, d.target);
     let key = (d.scope == "issue").then_some(d.target.as_str());
     let audit = audit_row(
@@ -534,7 +534,7 @@ pub fn review_now(rt: &Runtime, at: &Place, key: &str, trigger: Trigger) -> Step
             Some(&d),
             "not_in_review",
             format!(
-                "{key} is in «{}», not in Review: the session did not finish it",
+                "{key} is in \"{}\", not in Review: the session did not finish it",
                 state.unwrap_or_default()
             ),
         );
@@ -733,7 +733,7 @@ pub fn integrate_now(rt: &Runtime, at: &Place, key: &str, trigger: Trigger) -> S
             return cx.stop(
                 None,
                 "ambiguous",
-                "both «integrate» and «open a pull request» are delegated for this issue: revoke one",
+                "both \"integrate\" and \"open a pull request\" are delegated for this issue: revoke one",
             );
         }
     };
