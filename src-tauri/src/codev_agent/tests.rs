@@ -1725,6 +1725,7 @@ fn extensions_status_trust_and_slash_commands() {
             ("reverse", true),
             ("debug", true),
             ("pricing", true),
+            ("workflow", true),
             ("project", true),
             ("compact", true)
         ]

@@ -57,7 +57,7 @@ function fakeBackend(): void {
     }
   };
   const w = window as unknown as Record<string, unknown>;
-  w.__TAURI__ = { core: { invoke }, event: { listen: async (event: string, h: Handler) => { (listeners[event] ||= []).push(h); return () => undefined; } } };
+  w.__TAURI__ = { core: { invoke, Channel: class { onmessage: unknown = null; } }, event: { listen: async (event: string, h: Handler) => { (listeners[event] ||= []).push(h); return () => undefined; } } };
   w.__fake = { calls };
 }
 
@@ -72,7 +72,7 @@ const ran = (page: Page) =>
   page.evaluate(() => (window as unknown as { __fake: { calls: Array<{ cmd: string; args: Record<string, unknown> }> } }).__fake.calls.filter((c) => c.cmd === "pty_spawn" && c.args.command).map((c) => c.args.command));
 const calls = (page: Page, cmd: string) => page.evaluate((cmd) => (window as unknown as { __fake: { calls: Array<{ cmd: string; args: Record<string, unknown> }> } }).__fake.calls.filter((c) => c.cmd === cmd).map((c) => c.args), cmd);
 const palette = async (page: Page, label: string) => {
-  await page.keyboard.press("Control+Shift+P");
+  await page.keyboard.press("ControlOrMeta+Shift+P");
   await page.locator("#pal-in").fill(">" + label);
   await page.locator("#pal-list .pi").first().click();
 };
