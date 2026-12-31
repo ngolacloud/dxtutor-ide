@@ -233,11 +233,11 @@ tutor_text::texts! {
     }
     trust_unaudited(why) { en: "not trusted: the audit log did not record it ({why})", pt: "não confiado: o registo de auditoria não o gravou ({why})" }
     door_requirement(id, title, criteria) {
-        en: "guided door: this conversation implements {id} — {title}. Criteria:\n{criteria}",
+        en: "guided gate: this conversation implements {id} — {title}. Criteria:\n{criteria}",
         pt: "porta guiada: esta conversa implementa {id} — {title}. Critérios:\n{criteria}",
     }
     door_trivial(reason) {
-        en: "guided door: a trivial change, with no requirement, only in this request — the Co-Dev's reason: {reason}",
+        en: "guided gate: a trivial change, with no requirement, only in this request — the Co-Dev's reason: {reason}",
         pt: "porta guiada: mudança trivial, sem requisito, só neste pedido — motivo do Co-Dev: {reason}",
     }
     door_issue(key, summary) {
