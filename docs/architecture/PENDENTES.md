@@ -26,8 +26,13 @@ as W são do [0022](ADR-0022-workflow-visual-de-agentes.md), o workflow que os a
 | W7 | O formato do workflow, a validação e a simulação | não há `project/workflow.rs` |
 | W8 | O separador que o desenha (depois da W7) | não há `features/workflow/` |
 | W6b | O integrador que resolve conflitos (depois da W2 e da W6a) | um conflito só dá os ficheiros |
+| N1 | O eval que vai de um prompt a um projecto ([0024](ADR-0024-do-prompt-ao-projecto.md)) | não há a categoria `project` em `evals/` |
+| N2 | O brief do projecto, em todas as issues (depois da W1) | nada escreve `docs/spec/brief.md` |
+| N3 | A triagem do pedido: pequeno ou produto (depois da N2) | o `Intent` do `codev_project.rs` não tem o tamanho |
+| N4 | As fases ligadas (depois da N3) | nenhuma fase propõe a seguinte num botão |
+| N5 | O arranque do projecto (depois da N4) | uma issue começa sem verificações nem commit |
 
-A W9 a W11 (a execução, os pares, o fecho do projecto) esperam pela R3 a R5 do ADR-0021.
+A W9 a W11 (a execução, os pares, o fecho do projecto) esperam pela R3 a R5 do ADR-0021. A N6 do 0024 espera pela R4 e pela W9.
 
 À parte desta ordem, já em curso: o [0023](ADR-0023-lingua-do-backend.md), a língua do texto que nasce no Rust, da T6 à T8 (a T5 em PR;
 a tabela está no ADR).
@@ -54,6 +59,7 @@ As listas estão no fim de cada ADR. Precisam de conta, crédito ou hardware; o 
   pela ferramenta dele depois do contexto do IDE e se a revisão da shell o apanha; A5 (Co-Dev com um modelo pago).
 - **0021:** a R1, o revisor fino com um modelo pago (uma issue com um bug plantado e uma sem ele); a R2, a devolução desse bug até à revisão seguinte.
 - **macOS:** um agente agendado com a app em Aplicações (a checklist em [agents-sessions](../areas/agents-sessions.md)).
+- **0024:** o ponto de partida da N1, com um modelo pago e um tecto de $10 (depois de a N1 entrar).
 - **0014:** P8, o PairCode em duas máquinas.
 - **0015:** a O6b num cluster de staging (3 passos no ADR); a O7a, a O7b e a O7c com um repositório e um cluster reais; a O5 com um `terragrunt` real; OIDC e credenciais dinâmicas do Vault, canary e blue-green num cluster de staging, revisão de um PR de infra
   real, infracost com chave.
