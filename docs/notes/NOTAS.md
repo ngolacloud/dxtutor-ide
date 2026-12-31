@@ -67,7 +67,7 @@ Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o fich
 | [Os comandos com «/» na caixa de escrita](#os-comandos-com-na-caixa-de-escrita) | chat do Co-Dev › caixa de escrita › «/» no início · chat do Co-Dev › o botão «/» da barra |
 | [O modelo e o esforço do agente da tua conta](#o-modelo-e-o-esforco-do-agente-da-tua-conta) | chat do Co-Dev › o modelo, na barra da caixa de escrita › a secção do agente escolhido |
 | [Arrastar ficheiros e pastas para o compositor](#arrastar-ficheiros-e-pastas-para-o-compositor) | explorador › arrastar um ficheiro ou uma pasta › largar no compositor do Co-Dev |
-| [O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas](#o-co-dev-cria-e-abre-a-pasta-do-projecto-e-diz-quando-trabalha-sem-ferramentas) | chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão» |
+| [O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas](#o-co-dev-cria-e-abre-a-pasta-do-projecto-e-diz-quando-trabalha-sem-ferramentas) | chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/spec», «/plano», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão» |
 | [O Co-Dev num agente da tua conta (experimental)](#o-co-dev-num-agente-da-tua-conta-experimental) | Definições › Agentes › «Permitir os agentes da minha conta» · compositor do Co-Dev › chip do modelo › A tua conta (experimental) › o agente instalado · faixa «Agentes» › + Agente › o agente › No chat do Co-Dev |
 | [Quem faz cada papel: o Coder e o Planner num agente da tua conta](#quem-faz-cada-papel-o-coder-e-o-planner-num-agente-da-tua-conta) | Definições › Agentes › Quem faz cada papel |
 | [Uma issue do Project no agente da tua conta](#uma-issue-do-project-no-agente-da-tua-conta) | Definições › Agentes › Quem faz cada papel › Issues |
@@ -725,7 +725,7 @@ Um ficheiro ou uma pasta largados no compositor viram um chip de menção: o Co-
 
 ### O Co-Dev cria e abre a pasta do projecto, e diz quando trabalha sem ferramentas
 
-**Onde:** chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/project», «/plano», «/debug», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão»
+**Onde:** chat do Co-Dev, sem pasta aberta › um pedido de código («cria um CLI em Rust que…») ou um «/backlog», «/spec», «/plano», «/pricing» · chat do Co-Dev › o cartão com a razão › «Escolher modelo», «Usar o agente», «Abrir pasta…» · Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…» / «Usar a por omissão»
 
 Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, um pedido de código cria a pasta do projecto na tua pasta dos projectos (com os ficheiros que o editor já tinha e o primeiro commit), abre-a e a mesma conversa continua no agente, com as ferramentas (editar, correr comandos e testes). Uma pergunta solta é respondida sem criar nada. Quando o Co-Dev responde sem ferramentas (no browser, com o Co-Dev antigo ligado, um fornecedor sem agente ou um modelo que não chama ferramentas), diz porquê uma vez por conversa, com o botão que o resolve.
 
@@ -743,8 +743,9 @@ Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, u
 1. `agentGateway.missing()` diz o que falta ao agente v2 (`browser`, `legacy`, `provider`, `folder`); o caso de uso junta `tools` quando o modelo não tem tool calling nativo (`domain/engine-reason.ts`).
 2. Só a falta de pasta se resolve sozinha: `codev_project_intent` (o modelo leve, ou a regra) decide se é um projecto e o nome, `codev_project_create` cria a pasta auditada (S5: `Purpose::ProjectsHome`) e o `DXR.open` abre-a; o agente recebe o pedido com o contexto do IDE (`domain/auto-project.ts`).
 3. As outras razões dizem-se uma vez por conversa (`makeNoticeOnce`; a nova conversa volta a dizer), antes da resposta do chat antigo; os «/comando» dizem que correm no agente e porquê (`whyNot`).
-4. O «/project» confere `.dxtutor/backlog.json` na página e no disco (`read_text_file`) antes de abrir a sessão: sem ele, não gasta um turno do modelo.
-5. Com uma pasta aberta, só a frase explícita de um projecto novo (`wantsNewProject`: «projecto novo», «nova app», «do zero», «new project», «from scratch») cria outro, vazio, ao lado (`prepare(…, {beside})`): nada da pasta aberta nem da conversa vai com ele. Com Co-Devs a trabalhar, nada se cria. A sessão do agente guarda a pasta em que nasceu: outra pasta aberta é outra sessão, lá.
+4. O «/project», o «/debug», o «/reverse», o «/compact» e o «/mcp» nunca criam uma pasta (`mayCreateFolder`): trabalham sobre o que já está aberto e, sem pasta, o cartão manda abri-la.
+5. O «/project» confere `.dxtutor/backlog.json` na página e no disco (`read_text_file`) antes de abrir a sessão: sem ele, não gasta um turno do modelo.
+6. Com uma pasta aberta, só a frase explícita de um projecto novo (`wantsNewProject`: «projecto novo», «nova app», «do zero», «new project», «from scratch») cria outro, vazio, ao lado (`prepare(…, {beside})`): nada da pasta aberta nem da conversa vai com ele. Com Co-Devs a trabalhar, nada se cria. A sessão do agente guarda a pasta em que nasceu: outra pasta aberta é outra sessão, lá.
 
 **Dicas**
 
@@ -785,6 +786,7 @@ Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalad
 - A conversa num agente da conta aparece na faixa dos Co-Devs, nas «Sessions» e na caixa «Precisa de ti» como as outras.
 - «/retomar» mostra também as conversas com os agentes da conta desta pasta, com o nome do agente. A conversa fica guardada no programa dele; as de uma issue recomeçam pelo Project.
 - O /backlog, o /project, o /debug, o /pricing e os pedidos de arquitectura correm neste agente, sem chave de API: as propostas aparecem na conversa ou no Studio, e o /debug usa o depurador do IDE à tua vista. Lançar um programa no depurador pergunta-te sempre.
+- Com o «/plano» o agente só investiga: o dxtutor recusa cada edição e, no fim, pergunta-te com «Aprovar plano» e «Continuar a planear». Só depois de aprovares é que ele começa. Até lá, um comando que possa mudar alguma coisa é recusado e dito na conversa; os que só lêem continuam a perguntar-te.
 - As imagens anexadas seguem com a mensagem, se o agente as aceitar; se não, a conversa diz que foi sem elas.
 - Quando aceitas alterações de código, os testes e o lint do projecto correm no fim do turno, na sandbox do dxtutor (no Manual pergunta antes). Se falharem, o agente propõe uma correcção, uma só vez. Nada é desfeito.
 
@@ -792,6 +794,7 @@ Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalad
 
 - Só na app desktop, com uma pasta aberta. Sem pasta, o Co-Dev não cria o projecto sozinho nem responde pelo chat sem ferramentas (os dois pediam uma chave de API): diz que falta a pasta, com o botão «Abrir pasta…» (`accountFolder`, `reasonFor` em domain/engine-reason.ts).
 - O programa do agente pode pedir a sua própria permissão antes de usar uma ferramenta do dxtutor, além da pergunta do dxtutor: são duas regras diferentes. Alguns programas também limitam o tempo de uma ferramenta: um projecto que demore muito a compilar pode passar esse limite no /debug.
+- O «/reverter» não funciona nestas conversas, porque não têm pontos de restauro: diz-te que uses o Source Control, ou Ctrl+Z num bloco que aceitaste. O separador «Co-Dev run» diz o mesmo.
 - Uma issue, na própria pasta ou na worktree dela, vai ao agente da conta só se o escolheres no papel Issues.
 - O programa do agente corre fora da política, da sandbox e da redacção do dxtutor; os comandos que ele corre sozinho não passam pela revisão de blocos.
 - O dxtutor não mede o uso do teu plano: o contador de custo não conta estas conversas.

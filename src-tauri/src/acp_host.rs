@@ -147,6 +147,8 @@ pub struct RunHost {
     changes: Option<ChangeLog>,
     claims: Option<ClaimGate>,
     read_only: bool,
+    /// plan mode (`/plan`) of the turn that is running: a command that is not known to only read is refused
+    planning: AtomicBool,
     /// the agent's questions to the person, on the same path as an MCP server's form
     elicitor: Option<Elicitor>,
     /// block → what the Project keeps of it, until the review it belongs to is decided (only with `changes`)
@@ -208,6 +210,7 @@ impl RunHost {
             changes: wires.changes,
             claims: wires.claims,
             read_only: wires.read_only,
+            planning: AtomicBool::new(false),
             metas: Mutex::new(HashMap::new()),
             ranges: Mutex::new(HashMap::new()),
             hunks: Mutex::new(HashMap::new()),
@@ -804,6 +807,38 @@ impl RunHost {
     }
 }
 
+/// In plan mode, the command of `call` when it is refused: one that is not known to only read or check (the Co-Dev's own
+/// classifier), or that the agent does not say. `None`: not a command, or the person decides it, as always.
+fn plan_refuses(call: &Value, root: &Path) -> Option<String> {
+    if call["kind"] != "execute" {
+        return None;
+    }
+    let input = &call["rawInput"]["command"];
+    let quoted = |w: &str| format!("'{}'", w.replace('\'', r"'\''"));
+    // the program and its arguments (Codex): each word quoted, so that `bash -lc "<script>"` keeps its whole script
+    let line = match input.as_array() {
+        Some(a) => a
+            .iter()
+            .filter_map(Value::as_str)
+            .map(quoted)
+            .collect::<Vec<_>>()
+            .join(" "),
+        None => input.as_str().unwrap_or("").to_string(),
+    };
+    let safe =
+        tutor_agent::permissions::assess(&line, root).risk == tutor_agent::permissions::Risk::Safe;
+    let shown = match input.as_array() {
+        Some(a) => a
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(" "),
+        None if line.trim().is_empty() => call["title"].as_str().unwrap_or("").to_string(),
+        None => line,
+    };
+    (!safe).then_some(shown)
+}
+
 /// The fields of an edit's tool call a permission request may leave to its announcement.
 const ANNOUNCED: [&str; 4] = ["kind", "content", "locations", "rawInput"];
 
@@ -878,8 +913,18 @@ impl Host for RunHost {
         if let Some(id) = tool_call["toolCallId"].as_str() {
             self.asked.lock().unwrap().insert(id.to_string());
         }
-        if self.read_only {
-            // G2c: an edit or a command of the reviewer is refused once (never «always»), audited
+        let command = self
+            .planning
+            .load(Ordering::SeqCst)
+            .then(|| plan_refuses(tool_call, self.root()))
+            .flatten();
+        if let Some(command) = &command {
+            // the protocol gives a refusal no words: the person is told (the agent was, by the plan's note)
+            self.send("notice", json!({ "code": "plan_command", "path": command }));
+        }
+        if self.read_only || command.is_some() {
+            // G2c: an edit or a command of the reviewer is refused once (never «always»), audited; so is a command
+            // that may change something while the person has not approved the plan
             let reject = options.iter().find(|o| o.kind == "reject_once");
             let id = tool_call["toolCallId"].as_str().unwrap_or("");
             let row = Answered::of(
@@ -891,6 +936,10 @@ impl Host for RunHost {
                 reject,
                 reject.is_none(),
             );
+            let row = Answered {
+                by_rule: command.is_some(),
+                ..row
+            };
             let _ = (self.log)(&Decided::Permission(row));
             return reject.map(|o| o.option_id.clone());
         }
@@ -1390,16 +1439,17 @@ pub fn options(run: &str, choose: &BTreeMap<String, String>) -> Result<Offer, St
 
 /// One prompt; blocks until the turn ends. The stop reason (`end_turn`, `cancelled`, `refusal`…).
 pub fn prompt(run: &str, text: &str) -> Result<String, String> {
-    turn(run, text, &[], None)
+    turn(run, text, &[], None, false)
 }
 
 /// [`prompt`] with the images of the message and, with `checks`, the final check of what the person accepted
-/// ([`crate::acp_verify`]).
+/// ([`crate::acp_verify`]). `planning`: the person has not approved the plan yet ([`plan_refuses`]).
 pub fn turn(
     run: &str,
     text: &str,
     images: &[Image],
     checks: Option<&Commands>,
+    planning: bool,
 ) -> Result<String, String> {
     let r = get(run)?;
     if !images.is_empty() && !r.images {
@@ -1407,6 +1457,7 @@ pub fn turn(
     }
     r.verifier.cancel.store(false, Ordering::Relaxed);
     r.host.work(|w| *w = Work::default());
+    r.host.planning.store(planning, Ordering::SeqCst);
     // A2e: the files before and after the turn, whatever its end (a run that only reads changes nothing)
     let begun = if r.host.read_only {
         None
@@ -3030,6 +3081,102 @@ for line in sys.stdin:
     }
 
     #[test]
+    fn plan_mode_lets_the_person_decide_only_a_command_that_reads() {
+        let root = tempfile::tempdir().unwrap();
+        let refused = |command: Value| {
+            plan_refuses(
+                &json!({ "kind": "execute", "title": "t", "rawInput": { "command": command } }),
+                root.path(),
+            )
+        };
+        for reads in [
+            "git status",
+            "ls -la src && cat README.md",
+            "rg login | head",
+        ] {
+            assert_eq!(refused(json!(reads)), None, "{reads}");
+            assert_eq!(refused(json!(["bash", "-lc", reads])), None, "{reads}");
+        }
+        for changes in [
+            "sed -i s/a/b/ a.txt",
+            "echo it\'s > a.txt",
+            "find . -delete",
+            "ls; rm a.txt",
+            "python3 x.py",
+        ] {
+            assert_eq!(refused(json!(changes)).as_deref(), Some(changes));
+            assert_eq!(
+                refused(json!(["bash", "-lc", changes])),
+                Some(format!("bash -lc {changes}"))
+            );
+        }
+        // a quote inside the script does not hide what follows it
+        assert!(refused(json!(["bash", "-lc", "echo 'a' && rm 'b'"])).is_some());
+        // no command said: nobody can tell what it does
+        assert_eq!(refused(Value::Null).as_deref(), Some("t"));
+        assert_eq!(plan_refuses(&json!({ "kind": "fetch" }), root.path()), None);
+    }
+
+    /// In plan mode the command never runs and nobody is asked; approved, the same agent asks as before.
+    #[test]
+    fn plan_mode_refuses_the_agents_shell_until_the_plan_is_approved() {
+        if Command::new("python3").arg("-V").output().is_err() {
+            return;
+        }
+        let script = SHELL_WRITER.replace("if turn > 1:", "if turn > 2:");
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("greet.txt");
+        std::fs::write(&file, "hello\nworld\n").unwrap();
+        let (tx, rx) = mpsc::channel::<Value>();
+        let tx = Mutex::new(tx);
+        let emit: Emit = Arc::new(move |v| {
+            let _ = tx.lock().unwrap().send(v);
+        });
+        let (wires, rows) = wires(emit);
+        let mut cmd = Command::new("python3");
+        cmd.arg("-c").arg(script).current_dir(dir.path());
+        let started = start_with(
+            "fake-plan",
+            "Fake",
+            dir.path(),
+            cmd,
+            "fake".into(),
+            wires,
+            vec![],
+        )
+        .unwrap();
+        // nobody answers here: a question would never end the turn
+        let end = super::turn(&started.run, "plan it", &[], None, true).unwrap();
+        assert_eq!(end, "end_turn");
+        let seen: Vec<Value> = rx.try_iter().collect();
+        assert!(seen.iter().all(|v| v["kind"] != "permission"), "{seen:?}");
+        let told = seen.iter().find(|v| v["code"] == "plan_command").unwrap();
+        assert!(told["path"].as_str().unwrap().starts_with("python3 -c"));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "hello\nworld\n");
+        assert!(!dir.path().join("new.txt").exists());
+        let answers = split(&rows).1;
+        assert_eq!(answers.len(), 1);
+        assert!(!answers[0].allowed && answers[0].by_rule, "{answers:?}");
+
+        let run = started.run.clone();
+        let turn = std::thread::spawn(move || super::turn(&run, "go", &[], None, false));
+        let asked = loop {
+            let v = rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+            if v["kind"] == "permission" {
+                break v;
+            }
+        };
+        permission(
+            &started.run,
+            asked["request"].as_str().unwrap(),
+            Some("n".into()),
+        )
+        .unwrap();
+        assert_eq!(turn.join().unwrap().unwrap(), "end_turn");
+        stop(&started.run).unwrap();
+    }
+
+    #[test]
     fn an_edit_nobody_was_asked_about_is_put_back_and_reviewed_as_hunks() {
         if Command::new("python3").arg("-V").output().is_err()
             || Command::new("git").arg("--version").output().is_err()
@@ -3492,7 +3639,7 @@ for line in sys.stdin:
                 lint: None,
                 mode,
             };
-            super::turn(&run, "vai", &[], Some(&c))
+            super::turn(&run, "vai", &[], Some(&c), false)
         });
         let mut seen = vec![];
         while !turn.is_finished() || !seen.is_empty() {
@@ -3679,7 +3826,7 @@ for line in sys.stdin:
             assert_eq!(s.images, takes == "images");
             let run = s.run.clone();
             // the write of this turn finds the file as it is: nothing to review
-            let r = super::turn(&run, "vê", std::slice::from_ref(&png), None);
+            let r = super::turn(&run, "vê", std::slice::from_ref(&png), None, false);
             if takes == "images" {
                 r.unwrap();
                 let sent = std::fs::read_to_string(d.path().join(".git/prompts")).unwrap();

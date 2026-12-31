@@ -12,7 +12,7 @@ import { ptCopy, type CodevCopy } from "./messages";
 import { loadsOf, type FetchedPlugin, type PluginList, type PluginOffer } from "../domain/plugins";
 
 export interface HarnessDeps {
-  gateway: Pick<AgentGateway, "available" | "checkpoints" | "rewind" | "permissions" | "savePermissions" | "extensions" | "trust" | "mcpSignIn" | "mcpSignOut" | "mcpApproveTool" | "plugins" | "pluginFetch" | "pluginInstall" | "pluginRemove">;
+  gateway: Pick<AgentGateway, "available" | "checkpoints" | "noRewind" | "rewind" | "permissions" | "savePermissions" | "extensions" | "trust" | "mcpSignIn" | "mcpSignOut" | "mcpApproveTool" | "plugins" | "pluginFetch" | "pluginInstall" | "pluginRemove">;
   /** The open agent session, if any. */
   session(): string | null;
   root(): string;
@@ -41,6 +41,8 @@ export interface HarnessApproval {
 export interface HarnessState {
   run: RunState;
   checkpoints: Checkpoint[];
+  /** why this conversation never has checkpoints, and what to use instead (an agent of the person's account) */
+  noRewind?: string | null;
   permissions: Permissions | null;
   extensions: ExtensionsStatus | null;
   available: boolean;
@@ -62,9 +64,11 @@ export function makeHarness(deps: HarnessDeps) {
 
   async function refreshCheckpoints(): Promise<void> {
     const s = deps.session();
-    if (!s) return set({ checkpoints: [] });
+    if (!s) return set({ checkpoints: [], noRewind: null });
     try {
-      set({ checkpoints: await deps.gateway.checkpoints(s) });
+      const never = deps.gateway.noRewind?.(s) ?? null;
+      if (never) return set({ checkpoints: [], noRewind: never });
+      set({ noRewind: null, checkpoints: await deps.gateway.checkpoints(s) });
     } catch (e) {
       err(e);
     }

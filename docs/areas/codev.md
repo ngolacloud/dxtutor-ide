@@ -461,6 +461,15 @@ Testes: `cargo test -p dxtutor-ide --lib final_check`, `assisted_ends_a_turn`, `
 
 ### Os agentes da conta: imagens, retomar e verificação final (ADR-0010 A7)
 
+- **Modo plano:** o agente não tem o `exit_plan`, por isso o `acp-engine.ts` fá-lo: cada pedido leva a `ACP_PLAN_NOTE`, as
+  edições (blocos e permissões `edit`/`delete`/`move`) são recusadas sem chegar ao editor e, quando o agente acaba, a
+  conversa mostra os botões do `exit_plan`. Aprovado, segue o `ACP_PLAN_APPROVED` no mesmo turno. **GOTCHA:** o `setPlan`
+  não fazia nada e o `/plano` corria como um pedido normal. Os comandos
+  recusa-os o backend (`agents_acp_prompt` com `planning`, `acp_host::plan_refuses`: tudo o que o `permissions::assess` não
+  dá como `Safe`, ou sem comando dito; auditado como regra, aviso `plan_command`); os que só lêem perguntam à pessoa. O que
+  a shell escrever sem perguntar é reposto pelo `shell_ended` (os blocos são recusados); um ficheiro apagado ou binário não
+  se repõe e é dito.
+- **Sem pontos de restauro:** o `noRewind` da porta diz porquê; o `/reverter` e o separador «Co-Dev run» mostram-no, em vez de «ainda não há».
 - **Imagens:** seguem no `session/prompt` depois do texto, só se o `initialize` disse `promptCapabilities.image`; senão a
   conversa diz que foi sem elas. As mesmas regras do agente v2 (`images_in`).
 - **Retomar:** `acp_sessions.rs` guarda em `<config>/acp-sessions.json` (0600) o agente, o id de sessão DELE, a pasta e o
@@ -529,10 +538,11 @@ a primeira que existe de `~/Projects`, `~/projects`, `~/Code`, `~/code`, `~/work
   `cargo new`. Agora, com `noFolder()` (desktop e `diskRoot()` nulo), o modelo lê `NO_FOLDER_RULE` e o
   `list_files`/`read_file` dizem `NO_FOLDER_TOOL`; a pergunta solta sem pasta mostra uma vez a razão «folder» (com o
   botão de abrir a pasta). Com uma pasta aberta nada muda: o `list_files` lista-a.
-- **O `/project` e o `/debug` nunca criam uma pasta** (`mayCreateFolder` em `domain/auto-project.ts`): o `/project` lê
+- **O `/project`, o `/debug`, o `/reverse`, o `/compact` e o `/mcp` nunca criam uma pasta** (`mayCreateFolder` em `domain/auto-project.ts`): o `/project` lê
   o `.dxtutor/backlog.json` do projecto aberto, que uma pasta nova nunca tem — antes, sem pasta, `/project criar o
   projecto e o backlog` dava o nome a uma pasta nova (`~/Projects/backlog`), abria-a e dizia a seguir que faltava o
-  backlog; o `/debug` depura o código que lá está, e uma pasta nova é vazia. Sem pasta, o cartão `whyNot` manda abrir a
+  backlog; o `/debug` depura o código que lá está, e uma pasta nova é vazia, tal como o `/reverse` (código que já
+  existe) e o `/compact`/`/mcp` (a conversa aberta), que chegam pelo `chat` e não pelo `autoProject`. Sem pasta, o cartão `whyNot` manda abrir a
   pasta. O `/backlog`, o `/plano` e o `/pricing` continuam a poder criá-la (D2).
 - **Quem respondeu de facto.** O amostrador do desktop (`pickProv` em `platform/desktop/llm.ts`) recua para outro
   fornecedor quando o escolhido não tem chave ou está desligado; o agente v2 (e o `/backlog`, `/project`…) usa SEMPRE

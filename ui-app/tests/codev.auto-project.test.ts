@@ -173,6 +173,13 @@ describe("auto-project: o /project e o /debug nunca criam uma pasta (2026-12-22)
     expect(mayCreateFolder("/debug")).toBe(false);
     expect(mayCreateFolder("/debugger")).toBe(true); // outro comando
   });
+  it("o /reverse especifica código que já existe, e o /compact e o /mcp são da conversa aberta", () => {
+    expect(mayCreateFolder("/reverse")).toBe(false);
+    expect(mayCreateFolder("/reverse a facturação")).toBe(false);
+    expect(mayCreateFolder("/compact")).toBe(false);
+    expect(mayCreateFolder("/mcp")).toBe(false);
+    expect(mayCreateFolder("/spec uma loja")).toBe(true); // antes do código: pode começar do nada
+  });
   it("o /backlog, o /plano e uma frase continuam a poder criá-la (ADR-0017 D2)", () => {
     expect(mayCreateFolder("/backlog um ping em rust")).toBe(true);
     expect(mayCreateFolder("/plano recriar o ping")).toBe(true);

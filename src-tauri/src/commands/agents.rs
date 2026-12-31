@@ -340,11 +340,18 @@ pub async fn agents_acp_prompt(
     text: String,
     images: Option<Vec<super::codev_agent::ImageIn>>,
     checks: Option<crate::acp_verify::Commands>,
+    planning: Option<bool>,
 ) -> Result<String, String> {
     let _work = crate::awake::hold();
     blocking(move || {
         let images = super::codev_agent::images_in(images.unwrap_or_default())?;
-        crate::acp_host::turn(&run, &text, &images, checks.as_ref())
+        crate::acp_host::turn(
+            &run,
+            &text,
+            &images,
+            checks.as_ref(),
+            planning.unwrap_or(false),
+        )
     })
     .await
 }
