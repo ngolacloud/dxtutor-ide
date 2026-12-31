@@ -104,11 +104,12 @@ pub fn check(all: &[Entry]) -> Vec<String> {
     bad
 }
 
-fn params(s: &str) -> Vec<&str> {
-    let mut v: Vec<&str> = s
+fn params(s: &str) -> Vec<String> {
+    let s = s.replace("{{", "").replace("}}", ""); // the braces the text shows
+    let mut v: Vec<String> = s
         .split('{')
         .skip(1)
-        .filter_map(|x| x.split_once('}').map(|(p, _)| p))
+        .filter_map(|x| x.split_once('}').map(|(p, _)| p.to_string()))
         .collect();
     v.sort_unstable();
     v
@@ -177,6 +178,12 @@ mod tests {
     #[test]
     fn a_wrong_catalogue_is_said() {
         assert!(check(text::ALL).is_empty());
+        assert!(check(&[(
+            "j",
+            "{x}: {{\"a\": \"<why>\"}}",
+            "{x}: {{\"a\": \"<porquê>\"}}"
+        )])
+        .is_empty());
         let bad = check(&[
             ("a", "{x} gone", "{y} foi"),
             ("b", " ", "b"),

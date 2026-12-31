@@ -79,7 +79,7 @@ fn the_gateway_provider_needs_a_gateway_and_a_key() {
     assert_eq!(client_compaction_at("gateway"), Some(150_000));
     assert!(features_notice("gateway", "support-chat")
         .unwrap()
-        .contains("Gateway da organização"));
+        .contains("Organisation gateway"));
 }
 
 #[test]

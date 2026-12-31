@@ -360,11 +360,13 @@ mostra o texto como vem.
 
 - Cada área tem um catálogo `text.rs` com `tutor_text::texts!`: uma função por texto, inglês e português lado a lado. Um
   texto sem uma das línguas não compila. Cada catálogo passa pelo `tutor_text::check` num teste (parâmetros iguais, nenhum
-  português do lado inglês). Já lá estão as permissões (`tutor_agent::permissions::text`) e a revisão das alterações
-  (`codev_agent/text.rs`).
-- Nenhum código decide pelo texto: compara um código (o «bloqueada» do registo usa `permissions::text::is_no_request`).
+  português do lado inglês). Já lá estão as permissões (`tutor_agent::permissions::text`), o turno, os checkpoints e os erros do
+  provedor (`tutor_agent::text`) e a sessão do Co-Dev (`codev_agent/text.rs`). As notas que só o modelo lê ficam de fora.
+- Nenhum código decide pelo texto: compara um código (o «bloqueada» do registo usa `permissions::text::is_no_request`; a
+  medição pergunta `codev_agent::unsandboxed`). A excepção é o cartão «sem chave» (`provider-errors.ts`), que ainda reconhece a frase:
+  muda-se dos dois lados.
 - Um teste em português usa `tutor_text::with(Lang::PtAo, …)`, só na thread dele; nunca o `set`, que é do processo inteiro.
-- Testes: `cargo test -p tutor-text`, `cargo test -p tutor-agent the_reasons_come_in`, passo `acpTools` do auto-teste.
+- Testes: `cargo test -p tutor-text`, `cargo test -p tutor-agent the_reasons_come_in`, passos `backendLanguage` e `acpTools` do auto-teste.
 
 ## Globais e o registo de serviços (`ui-app/src/app/services.ts`, ADR-0004 U7)
 

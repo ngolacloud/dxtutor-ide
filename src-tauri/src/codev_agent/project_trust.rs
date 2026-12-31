@@ -80,7 +80,7 @@ pub fn save_permissions(root: &str, rules: Rules, store: Option<&Path>) -> Resul
         .chain(rules.deny.iter())
         .find(|r| !valid_rule(r))
     {
-        return Err(format!("regra inválida: «{bad}» (usa o nome de uma ferramenta, ex. edit, ou bash:<prefixo do comando>)"));
+        return Err(text::invalid_rule(bad));
     }
     let clean = |v: &[String]| {
         let mut o: Vec<String> = vec![];
@@ -224,7 +224,7 @@ fn trust_key(kind: &str) -> Result<String, String> {
         k if k.starts_with("skill:") || k.starts_with("command:") || k.starts_with("agent:") => {
             k.to_string()
         }
-        other => return Err(format!("tipo desconhecido: {other}")),
+        other => return Err(text::unknown_kind(other)),
     })
 }
 
@@ -240,20 +240,18 @@ pub fn trust_reviewed(
     audit: &dyn Fn(&crate::board::IdeAudit) -> Result<(), String>,
 ) -> Result<(), String> {
     let key = trust_key(kind)?;
-    let store = store.ok_or("sem HOME para guardar a confiança")?;
+    let store = store.ok_or_else(text::no_home)?;
     let root_p = Path::new(root.trim());
     let report = tutor_agent::integrity::report_for(root_p, &key, Some(store));
     if (key.starts_with("skill:") || key.starts_with("command:") || key.starts_with("agent:"))
         && report.is_none()
     {
-        return Err(format!("{key}: não existe neste projecto"));
+        return Err(text::not_in_project(&key));
     }
     let fp = tutor_agent::integrity::fingerprint_of(root_p, &key)
-        .ok_or_else(|| format!("{key}: não encontrado"))?;
+        .ok_or_else(|| text::not_found(&key))?;
     if ask.fingerprint.as_deref().is_some_and(|f| f != fp) {
-        return Err(format!(
-            "CHANGED: {key} mudou desde que o reviste — revê outra vez antes de confiar"
-        ));
+        return Err(text::trust_changed(&key));
     }
     let reason = ask
         .reason
@@ -270,9 +268,7 @@ pub fn trust_reviewed(
         })
         .unwrap_or(0);
     if high > 0 && reason.is_none() {
-        return Err(format!(
-            "REASON_REQUIRED: {key} tem {high} achado(s) alto(s) na análise de integridade: confiar pede um motivo"
-        ));
+        return Err(text::trust_reason(&key, high));
     }
     let findings = report.as_ref().map(|r| r.findings.len()).unwrap_or(0);
     let short: String = fp.trim_start_matches("sha256:").chars().take(12).collect();
@@ -287,8 +283,7 @@ pub fn trust_reviewed(
         outcome: Some(outcome.into()),
         decided_at: None,
     };
-    audit(&row("sent", command.clone()))
-        .map_err(|e| format!("não confiado: o registo de auditoria não o gravou ({e})"))?;
+    audit(&row("sent", command.clone())).map_err(|e| text::trust_unaudited(e))?;
     let r = trust::trust_fp(store, root_p, &key, &fp);
     let _ = audit(&row(
         if r.is_ok() { "ok" } else { "failed" },

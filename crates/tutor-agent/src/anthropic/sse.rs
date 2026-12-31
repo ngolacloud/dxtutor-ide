@@ -10,6 +10,7 @@
 //! ferramentas) — assim um bloco de tipo desconhecido, ou um campo que o servidor
 //! acrescente, volta ao servidor intacto.
 
+use crate::text;
 use std::collections::BTreeMap;
 
 use serde_json::{json, Value};
@@ -134,7 +135,7 @@ impl Accumulator {
             return Ok(());
         }
         let ev: Value = serde_json::from_str(data).map_err(|e| {
-            ProviderError::Protocol(format!("evento SSE não é JSON ({e}): {}", truncate(data)))
+            ProviderError::Protocol(text::not_json("SSE", format!("{e}: {}", truncate(data))))
         })?;
         let go = |ok: bool| {
             if ok {
@@ -184,9 +185,7 @@ impl Accumulator {
                 let index = index_of(&ev)?;
                 let d = &ev["delta"];
                 let Some(b) = self.blocks.get_mut(&index) else {
-                    return Err(ProviderError::Protocol(format!(
-                        "delta para o bloco {index} que não começou"
-                    )));
+                    return Err(ProviderError::Protocol(text::delta_unstarted(index)));
                 };
                 match (d["type"].as_str().unwrap_or(""), b) {
                     ("text_delta", Builder::Block(v)) => {
@@ -268,9 +267,7 @@ impl Accumulator {
     /// resposta parcial **não** é apresentada como completa.
     pub fn finish(self) -> Result<Response, ProviderError> {
         let Some(stop) = self.stop_reason else {
-            return Err(ProviderError::Protocol(
-                "o stream terminou antes do fim da mensagem (sem stop_reason)".into(),
-            ));
+            return Err(ProviderError::Protocol(text::cut_stream("stop_reason")));
         };
         let mut invalid = vec![];
         let content = self
@@ -310,9 +307,10 @@ impl Accumulator {
 }
 
 fn index_of(ev: &Value) -> Result<usize, ProviderError> {
-    ev["index"].as_u64().map(|i| i as usize).ok_or_else(|| {
-        ProviderError::Protocol(format!("evento sem index: {}", truncate(&ev.to_string())))
-    })
+    ev["index"]
+        .as_u64()
+        .map(|i| i as usize)
+        .ok_or_else(|| ProviderError::Protocol(text::event_no_index(truncate(&ev.to_string()))))
 }
 
 fn truncate(s: &str) -> String {
@@ -336,11 +334,9 @@ pub fn parse_stream<I: IntoIterator<Item = std::io::Result<String>>>(
                 e.kind(),
                 std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
             ) {
-                ProviderError::Transport(
-                    "o servidor deixou de enviar dados (timeout de leitura)".into(),
-                )
+                ProviderError::Transport(text::server_silent())
             } else {
-                ProviderError::Transport(format!("leitura do stream: {e}"))
+                ProviderError::Transport(text::stream_read(e))
             }
         })?;
         if let Some(data) = sse.push_line(&line) {

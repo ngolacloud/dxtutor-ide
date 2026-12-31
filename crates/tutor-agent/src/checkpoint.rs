@@ -13,6 +13,7 @@
 //!
 //! Só existe em repositórios git; fora deles, `Checkpoints::new` devolve `None`.
 
+use crate::text;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
@@ -228,7 +229,7 @@ impl Checkpoints {
             .list()
             .into_iter()
             .find(|c| c.id == id)
-            .ok_or_else(|| format!("checkpoint {id} não existe"))?;
+            .ok_or_else(|| text::no_checkpoint(id))?;
         let now = self.worktree_tree()?;
         let target = format!("{}^{{tree}}", cp.commit);
         let diff = git(
@@ -258,7 +259,7 @@ impl Checkpoints {
             .into_iter()
             .find(|c| c.id == id)
             .map(|c| c.commit)
-            .ok_or_else(|| format!("checkpoint {id} não existe"))
+            .ok_or_else(|| text::no_checkpoint(id))
     }
 
     /// Phase 3: what changed from the checkpoint `id` to the working tree now (the end of the turn that took it).
@@ -329,13 +330,13 @@ impl Checkpoints {
     /// Phase 3: one file of a turn's diff — the checkpoint `id` against the turn's `tree` ([`TurnDiff::tree`]).
     pub fn file_diff(&self, id: u32, tree: &str, path: &str) -> Result<FileDiff, String> {
         if !is_object_id(tree) {
-            return Err(format!("«{tree}» não é a árvore de um turno"));
+            return Err(text::not_a_turn_tree(tree));
         }
         if git(&self.root, &["cat-file", "-t", tree], None)? != "tree" {
-            return Err(format!("«{tree}» não é a árvore de um turno"));
+            return Err(text::not_a_turn_tree(tree));
         }
         if path.is_empty() || path.starts_with('/') || path.split('/').any(|s| s == "..") {
-            return Err(format!("«{path}» não é um caminho do projecto"));
+            return Err(text::not_a_project_path(path));
         }
         let base = format!("{}^{{tree}}", self.commit_of(id)?);
         let spec = format!(":(literal){path}");
@@ -398,7 +399,7 @@ impl Checkpoints {
             .list()
             .into_iter()
             .find(|c| c.id == id)
-            .ok_or_else(|| format!("checkpoint {id} não existe"))?;
+            .ok_or_else(|| text::no_checkpoint(id))?;
         let now = self.worktree_tree()?;
         let target = format!("{}^{{tree}}", cp.commit);
         // ficheiros que diferem entre o checkpoint e agora. `--relative`: os da pasta, pelo caminho nela — ela pode
@@ -437,12 +438,7 @@ impl Checkpoints {
             let _ = std::fs::remove_file(&tmp);
             r?;
         }
-        Ok(format!(
-            "ficheiros repostos para o checkpoint {id} («{}»): {} reposto(s), {} apagado(s)",
-            cp.label,
-            restore.len(),
-            delete.len()
-        ))
+        Ok(text::restored(id, &cp.label, restore.len(), delete.len()))
     }
 }
 
@@ -545,7 +541,7 @@ mod tests {
         std::fs::write(root.join("target/ignorado"), "build").unwrap();
 
         let msg = cps.restore(1).unwrap();
-        assert!(msg.contains("2 reposto(s), 1 apagado(s)"), "{msg}");
+        assert!(msg.contains("2 restored, 1 deleted"), "{msg}");
         assert_eq!(std::fs::read_to_string(root.join("a.txt")).unwrap(), "um\n");
         assert_eq!(
             std::fs::read_to_string(root.join("novo-antes.txt")).unwrap(),
@@ -590,7 +586,10 @@ mod tests {
         assert_eq!(files, [".gitignore", "a.txt", "novo.txt"]);
         cps.restore(cp.id).unwrap();
         assert!(cps.changed_since(cp.id).unwrap().is_empty());
-        assert!(cps.changed_since(99).unwrap_err().contains("não existe"));
+        assert!(cps
+            .changed_since(99)
+            .unwrap_err()
+            .contains("does not exist"));
     }
 
     /// The folder open in the IDE may be inside a bigger repository: going back puts back and deletes the folder's
@@ -719,7 +718,7 @@ mod tests {
         assert!(cps
             .file_diff(cp.id, &commit, "a.txt")
             .unwrap_err()
-            .contains("árvore"));
+            .contains("not the tree"));
         assert!(cps.file_diff(9, &t.tree, "a.txt").is_err());
     }
 }

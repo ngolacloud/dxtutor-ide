@@ -73,9 +73,9 @@ pub fn review(id: &str, call: &str, decisions: &[HunkVerdict]) -> Result<(), Str
         .unwrap()
         .get(call)
         .cloned()
-        .ok_or_else(|| format!("nenhuma alteração à espera de revisão com o id {call}"))?;
+        .ok_or_else(|| text::no_review_waiting(call))?;
     if let Some(d) = decisions.iter().find(|d| !hunks.contains(&d.hunk)) {
-        return Err(format!("hunk desconhecido nesta revisão: {}", d.hunk));
+        return Err(text::unknown_hunk(&d.hunk));
     }
     // RF-A03/A04: a change that breaks the rules is accepted only after the architect's override
     let violating = s
@@ -89,10 +89,7 @@ pub fn review(id: &str, call: &str, decisions: &[HunkVerdict]) -> Result<(), Str
         && !s.overrides.lock().unwrap().contains_key(call)
         && decisions.iter().any(|d| d.accept)
     {
-        return Err(format!(
-            "esta alteração viola as regras do arquitecto ({}): aceitá-la pede o override do Arquitecto com um ADR aceite",
-            violation_text(&violating)
-        ));
+        return Err(text::needs_override(violation_text(&violating)));
     }
     let broke = (!violating.is_empty()).then(|| violation_text(&violating));
     let mut accepted = vec![];
@@ -109,18 +106,16 @@ pub fn review(id: &str, call: &str, decisions: &[HunkVerdict]) -> Result<(), Str
                     .unwrap_or_else(|| "recusado".into());
                 // the model learns which rule it broke
                 let why = match &broke {
-                    Some(b) => format!("{why} — viola as regras do arquitecto: {b}"),
+                    Some(b) => text::rejected_and_breaks(why, b),
                     None => why,
                 };
                 rejected.push((h.clone(), why))
             }
-            None => rejected.push((h.clone(), "sem decisão".into())),
+            None => rejected.push((h.clone(), text::no_decision())),
         }
     }
     let Some((tx, _)) = s.pending.lock().unwrap().remove(call) else {
-        return Err(format!(
-            "nenhuma alteração à espera de revisão com o id {call}"
-        ));
+        return Err(text::no_review_waiting(call));
     };
     s.review.lock().unwrap().remove(call);
     tx.send(Decision::Hunks {
@@ -128,7 +123,7 @@ pub fn review(id: &str, call: &str, decisions: &[HunkVerdict]) -> Result<(), Str
         rejected,
         provisional: false,
     })
-    .map_err(|_| "o turno já não está à espera desta decisão".to_string())
+    .map_err(|_| text::decision_too_late())
 }
 
 /// RF-A03/A04 (sessão de fecho, bloco 3): the architect overrides the rules a call under review
@@ -143,7 +138,7 @@ pub fn override_violation(id: &str, call: &str, adr: &str) -> Result<(), String>
         .unwrap()
         .get(call)
         .cloned()
-        .ok_or_else(|| format!("nenhuma alteração que viole as regras à espera com o id {call}"))?;
+        .ok_or_else(|| text::no_violation_waiting(call))?;
     let root = s.project_root.clone();
     crate::roles::require(
         &root,
@@ -152,9 +147,7 @@ pub fn override_violation(id: &str, call: &str, adr: &str) -> Result<(), String>
     )?;
     let adr = adr.trim();
     if adr.is_empty() || !tutor_agent::conformance::adr_accepted(&root, adr) {
-        return Err(format!(
-            "o ADR «{adr}» não está aceite (docs/adr, docs/architecture ou docs/decisions, com Status: accepted / Estado: aceite)"
-        ));
+        return Err(text::adr_not_accepted(adr));
     }
     s.overrides
         .lock()

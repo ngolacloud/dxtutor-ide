@@ -6,13 +6,7 @@ use super::*;
 /// What the human is told after Stop when the turn already changed files (RF-G07): the
 /// changes stay as they are, and the turn's checkpoint takes them back.
 pub(super) fn stop_notice(checkpoint: Option<u32>) -> Option<String> {
-    checkpoint.map(|cp| {
-        format!(
-            "Parado a teu pedido: nada mais é escrito. O que o Co-Dev já alterou neste turno ficou \
-             nos ficheiros — revê no Source Control; para descartar tudo, «Rewind to here» no \
-             checkpoint {cp} (separador Co-Dev run) ou /reverter."
-        )
-    })
+    checkpoint.map(|cp| text::stopped(cp))
 }
 
 /// RF-G07 (sessão de fecho dos RF, bloco 6): after Stop, the files the turn left changed — the
@@ -55,7 +49,7 @@ pub(super) fn turn_diff(s: &Session, checkpoint: Option<u32>, emit: &dyn Fn(Agen
         }),
         Ok(None) => {}
         Err(e) => emit(AgentEvent::Notice {
-            text: format!("não foi possível calcular as alterações do turno: {e}"),
+            text: text::no_turn_diff(e),
         }),
     }
 }

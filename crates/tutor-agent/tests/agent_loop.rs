@@ -402,7 +402,7 @@ fn invalid_json_bad_schema_unknown_tool_and_denial_never_run() {
     let res = results_of(&t.messages()[2]);
     assert!(res[0].1.contains("INVALID_JSON") && res[0].2);
     assert!(res[1].1.contains("input.x: esperado string") && res[1].2);
-    assert!(res[2].1.contains("ferramenta desconhecida") && res[2].2);
+    assert!(res[2].1.contains("unknown tool") && res[2].2);
     assert!(res[3].1.contains("não mexas aí") && res[3].2);
     assert_eq!(res[4], ("ok".into(), "w:sim".into(), false));
     // só as chamadas válidas chegam à aprovação; só a aprovada correu
@@ -441,15 +441,19 @@ fn a_rule_that_refuses_is_never_announced_as_the_human() {
     run(&h, &mut t, Some("vai"), &mut approve).0.unwrap();
 
     let res = results_of(&t.messages()[2]);
-    assert!(res[0].1.contains("o humano não autorizou"), "{}", res[0].1);
+    assert!(
+        res[0].1.contains("the person did not authorise"),
+        "{}",
+        res[0].1
+    );
     assert!(res[0].1.contains("não quero"));
     assert!(
-        res[1].1.contains("uma regra recusou esta chamada"),
+        res[1].1.contains("a rule refused this call"),
         "{}",
         res[1].1
     );
-    assert!(res[1].1.contains("ninguém foi perguntado"));
-    assert!(!res[1].1.contains("o humano não autorizou"));
+    assert!(res[1].1.contains("nobody was asked"));
+    assert!(!res[1].1.contains("the person did not authorise"));
     // o motivo da regra chega inteiro: é ele que diz ao modelo o que fazer a seguir
     assert!(res[1]
         .1
@@ -506,7 +510,7 @@ fn cancel_during_tools_keeps_the_transcript_valid() {
     let res = results_of(t.last().unwrap());
     assert_eq!(res.len(), 2);
     assert!(!res[0].2);
-    assert!(res[1].1.contains("cancelado") && res[1].2);
+    assert!(res[1].1.contains("cancelled") && res[1].2);
     assert_eq!(log.lock().unwrap().len(), 1);
 }
 
@@ -726,7 +730,7 @@ fn a_long_context_is_compacted_on_the_client_and_requests_start_from_the_summary
     assert_eq!(t.messages()[3].text(), "Feito.");
     assert!(evs
         .iter()
-        .any(|e| matches!(e, AgentEvent::Notice { text } if text.contains("contexto compactado"))));
+        .any(|e| matches!(e, AgentEvent::Notice { text } if text.contains("context compacted"))));
 
     // a new turn: compacted again from the person's message — the summary goes in that message
     let (r, _) = run(&h, &mut t, Some("e agora?"), &mut allow);
@@ -763,7 +767,7 @@ fn compact_now_summarizes_everything_and_claude_is_left_to_the_server() {
     assert_eq!(t.len(), 2);
     assert!(evs
         .iter()
-        .any(|e| matches!(e, AgentEvent::Notice { text } if text.contains("no servidor"))));
+        .any(|e| matches!(e, AgentEvent::Notice { text } if text.contains("on the server"))));
     // another provider: the whole conversation becomes the summary
     h.agent.cfg.client_compaction_at = Some(1_000_000);
     let mut evs = vec![];
@@ -842,12 +846,7 @@ fn a_pre_tool_hook_blocks_before_the_human_is_asked_and_its_advice_reaches_the_p
     );
     let res = results_of(&t.messages()[2]);
     assert_eq!(res[0].0, "w");
-    assert!(
-        res[0].2
-            && res[0]
-                .1
-                .contains("bloqueado por um hook do projecto: use edit")
-    );
+    assert!(res[0].2 && res[0].1.contains("blocked by a project hook: use edit"));
     assert_eq!(res[1], ("r".into(), "read:b.rs".into(), false));
 }
 
@@ -1004,7 +1003,7 @@ fn a_message_written_during_the_turn_enters_it() {
     assert_eq!(h.provider.requests()[1].messages[2], *results);
     assert!(evs
         .iter()
-        .any(|e| matches!(e, AgentEvent::Notice { text } if text.contains("entrou"))));
+        .any(|e| matches!(e, AgentEvent::Notice { text } if text.contains("entered the turn"))));
 
     // one waits when the model gives its final answer: the turn goes on with it (blank ones are dropped)
     let h2 = harness(

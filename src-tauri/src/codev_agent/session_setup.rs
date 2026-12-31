@@ -10,7 +10,7 @@ use super::*;
 pub(super) fn session_project(base: &Path, p: Option<&str>) -> Result<Option<String>, String> {
     let p = project_path(p)?;
     if let Some(p) = p.as_deref().filter(|p| !base.join(p).is_dir()) {
-        return Err(format!("o projecto «{p}» não existe no workspace"));
+        return Err(text::no_workspace_project(p));
     }
     Ok(p)
 }
@@ -24,7 +24,7 @@ fn project_path(p: Option<&str>) -> Result<Option<String>, String> {
         return Ok(None);
     };
     if p.starts_with('/') || p.contains('\\') || p.split('/').any(|s| s == ".." || s.is_empty()) {
-        return Err(format!("o projecto «{p}» não é uma pasta do workspace"));
+        return Err(text::not_workspace_folder(p));
     }
     Ok(Some(p.to_string()))
 }

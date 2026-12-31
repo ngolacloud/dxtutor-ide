@@ -62,9 +62,10 @@ pub fn budget_check(b: &mut Budget, turn_cost: f64, last_request: f64) -> (Optio
     let total = b.spent + turn_cost;
     if total + last_request > b.limit {
         return (
-            Some(format!(
-                "Orçamento de {} atingido (${total:.2} de ${:.2}): o Co-Dev parou antes de o ultrapassar. Para continuar, aumenta o orçamento e pede de novo.",
-                b.label, b.limit
+            Some(text::budget_reached(
+                &b.label,
+                format!("{total:.2}"),
+                format!("{:.2}", b.limit),
             )),
             true,
         );
@@ -72,9 +73,10 @@ pub fn budget_check(b: &mut Budget, turn_cost: f64, last_request: f64) -> (Optio
     if !b.warned && total >= 0.8 * b.limit {
         b.warned = true;
         return (
-            Some(format!(
-                "80% do orçamento de {}: ${total:.2} de ${:.2}.",
-                b.label, b.limit
+            Some(text::budget_warning(
+                &b.label,
+                format!("{total:.2}"),
+                format!("{:.2}", b.limit),
             )),
             false,
         );

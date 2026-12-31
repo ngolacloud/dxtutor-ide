@@ -28,7 +28,7 @@ fn held_reason(s: &Session, key: &str) -> Option<String> {
             .iter()
             .find(|a| a.kind == "held")
             .map(|a| a.note.clone())
-            .unwrap_or_else(|| format!("fica em «{}»", i.state)),
+            .unwrap_or_else(|| text::stays_in(&i.state)),
     )
 }
 
@@ -156,7 +156,7 @@ pub(super) fn settle_flow(s: &Session, verified: &[Check], emit: &dyn Fn(AgentEv
     };
     let question = s.flow.question.lock().unwrap().clone();
     if let Some(q) = question {
-        notify_hooks(s, format!("o Co-Dev perguntou: {q}"));
+        notify_hooks(s, text::asked(&q));
         emit(AgentEvent::Question {
             text: q.clone(),
             questions: s.flow.questions.lock().unwrap().clone(),
@@ -168,7 +168,7 @@ pub(super) fn settle_flow(s: &Session, verified: &[Check], emit: &dyn Fn(AgentEv
                 apply(serde_json::json!({"op": "update_issue", "key": k, "blocked": blocked}))
             {
                 emit(AgentEvent::Notice {
-                    text: format!("não foi possível marcar {k} como bloqueada: {e}"),
+                    text: text::block_failed(k, e),
                 });
             }
         }
@@ -204,10 +204,8 @@ pub(super) fn settle_flow(s: &Session, verified: &[Check], emit: &dyn Fn(AgentEv
         e.reason = r.err().or_else(|| held.clone());
         audit(s, e);
         let place = match &held {
-            Some(why) => format!(
-                "a issue não passou a Review ({why}); move-a no quadro, com um motivo se for uma excepção"
-            ),
-            None => "a issue está em Review".to_string(),
+            Some(why) => text::not_in_review(why),
+            None => text::in_review(),
         };
         if !s.checks.is_empty() {
             let checks = if verified.len() == s.checks.len() {
@@ -238,11 +236,11 @@ pub(super) fn settle_flow(s: &Session, verified: &[Check], emit: &dyn Fn(AgentEv
             }
             emit(AgentEvent::Notice {
                 text: if passed {
-                    format!("{k}: critérios respondidos e testes verdes — {place}; o Done é teu.")
+                    text::issue_green(k, place)
                 } else if failed {
-                    format!("{k}: os testes falharam ({summary}) — a issue volta a Em curso, com o erro no próximo pedido.")
+                    text::issue_red(k, &summary)
                 } else {
-                    format!("{k}: critérios respondidos, mas os testes não chegaram ao fim ({summary}) — {place}; corre-os antes de dar o Done, que é teu.")
+                    text::issue_unfinished(k, &summary, place)
                 },
             });
             let mut e = audit_entry(s, "tests");
@@ -260,7 +258,7 @@ pub(super) fn settle_flow(s: &Session, verified: &[Check], emit: &dyn Fn(AgentEv
             audit(s, e);
         } else {
             emit(AgentEvent::Notice {
-                text: format!("{k}: critérios respondidos — {place} (sem testes detectados no projecto); o Done é teu."),
+                text: text::issue_untested(k, place),
             });
         }
         // Multi Co-Dev, phase 5: with `review` delegated, the backend requests the review of the
@@ -286,7 +284,7 @@ pub(super) fn settle_flow(s: &Session, verified: &[Check], emit: &dyn Fn(AgentEv
     }
     if n > 0 && s.change_log.is_some() {
         emit(AgentEvent::Notice {
-            text: format!("{n} sugestão(ões) do Co-Dev na caixa de entrada do Project: decides tu"),
+            text: text::suggestions(n),
         });
     }
 }
