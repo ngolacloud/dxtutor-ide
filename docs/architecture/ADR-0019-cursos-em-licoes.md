@@ -70,7 +70,7 @@ falhas, traços, perguntas). Os outros plugins existem, avaliam os exercícios, 
 | K10a | Odoo: o «Correr» das lições instala o módulo num Odoo a sério (avaliador 0.15.0) | código | feita (#693, 2026-12-30); provas abaixo |
 | K10b | Odoo: 1 a 5 (anatomia de um módulo, modelos, vistas, segurança, wizards) | 5 | feita (#694, 2026-12-30); provas abaixo |
 | K10c | Odoo: 6 a 10 (dados, localização, plano de contas, impostos, posições fiscais) | 5 | feita (#695, 2026-12-30); provas abaixo |
-| K10d | Odoo: 11 a 15 (NIF, recursos humanos, feriados, processamento de salários, testes e versões) | 5 | em PR (2026-12-30); provas abaixo |
+| K10d | Odoo: 11 a 15 (NIF, recursos humanos, feriados, processamento de salários, testes e versões) | 5 | feita (#696, 2026-12-30); provas abaixo |
 
 ## Validação
 
