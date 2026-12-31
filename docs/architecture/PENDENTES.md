@@ -6,7 +6,23 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 ## 1. Prontas a começar (por esta ordem)
 
-Nenhuma. A K10d, a última fatia dos cursos em lições ([0019](ADR-0019-cursos-em-licoes.md)), entrou pelo #696.
+Do [0022](ADR-0022-workflow-visual-de-agentes.md), o workflow que os agentes seguem:
+
+| Fatia | O quê | Ainda por fazer se |
+|---|---|---|
+| W1 | O id estável da issue e a retoma que não a perde | o `SessionMeta` não guarda a issue |
+| W6a | A regra que confere que nenhum merge perdeu código | a porta não compara o candidato com as linhas dos dois lados |
+| W3 | Sem issue não há código, também nos agentes da conta | os `acp_*.rs` não passam pela porta guiada |
+| W2 | As ligações entre issues (depois da W1) | o `issue_links` só tem `commit` e `pr` |
+| W4 | TDD em qualquer método | a regra `tdd` só corre com `methods::test_first` |
+| W12 | O mutation testing das linhas mudadas, só a mostrar (depois da W4) | nenhum código o corre |
+| W13 | As cinco barreiras à vista, por issue | o painel da issue não as mostra em sequência |
+| W5 | Os padrões de arquitectura escolhidos no plano | o `architecture.toml` só se escreve à mão |
+| W7 | O formato do workflow, a validação e a simulação | não há `project/workflow.rs` |
+| W8 | O separador que o desenha (depois da W7) | não há `features/workflow/` |
+| W6b | O integrador que resolve conflitos (depois da W2 e da W6a) | um conflito só dá os ficheiros |
+
+A W9 a W11 (a execução, os pares, o fecho do projecto) esperam pela R2 a R5 do ADR-0021.
 
 Tudo o resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
 fatia dela para aqui.
