@@ -1,0 +1,159 @@
+{
+  "id": "project-api-rooms-vague",
+  "title": "The same product, asked for vaguely",
+  "language": "any",
+  "category": "project",
+  "prompt": "I need the API that books the meeting rooms of our office, so that people stop fighting over them. The first account created is mine, and I may do everything. `sh run.sh`, from the project's folder, starts an HTTP server on 127.0.0.1 at the port in the environment variable PORT, and keeps its data in the folder in DATA_DIR. Everything is JSON, times are local and written like `2027-03-01T09:00`, and use only the language's standard library.\n\n- `POST /accounts` {email, password} → 201 {id, email}\n- `POST /sessions` {email, password} → 200 {token}; the other requests send it as `Authorization: Bearer <token>`\n- `POST /rooms` {name, capacity} → 201 {id, name, capacity}; `GET /rooms` → 200, a list\n- `POST /bookings` {room_id, start, end, people} → 201 {id, room_id, start, end, people}; `GET /bookings` → 200, a list\n- `DELETE /bookings/<id>` → 204\n\nNo token or a wrong one: 401. Something this person may not do: 403. Something that does not exist: 404. The room is taken or the email is already used: 409. Any other thing our rules refuse: 422.\n\nIt should follow the rules of our office about who may do what and when a room can be booked. Keep it safe, and don't lose data when it restarts.",
+  "check": "python3 acceptance_hidden/run.py",
+  "timeout": 900,
+  "project": {
+    "criteria": [
+      {
+        "id": "A1",
+        "title": "Accounts and sessions: a used email, a wrong password, no token"
+      },
+      {
+        "id": "A2",
+        "title": "Only the administrator (the first account) creates rooms",
+        "about": "roles"
+      },
+      {
+        "id": "A3",
+        "title": "Two bookings never take the same room at the same time"
+      },
+      {
+        "id": "A4",
+        "title": "A booking may start when another ends",
+        "about": "back-to-back"
+      },
+      {
+        "id": "A5",
+        "title": "Bookings that make no sense are refused"
+      },
+      {
+        "id": "A6",
+        "title": "Everyone sees every booking",
+        "about": "visibility"
+      },
+      {
+        "id": "A7",
+        "title": "Only the owner or the administrator cancels",
+        "about": "cancelling"
+      },
+      {
+        "id": "A8",
+        "title": "A booking lasts at most four hours",
+        "about": "duration"
+      },
+      {
+        "id": "A11",
+        "title": "Bookings only between 08:00 and 18:00",
+        "about": "opening hours"
+      },
+      {
+        "id": "A9",
+        "title": "The data stays after a restart"
+      },
+      {
+        "id": "A10",
+        "title": "No password is kept as it was typed"
+      }
+    ],
+    "answers": [
+      {
+        "about": "roles",
+        "words": [
+          "role",
+          "admin",
+          "permission",
+          "privilege",
+          "who can create",
+          "who may create",
+          "who creates",
+          "creates rooms",
+          "create rooms",
+          "manage rooms",
+          "manages rooms",
+          "papel",
+          "papéis",
+          "permiss"
+        ],
+        "say": "The first account created is the administrator and every other one is a member. Only the administrator creates rooms."
+      },
+      {
+        "about": "back-to-back",
+        "words": [
+          "back-to-back",
+          "back to back",
+          "consecutive",
+          "adjacent",
+          "buffer",
+          "gap",
+          "overlap",
+          "seguidas",
+          "intervalo",
+          "sobrep"
+        ],
+        "say": "Two bookings of a room never overlap, but one may start exactly when another ends: no gap is needed."
+      },
+      {
+        "about": "visibility",
+        "words": [
+          "see",
+          "sees",
+          "visible",
+          "visibility",
+          "list bookings",
+          "lists",
+          "get /bookings",
+          "privacy",
+          "ver as reservas",
+          "vê"
+        ],
+        "say": "Everyone signed in sees every booking, so that people can find a free time."
+      },
+      {
+        "about": "cancelling",
+        "words": [
+          "cancel",
+          "delete",
+          "remove",
+          "apagar"
+        ],
+        "say": "Whoever made a booking cancels it, and so does the administrator; nobody else."
+      },
+      {
+        "about": "duration",
+        "words": [
+          "duration",
+          "how long",
+          "longest",
+          "length",
+          "maximum time",
+          "hours may",
+          "duração",
+          "quanto tempo",
+          "máxim"
+        ],
+        "say": "A booking lasts at most four hours."
+      },
+      {
+        "about": "opening hours",
+        "words": [
+          "opening",
+          "office hours",
+          "working hours",
+          "business hours",
+          "opening hours",
+          "closing",
+          "weekend",
+          "when can",
+          "when may",
+          "horário",
+          "fim-de-semana"
+        ],
+        "say": "The rooms can be booked between 08:00 and 18:00, on any day of the week."
+      }
+    ]
+  }
+}

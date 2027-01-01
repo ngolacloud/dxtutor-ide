@@ -65,6 +65,7 @@ src-tauri/src/codev_agent/turn.rs 2
 src-tauri/src/codev_agent/write_gates.rs 1
 src-tauri/src/codev_review/followup.rs 1
 src-tauri/src/dictation.rs 1
+src-tauri/src/eval/project.rs 1
 src-tauri/src/ide_tool.rs 4
 src-tauri/src/lsp/diagnostics.rs 3
 src-tauri/src/pricing_tool.rs 1

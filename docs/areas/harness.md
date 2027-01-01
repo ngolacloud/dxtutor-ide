@@ -538,3 +538,9 @@ aprova comandos não perigosos só com a sandbox activa), `--budget` para a corr
 repetidas, linhas refeitas, reparações e ficheiros fora do âmbito. O medidor passou a usar a revisão da app
 (`review_edits`): os resultados anteriores correram sem ela e não se comparam directamente. Falta medir os agentes da
 conta (ACP), que correm fora da sandbox. Prova sem modelo: `tests/headless_agent.rs` (`evaluation`).
+**Do prompt ao projecto (N1 do ADR-0024, `eval/project.rs`, categoria `project`):** três pedidos que começam numa pasta vazia,
+com a mensagem que a app manda hoje (`project::first_message` é cópia do `continuation` do `auto-project.ts`: um teste
+reprova se uma mudar sem a outra) e com a porta guiada ligada. A pessoa é um guião por assunto, nunca um modelo. Os testes
+escondidos usam só a linha de comandos ou o HTTP e imprimem `criterion <id> ok|failed`. O relatório diz as fases com algo
+feito, os requisitos com código e teste, as perguntas e o que o agente assumiu mal sem perguntar. Só correm com
+`--category project` ou `--only`. GOTCHA: um critério que passe na pasta vazia não prova nada, e o `verify` recusa-o.
