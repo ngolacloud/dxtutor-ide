@@ -45,7 +45,7 @@ describe("o plano", () => {
   it("o menu da app primeiro, os nossos pela ordem, e o Window do sistema antes do Help", () => {
     expect(texts(plan)).toEqual(["dxtutor IDE", "Ficheiro", "Edit", "View", "Window", "Help"]);
     expect(texts(sub(plan, "dxtutor IDE"))).toEqual(["<About>", "<Separator>", "<Services>", "<Separator>", "<Hide>", "<HideOthers>", "<ShowAll>", "<Separator>", "<Quit>"]);
-    expect(texts(sub(plan, "Window"))).toEqual(["<Minimize>", "<Maximize>", "<Fullscreen>", "<Separator>", "<CloseWindow>"]);
+    expect(texts(sub(plan, "Window"))).toEqual(["<Minimize>", "<Maximize>", "<Fullscreen>", "<Separator>", "Close Window"]);
   });
 
   it("separadores sem repetições nem nas pontas; texto sem marcação e traduzido; submenus", () => {

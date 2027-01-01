@@ -61,7 +61,7 @@ const entries: Array<[string, string, () => void]> = [
   ...PANEL_ALIGNMENTS.map((a): [string, string, () => void] => [t(`cmdPanel.${a}`), "", () => layout.setPanelAlign(a)]),
   [t("cmdCentered"), "", () => layout.toggle("centered")],
   [t("cmdZen"), "Ctrl+K Z", () => layout.toggle("zen")],
-  [t("cmdFullscreen"), "F11", () => void layout.toggleFullscreen()],
+  [t("cmdFullscreen"), "F11", () => { if (layout.fullscreenAvailable()) toggleFullscreen(); else toast(t("noFullscreen")); }],
 ];
 CMD.push(...entries);
 

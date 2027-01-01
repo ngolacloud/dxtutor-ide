@@ -177,6 +177,30 @@ panicked now ends well; if not, go back to step 2 with what you saw. Leave no br
 and `stop` a session that is still open. Then a short summary: \
 symptom, cause and evidence, the fix, the test that guards it.";
 
+/// ADR-0022: the project's workflows, drawn from a request.
+pub const WORKFLOW_COMMAND: &str = "workflow";
+
+const WORKFLOW_BODY: &str = "Draw the workflows the agents of this project will follow, and propose them with the \
+`workflow_propose` tool.
+
+What the person asked for: $ARGUMENTS
+
+1. Look first, read-only and briefly: `.dxtutor/workflow.json` if there is one (keep what the person did not ask to \
+change), the README, CLAUDE.md or AGENTS.md, CONTRIBUTING, the manifests, how it is tested and linted, the CI and \
+release files, the infrastructure (Terraform, Kubernetes, pipelines) and the git history when it says how changes are \
+delivered. Every note you write comes from what you found or from the person: never invent a tool, a folder or a rule.
+2. One workflow for each way of working this project really has, and no more — usually one to three (a feature; a bug; \
+a change to the infrastructure). `kinds` says which issues of the board each is for, each kind in one workflow only; \
+`default` is the usual one. Without a request, propose what fits this project.
+3. The steps, in order: `specify`, `sprint`, `code`, `pair`, `verify`, `review`, `integrate`, `person` (the person \
+decides before it goes on: use it where a mistake is dear, such as a migration, production or money) and `end`. Keep \
+it short: each step costs time and tokens. Every step but `end` has a `success` link; `verify` and `review` go back to \
+the code by `rejected`, at most twice; the code reaches `integrate` only through a `verify` and a `review`. In `note` \
+say what is particular to this project in that step, in one or two sentences; dxtutor runs no command from it.
+4. Call `workflow_propose` with the whole file. Problems come back to you: fix them and call it again.
+5. Write names, titles and notes in the language the person writes in. End with a few lines: each workflow, when it is \
+used, and what you were not sure of. Change no file: the person sees the drawing and accepts it or not.";
+
 pub const PRICING_COMMAND: &str = "pricing";
 
 const PRICING_BODY: &str = "Estimate what this software costs to build and what to charge for it, and write it in \
@@ -276,6 +300,14 @@ pub fn builtin_commands() -> Vec<Command> {
             description: "Co-Dev estimates the cost and the price of this software from the spec and the Project, every number with its source"
                 .into(),
             body: PRICING_BODY.into(),
+            builtin: true,
+            user: false,
+        },
+        Command {
+            name: WORKFLOW_COMMAND.into(),
+            description: "Co-Dev draws the workflows the agents of this project follow; you accept them"
+                .into(),
+            body: WORKFLOW_BODY.into(),
             builtin: true,
             user: false,
         },

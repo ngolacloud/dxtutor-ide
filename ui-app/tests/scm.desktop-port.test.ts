@@ -62,11 +62,15 @@ describe("Source Control on the desktop goes through the real-git port", () => {
     expect(calls).toEqual(["commit:feat: x:lead", "gfStart:feature:export-report", "gfFinish:feature/export-report"]);
   });
 
-  it("finishing a feature from the pane uses the port", () => {
+  it("finishing a feature from the pane asks first, then uses the port", async () => {
     SCMM.checkout("feature/x", true);
     calls = [];
     SCMM.renderScmPane();
     click(document.querySelector('#pane-scm [data-action="gf-finish-feature"]')!);
-    expect(calls).toEqual(["gfFinish:"]);
+    expect(calls).toEqual([]);
+    expect(document.querySelector("#approval .appr-cmd")!.textContent).toBe("git checkout develop\ngit merge --no-ff feature/x\ngit branch -d feature/x");
+    document.querySelector<HTMLElement>("#appr-ok")!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toEqual(["gfFinish:feature/x"]);
   });
 });

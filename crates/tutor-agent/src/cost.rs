@@ -1,5 +1,5 @@
 //! The cost of a turn from the provider's real token counts (RF-T04, docs/v2/RF-DELONIX-PLANO.md
-//! F4.9). Price per million tokens (Anthropic first-party API, 2026-11 table — the same as
+//! F4.9). Price per million tokens (Anthropic first-party API, table read on 2026-12-31 — the same as
 //! `ui-app/src/features/codev/domain/pricing.ts`); cache reads have their own price, cache
 //! writes cost 1.25× the input with the 5 min TTL and 2× with the 1 hour TTL (the system
 //! prompt breakpoint of the IDE's Co-Dev). Unknown model → no cost (tokens only).
@@ -11,16 +11,40 @@ use crate::provider::Usage;
 /// `(model, input, output, cache read)` in dollars per million tokens.
 pub const PRICES: &[(&str, f64, f64, f64)] = &[
     ("claude-fable-5-2", 8.0, 40.0, 0.2),
+    ("claude-fable-5-1", 10.0, 50.0, 0.25),
+    ("claude-fable-5", 10.0, 50.0, 1.0),
+    ("claude-opus-5-6", 4.0, 20.0, 0.2),
     ("claude-opus-5-5", 4.0, 20.0, 0.2),
     ("claude-opus-5", 5.0, 25.0, 0.5),
     ("claude-opus-4-8", 5.0, 25.0, 0.5),
+    ("claude-opus-4-7", 5.0, 25.0, 0.5),
+    ("claude-opus-4-6", 5.0, 25.0, 0.5),
+    ("claude-opus-4-5", 5.0, 25.0, 0.5),
+    ("claude-sonnet-5-6", 2.0, 10.0, 0.1),
     ("claude-sonnet-5-5", 2.0, 10.0, 0.1),
     ("claude-sonnet-5", 2.0, 10.0, 0.2),
+    ("claude-sonnet-4-6", 3.0, 15.0, 0.3),
     ("claude-haiku-5-5", 0.1, 0.5, 0.01),
+    ("claude-haiku-4-5", 1.0, 5.0, 0.1),
 ];
 
 /// H7: one search of the web search server tool ($10 per 1,000), on top of the tokens its results add.
 pub const WEB_SEARCH_USD: f64 = 0.01;
+
+/// Claude Haiku 5.5 charges five times as much for a request whose whole prompt (cache included) passes this.
+const HAIKU_LONG_PROMPT: u64 = 100_000;
+
+/// The cost of ONE request: [`cost_usd`] with the price of a long prompt, which a sum of requests cannot tell.
+pub fn request_cost_usd(model: &str, u: &Usage) -> Option<f64> {
+    let prompt = u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens;
+    let times = if model == "claude-haiku-5-5" && prompt > HAIKU_LONG_PROMPT {
+        5.0
+    } else {
+        1.0
+    };
+    let searches = u.web_search_requests as f64 * WEB_SEARCH_USD;
+    Some((cost_usd(model, u)? - searches) * times + searches)
+}
 
 /// Cost in dollars, or `None` when the model is not in the table.
 pub fn cost_usd(model: &str, u: &Usage) -> Option<f64> {
@@ -65,8 +89,20 @@ impl Meter {
 
     /// One request of the run.
     pub fn request(&mut self, u: &Usage) {
+        let model = self.model.clone();
+        self.request_on(u, &model);
+    }
+
+    /// One request of the run that `model` answered (a fallback, or another choice).
+    pub fn request_on(&mut self, u: &Usage, model: &str) {
         self.requests += 1;
-        self.add(u);
+        self.add_at(u, request_cost_usd(model, u));
+    }
+
+    /// The sum of several requests `model` answered (their number is not known: a long prompt's price cannot be told).
+    pub fn request_total(&mut self, u: &Usage, model: &str) {
+        self.requests += 1;
+        self.add_on(u, model);
     }
 
     /// The running total of the sub-agent of the call `call` (it uses the run's model).
@@ -101,12 +137,11 @@ impl Meter {
         self.add_on(&delta, &model);
     }
 
-    fn add(&mut self, u: &Usage) {
-        let model = self.model.clone();
-        self.add_on(u, &model);
+    fn add_on(&mut self, u: &Usage, model: &str) {
+        self.add_at(u, cost_usd(model, u));
     }
 
-    fn add_on(&mut self, u: &Usage, model: &str) {
+    fn add_at(&mut self, u: &Usage, cost: Option<f64>) {
         let t = &mut self.usage;
         t.input_tokens += u.input_tokens;
         t.output_tokens += u.output_tokens;
@@ -114,7 +149,7 @@ impl Meter {
         t.cache_creation_input_tokens += u.cache_creation_input_tokens;
         t.cache_creation_1h_input_tokens += u.cache_creation_1h_input_tokens;
         t.web_search_requests += u.web_search_requests;
-        match cost_usd(model, u) {
+        match cost {
             Some(c) => self.spent += c,
             None => self.unpriced = true,
         }
@@ -134,6 +169,24 @@ impl Meter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_prompt_on_haiku_costs_five_times_as_much_and_only_there() {
+        let long = Usage {
+            cache_read_input_tokens: 100_000,
+            input_tokens: 1_000,
+            output_tokens: 1_000,
+            web_search_requests: 1,
+            ..Default::default()
+        };
+        // $0.05 / $0.50 / $2.50 per million over 100k, and the search at its own price
+        let c = request_cost_usd("claude-haiku-5-5", &long).unwrap();
+        assert!((c - (0.005 + 0.0005 + 0.0025 + 0.01)).abs() < 1e-9, "{c}");
+        assert_eq!(
+            request_cost_usd("claude-opus-5-6", &long),
+            cost_usd("claude-opus-5-6", &long)
+        );
+    }
 
     #[test]
     fn a_web_search_costs_a_cent_on_top_of_its_tokens() {

@@ -9,7 +9,9 @@
    `mount()` não faz nada e nenhum botão aparece. */
 
 import { toast } from "../../core";
+import { dxr } from "../../app/dxr";
 import { translator } from "../../app/i18n";
+import { services } from "../../app/services";
 import { makeFrameControls } from "./application/frame-controls";
 import { tauriFrame } from "./infrastructure/frame";
 import { bindFrameActions } from "./ui/actions";
@@ -25,5 +27,16 @@ export const frameControls = makeFrameControls({
   copy: (key, params) => t(key, params),
 });
 
+/* fechar a janela pelo teclado ou pelo menu: primeiro o Auto Save acaba de gravar */
+if (tauriFrame().available()) {
+  services.frame = {
+    async close() {
+      const d = dxr();
+      d?.flush?.();
+      await d?.idle?.();
+      await frameControls.run("close");
+    },
+  };
+}
 bindFrameActions(frameControls);
 void frameControls.mount();

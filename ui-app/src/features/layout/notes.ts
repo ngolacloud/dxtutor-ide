@@ -86,8 +86,8 @@ export const LAYOUT_NOTES: FeatureNotes = {
         "Nenhum nó muda de sítio: com uma dessas classes, a zona do editor deixa de ter caixa própria (`display:contents`) e os seus filhos — separadores, migalhas, editor e painel — entram na grelha da moldura; o painel atravessa as colunas do alinhamento e a barra lateral que ele cobre acaba por cima dele.",
         "Com a barra lateral à direita as colunas trocam, e «esquerda» passa a cobrir o Co-Dev.",
       ],
-      tips: ["O justificado dá o terminal mais largo possível, útil para saídas longas."],
-      limits: ["O painel continua a ter a altura de sempre; não há painel vertical (à esquerda ou à direita do editor)."],
+      tips: ["O justificado dá o terminal mais largo possível, útil para saídas longas.", "Arrasta o topo do painel para mudar a altura; um duplo clique ali, ou o botão à direita do painel, maximiza-o."],
+      limits: ["Não há painel vertical (à esquerda ou à direita do editor)."],
       covers: [
         "cmd:View: Set Panel Alignment to Center", "cmd:View: Set Panel Alignment to Justify",
         "cmd:View: Set Panel Alignment to Left", "cmd:View: Set Panel Alignment to Right",

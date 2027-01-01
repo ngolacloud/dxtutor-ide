@@ -151,14 +151,15 @@ export function acpOption(options: AcpPermissionAsk["options"], allow: boolean):
 
 /** ADR-0010 A9: para que é uma conversa que leva ferramentas do dxtutor — os nomes que o backend conhece
  *  (`acp_tools::SCOPES`) — e a ferramenta de cada uma, dita no diálogo do arranque. */
-export type AcpScope = "architecture" | "backlog" | "debug" | "pricing";
+export type AcpScope = "architecture" | "backlog" | "debug" | "pricing" | "workflow";
 export const ACP_TOOLS: Record<AcpScope, string> = {
   architecture: "arch_propose",
   backlog: "backlog_propose, project_propose",
   debug: "debugger",
   pricing: "pricing",
+  workflow: "workflow_propose",
 };
-export function acpScopes(o: { architecture?: boolean; backlog?: boolean; debug?: boolean; pricing?: boolean }): AcpScope[] {
+export function acpScopes(o: { architecture?: boolean; backlog?: boolean; debug?: boolean; pricing?: boolean; workflow?: boolean }): AcpScope[] {
   return (Object.keys(ACP_TOOLS) as AcpScope[]).filter((k) => !!o[k]);
 }
 /** Os comandos que o dxtutor explica ao agente, mesmo que ele tenha um com o mesmo nome. */

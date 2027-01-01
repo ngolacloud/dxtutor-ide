@@ -223,6 +223,14 @@ pub struct Client {
 
 const STDERR_KEEP: usize = 4096;
 
+/// The `stopReason` of the answer to a prompt.
+pub fn stop_reason(answer: &Value) -> String {
+    answer["stopReason"]
+        .as_str()
+        .unwrap_or("end_turn")
+        .to_string()
+}
+
 impl Client {
     /// Starts `cmd` (its stdio becomes the connection) and serves its requests with `host`.
     pub fn spawn(mut cmd: Command, host: Arc<dyn Host>) -> Result<Client, String> {
@@ -514,17 +522,28 @@ impl Client {
         text: &str,
         images: &[crate::types::Image],
     ) -> Result<String, String> {
+        let r = self.prompt_answer(session, text, images)?;
+        Ok(stop_reason(&r))
+    }
+
+    /// [`Client::prompt_with`], with the whole answer: besides the `stopReason`, what the turn used (`usage`), when the
+    /// agent says it.
+    pub fn prompt_answer(
+        &self,
+        session: &str,
+        text: &str,
+        images: &[crate::types::Image],
+    ) -> Result<Value, String> {
         let mut prompt = vec![json!({"type": "text", "text": text})];
         prompt.extend(
             images
                 .iter()
                 .map(|i| json!({"type": "image", "mimeType": i.media_type, "data": i.data})),
         );
-        let r = self.request(
+        self.request(
             "session/prompt",
             json!({"sessionId": session, "prompt": prompt}),
-        )?;
-        Ok(r["stopReason"].as_str().unwrap_or("end_turn").to_string())
+        )
     }
 
     /// `session/cancel`: the agent stops the turn (its `prompt` answers `cancelled`).

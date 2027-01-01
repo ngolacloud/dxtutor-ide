@@ -39,7 +39,7 @@ option, and finish the task.";
 const USAGE: &str =
     "usage: dxtutor-ide agent [-p] <request> [--cwd DIR] [--provider claude|codex|gemini|ollama] \
 [--model M] [--effort low|medium|high|xhigh|max] [--mode auto|assist|manual] [--resume ID] [--plan] \
-[--max-cost USD] [--max-requests N] [--output text|json|stream-json]   (without a request, it is read from stdin)\n\
+[--max-cost USD] [--max-requests N] [--result-chars N] [--compact-at TOKENS] [--subagent-effort E] [--output text|json|stream-json]   (without a request, it is read from stdin)\n\
        dxtutor-ide agent review [--base REF] [--post PR] [the options above]\n\
        dxtutor-ide agent schedule add|list|run|remove …";
 
@@ -61,6 +61,15 @@ pub struct Args {
     /// the limits of the run: dollars (sub-agents included) and requests to the model
     pub max_cost: Option<f64>,
     pub max_requests: Option<u32>,
+    /// the same settings as the app's «Cost and performance»
+    pub tuning: tutor_agent::session::Tuning,
+}
+
+fn number(name: &str, v: &str) -> Result<u64, String> {
+    v.parse()
+        .ok()
+        .filter(|n| *n > 0)
+        .ok_or_else(|| format!("{name} needs a number above 0, not {v}"))
 }
 
 /// The arguments after `agent`.
@@ -116,6 +125,9 @@ pub fn parse(args: &[String]) -> Result<Args, String> {
                         .ok_or_else(|| format!("--max-requests needs a number above 0, not {v}"))?,
                 )
             }
+            "--result-chars" => a.tuning.result_chars = Some(number(k, &value(k)?)? as usize),
+            "--compact-at" => a.tuning.compact_at = Some(number(k, &value(k)?)?),
+            "--subagent-effort" => a.tuning.subagent_effort = Some(value(k)?),
             "-h" | "--help" => return Err(USAGE.into()),
             s if s.starts_with('-') && s.len() > 1 => {
                 return Err(format!("unknown option {s}\n{USAGE}"))
@@ -294,6 +306,7 @@ pub fn run(a: &Args, prompt: &str, emit: &mut dyn FnMut(&Value)) -> Outcome {
         root: root.display().to_string(),
         model: a.model.clone(),
         effort: a.effort.clone(),
+        tuning: a.tuning.clone(),
         test_cmd: here.and_then(|p| p.test.clone()),
         lint_cmd: here.and_then(|p| p.lint.clone()),
         mode: Some(a.mode.clone()),
@@ -619,6 +632,12 @@ mod tests {
         assert!(parse(&s(&["--post", "x"])).is_err());
         let l = parse(&s(&["--max-cost", "0.5", "--max-requests", "12"])).unwrap();
         assert_eq!((l.max_cost, l.max_requests), (Some(0.5), Some(12)));
+        let t = parse(&s(&["--result-chars", "8000", "--compact-at", "50000"])).unwrap();
+        assert_eq!(
+            (t.tuning.result_chars, t.tuning.compact_at),
+            (Some(8000), Some(50_000))
+        );
+        assert!(parse(&s(&["--result-chars", "0"])).is_err());
         for bad in [
             ["--max-cost", "0"],
             ["--max-cost", "nan"],

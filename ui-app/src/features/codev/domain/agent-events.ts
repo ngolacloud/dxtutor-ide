@@ -217,7 +217,7 @@ export function parseAgentError(payload: unknown, unknown = "erro desconhecido")
   return { session: payload.session, error: str(payload.error) ? payload.error : unknown };
 }
 
-const OWN_TOOLS = ["arch_propose", "backlog_propose", "project_propose", "debugger", "pricing"];
+const OWN_TOOLS = ["arch_propose", "backlog_propose", "project_propose", "debugger", "pricing", "workflow_propose"];
 /** Rótulo curto de uma chamada para a linha de ferramenta: `$ cargo test`, `src/a.rs`, … */
 export function describeCall(name: string, input: Record<string, unknown>, command?: string | null): string {
   const s = (k: string): string => (str(input[k]) ? (input[k] as string) : "");
@@ -245,6 +245,8 @@ export function describeCall(name: string, input: Record<string, unknown>, comma
       return (input.staged === true ? "--staged " : "") + s("path");
     case "backlog_propose":
       return `${s("title")} → .dxtutor/backlog.json (${Array.isArray(input.issues) ? input.issues.length : 0} issues)`;
+    case "workflow_propose":
+      return Array.isArray(input.workflows) ? input.workflows.map((w) => (isObj(w) && str(w.name) ? w.name : "")).filter(Boolean).join(", ") : "";
     case "ide": {
       const a = input.args && typeof input.args === "object" ? (input.args as Record<string, unknown>) : {};
       // H4: the Platform/SRE/DevOps actions name a runbook step, an incident, a folder or a namespace

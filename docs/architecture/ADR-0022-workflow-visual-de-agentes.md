@@ -1,6 +1,6 @@
 # ADR-0022 — Um workflow desenhado pela pessoa, que os agentes seguem para fechar o projecto
 
-- **Estado:** aceite (2026-12-31), com as quatro respostas do dono abaixo; nenhuma fatia começada
+- **Estado:** aceite (2026-12-31), com as quatro respostas do dono abaixo; feitas a W7 e a W8 (no ramo `feat/custo-e-desempenho-dos-agentes`, por integrar)
 - **Data:** 2026-12-31
 - **Decisor:** responsável do projecto
 - **Relacionado:** ADR-0021 (a equipa de Co-Devs: o revisor e o orquestrador; no ramo `feat/r1-revisor-fino`),
@@ -128,7 +128,7 @@ merge de um PR, nunca `push --force`), a reserva de ficheiros e a auditoria ante
 
 **Dentro:** as fatias abaixo, no Project e no Co-Dev da app desktop.
 
-**Fora:** scripts, condições livres ou comandos dentro do desenho; vários workflows a correr no mesmo projecto; corridas na
+**Fora:** scripts, condições livres ou comandos dentro do desenho; vários workflows a **correr** ao mesmo tempo no mesmo projecto (vários **desenhados**, um por tipo de issue, já se pode: pedido do dono de 2026-12-31); corridas na
 cloud ou em várias máquinas; agentes em terminais (`features/agents`) como peças do desenho; um workflow que faz deploy.
 
 **A fronteira com o ADR-0021:** lá ficam o revisor (R1, R3), a devolução (R2), o orquestrador, o commit delegado e o orçamento
@@ -148,8 +148,8 @@ As provas escrevem-se quando a fatia começa; «Prova principal» é o que ela t
 | W5 | Escolher os padrões no plano do projecto: a proposta do `architecture.toml`, o ADR do projecto, o prompt e o revisor | — | «Clean Architecture» gera regras que recusam um import do domínio para a infra-estrutura | por fazer |
 | W6a | A regra sem modelo que confere que nenhum merge perdeu código | — | Um candidato a que falta uma função de um dos lados fecha a porta e diz qual, em que ficheiro e de que issue | por fazer |
 | W6b | O integrador: resolve o conflito com o contexto das duas issues, numa worktree temporária | W2, W6a | Dois ramos que mudam a mesma função: a resolução guarda as duas mudanças e as verificações passam | por fazer |
-| W7 | O formato do workflow, a validação e a simulação, no Rust, sem modelo nem interface | — | Cada desenho proibido da decisão 3 é recusado com o motivo; a simulação bate com o `plan_sprint` | por fazer |
-| W8 | O separador que o desenha, com modelos prontos («Só eu e um Co-Dev», «Sprint em paralelo», «Pares com TDD») | W7 | Desenhar, gravar, fechar e abrir dá o mesmo desenho; um erro mostra-se na peça | por fazer |
+| W7 | O formato do workflow, a validação e a simulação, no Rust, sem modelo nem interface | — | Cada desenho proibido da decisão 3 é recusado com o motivo; a simulação bate com o `plan_sprint` | feita: `tutor_board::project::workflow`, com vários workflows por ficheiro. A simulação diz as issues que entram e onde pára; ainda não se compara com o `plan_sprint` |
+| W8 | O separador que o desenha, com modelos prontos («Só eu e um Co-Dev», «Sprint em paralelo», «Pares com TDD») | W7 | Desenhar, gravar, fechar e abrir dá o mesmo desenho; um erro mostra-se na peça | feita: `features/workflow/`, e também o `/workflow` (o Co-Dev desenha a partir de um pedido, a pessoa aceita). Ainda não obriga nem lança agentes: o workflow activo entra nas instruções de cada conversa. Isso é a W9. Os erros mostram-se por cima do desenho, não na peça |
 | W9 | A execução: a corrida segue o desenho, vê-se nele ao vivo, pausa-se e continua depois de fechar a app | W1, W3, W7, W8 e a R2, R3 e R4 do ADR-0021 | Com um modelo falso, uma sprint de 3 issues vai até à aprovação da pessoa; fechar a app a meio não repete nem perde uma issue | por fazer |
 | W10 | O par de agentes em ping-pong | W4, W9 e a R5 do ADR-0021 | O segundo agente nunca escreve fora da vez dele; o vermelho e o verde são de agentes diferentes | por fazer |
 | W11 | Fechar o projecto: sprint após sprint até acabar o backlog, com uma paragem para a pessoa entre sprints (por omissão) | W9 | O backlog acaba, a corrida pára sozinha e diz o que ficou por fazer e porquê | por fazer |

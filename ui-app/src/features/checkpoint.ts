@@ -72,7 +72,7 @@ export async function gfAsk(host: HTMLElement, M: GfAskMission): Promise<void> {
   ]);
   if (go) {
     const m = gfFinish(b);
-    if (m) host.insertAdjacentHTML("beforeend", `<p>Gitflow: <code>${esc(b)}</code> → <code>develop</code> (merge <code>${esc(m.h)}</code>${txt("branchDeletedTheRelease")} <code>main</code> ${txt("alwaysStaysWithYou")}</p>`);
+    if (m && (m.done ? await m.done : true)) host.insertAdjacentHTML("beforeend", `<p>Gitflow: <code>${esc(b)}</code> → <code>develop</code> (merge <code>${esc(m.h)}</code>${txt("branchDeletedTheRelease")} <code>main</code> ${txt("alwaysStaysWithYou")}</p>`);
   }
 }
 

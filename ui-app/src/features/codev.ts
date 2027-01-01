@@ -56,13 +56,19 @@ import { backlogLabel, plannedLabel, scopeLabel } from "./codev/ui/pane-view";
 import { CODEV_ROLE_MESSAGES, CODEV_SETTINGS_MESSAGES } from "./codev/ui/settings-messages";
 import { CODEV_INTRO_MESSAGES } from "./codev/ui/intro-messages";
 import { SETTINGS_PAGE_MESSAGES } from "./codev/ui/settings-page-messages";
+import { COST_SETTINGS_MESSAGES } from "./codev/ui/cost-settings-messages";
+import { costSettingsHtml } from "./codev/ui/cost-settings";
+import { PRESETS, withChoice, type CostSetup, type PresetId, type Tuning } from "./codev/domain/tuning";
 import { filterShortcuts, settingsCat, settingsPageHtml, showProvider, showSettingsCat, type SettingsCat } from "./codev/ui/settings-view";
 import { COMMANDS_MESSAGES, THEME_LABEL } from "../app/commands-messages";
+import { shortcutList } from "../app/shortcut-table";
+import { SHORTCUT_MESSAGES } from "../app/shortcut-messages";
 import { HUNK_BAR_MESSAGES } from "./codev/ui/hunk-bar-messages";
 import { CODEV_ROUTING_MESSAGES } from "./codev/ui/pane-messages";
 import { backlogCommand } from "./codev/domain/backlog";
 import { debugCommand } from "./codev/domain/debug";
 import { pricingCommand } from "./codev/domain/pricing-command";
+import { workflowCommand } from "./codev/domain/workflow-command";
 import { cacheHitPercent } from "./codev/domain/pricing";
 import {
   codevEngine,
@@ -223,6 +229,15 @@ export { ctxPill, scrollMsgs, beat, runState, runLabel, tl, md, agSend };
 /* os botões da moldura (app/chrome-actions.ts), os comandos e o arranque importam-nos (ADR-0004, U7n — eram publicados no window) */
 export { cycleMode, pickModel, newChatWithCtx as newChat, agCtl, assistantCenter, toggleAgent, openManager };
 
+/** A paleta: «Stop execution» pára a corrida, ou diz que não há nenhuma. */
+export function stopFromPalette(): void { if (bridge.run().active) agCtl('stop'); else bridge.toast(ts('nothingToStop')); }
+
+/** A paleta: «Restore files from a checkpoint…» é o `/revert` do Co-Dev; sem ele, diz porquê na conversa. */
+export function restoreFromCheckpoint(): void {
+  focusAgent(true);
+  if (!codevEngine.agentRewind()) card('co-dev', codevEngine.whyNot('/revert'));
+}
+
 /* ───── conversa livre: ponto de entrada (o motor liveChat vive em application/) ───── */
 function handlePrompt(q: string, images?: Array<{ name: string; data: string }>) {
   if (bridge.run().active) { bridge.toast(tc('runActive')); return; } focusAgent(true);
@@ -242,6 +257,11 @@ function handlePrompt(q: string, images?: Array<{ name: string; data: string }>)
   if (debugCommand(q)) {
     // /debug (A1, toolset 22): a debugging session with the real debugger; the backend expands the command
     if (!codevEngine.agentDebug(q) && !codevEngine.autoProject(q, () => handlePrompt(q))) { user(q); card('co-dev', codevEngine.whyNot('/debug')); }
+    return;
+  }
+  if (workflowCommand(q)) {
+    // /workflow (ADR-0022): a conversation that draws the project's workflows; the drawing opens in its own tab
+    if (!codevEngine.agentWorkflow(q) && !codevEngine.autoProject(q, () => handlePrompt(q))) { user(q); card('co-dev', codevEngine.whyNot('/workflow')); }
     return;
   }
   if (pricingCommand(q)) {
@@ -357,6 +377,16 @@ codevIssue.register((r) => codevEngine.agentIssue(r));
 /* ───── páginas: boas-vindas, definições, gestor, análise ───── */
 /** Abre as Definições, na categoria pedida (sem ela, na primeira). */
 export function openSettings(cat?: unknown) { settingsOpen = settingsCat(cat); bridge.openTab({ id: 'settings', title: tv('settings'), kind: 'settings' }); }
+const tcs = translator(COST_SETTINGS_MESSAGES);
+const costSetup = (): CostSetup => ({ effort: parseEffort(bridge.effort()), lightSubagents: bridge.lightSubagents(), tuning: bridge.tuning() });
+/** Grava as escolhas de custo e desempenho e mostra-as (nas Definições e no compositor). */
+function setCost(c: CostSetup): void {
+  bridge.setEffort(c.effort);
+  bridge.setLightSubagents(c.lightSubagents);
+  bridge.setTuning(c.tuning);
+  refreshComposer();
+  openSettings('cost');
+}
 function openManager() { bridge.openTab({ id: 'manager', title: tv('manager'), kind: 'manager' }); }
 export function openAnalysis() { bridge.openTab({ id: 'analysis', title: tc('analysisTitle'), kind: 'analysis' }); }
 function testProvBase(k: string, btn: HTMLElement): void { btn.textContent = ts('testing'); setTimeout(() => { btn.textContent = ts('test'); const o = btn.parentElement!.querySelector('.pd')!; const PROV = bridge.providers(); o.innerHTML = k === 'claude' ? (bridge.sample() ? `<span class="u-green">✓ ${tc('live')}</span> ` + tc('testLive') : tc('testLiveOff')) : `<span class="u-yellow">${tv('simulated')}</span> ${tc('testSimulated', { ep: esc(PROV[k].ep) })}`; }, 500); }
@@ -378,7 +408,8 @@ export const renderSettingsPage = (_t: unknown, host: HTMLElement): void => {
     modes: Object.entries(MODES).map(([id, m]) => ({ id, label: m.l, desc: m.d, on: id === bridge.monolith.mode })),
     policy: POLICY.map((r) => r.map((k) => ts(k))),
     roles: Object.keys(ROUTE).map((r) => ({ id: r, label: ROLE[r], desc: roleDesc(r), col: PROV[bridge.provFor(r)].col, provider: ROUTE[r] })),
-    shortcuts: bridge.commands().filter((c) => c[1]).map((c) => ({ id: c[0], label: c[0], key: c[1] })),
+    cost: costSettingsHtml(tcs, costSetup()),
+    shortcuts: shortcutList(bridge.commands(), bridge.isDesktop(), translator(SHORTCUT_MESSAGES)),
   });
   applyDrawnStyles(host);
   if (!bridge.isDesktop()) return;
@@ -452,6 +483,11 @@ const ACTIONS: ActionTable = {
   "go-pane": { on: "click", run: (e) => bridge.goToPane(e.on) },
   palette: { on: "click", run: (e) => bridge.palette(e.on) },
   "open-manager": { on: "click", run: () => openManager() },
+  "set-cost-preset": { on: "click", run: (e) => setCost(PRESETS[e.on as PresetId]) },
+  "set-effort": { on: "change", run: (e) => setCost({ ...costSetup(), effort: parseEffort((e.el as HTMLSelectElement).value) }) },
+  "set-light": { on: "click", run: () => setCost({ ...costSetup(), lightSubagents: !bridge.lightSubagents() }) },
+  "set-tuning": { on: "change", run: (e) => setCost({ ...costSetup(), tuning: withChoice(bridge.tuning(), e.on as keyof Tuning, (e.el as HTMLSelectElement).value) }) },
+  "open-costs": { on: "click", run: () => services.costs?.open() },
   "open-settings": { on: "click", run: (e) => openSettings(e.on) },
   "set-cat": { on: "click", run: (e) => { settingsOpen = settingsCat(e.on); showSettingsCat(e.el.closest<HTMLElement>(".set")!, settingsOpen); } },
   "open-analysis": { on: "click", run: () => openAnalysis() },

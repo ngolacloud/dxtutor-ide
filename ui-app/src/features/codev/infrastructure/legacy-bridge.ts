@@ -15,6 +15,7 @@
 
 import { S, prov, provState, show, toast, log, writeFile, rerender, hhmm } from "../../../core";
 import type { Prov } from "../../../core";
+import { NO_TUNING, parseTuning, type Tuning } from "../domain/tuning";
 import { askConfirm, askText } from "../../../app/ask";
 import { agentStore, editorStore, layoutStore } from "../../../app/store";
 
@@ -182,6 +183,21 @@ export const lightSubagents = (): boolean => {
 export const setLightSubagents = (on: boolean): void => {
   try {
     localStorage.setItem("dx2.lightSubagents", on ? "true" : "false");
+  } catch {
+    /* armazenamento indisponível: vale só nesta execução */
+  }
+};
+/** Os parâmetros de custo e desempenho das conversas novas (`dx2.tuning`, `domain/tuning.ts`). */
+export const tuning = (): Tuning => {
+  try {
+    return parseTuning(localStorage.getItem("dx2.tuning"));
+  } catch {
+    return NO_TUNING;
+  }
+};
+export const setTuning = (t: Tuning): void => {
+  try {
+    localStorage.setItem("dx2.tuning", JSON.stringify(t));
   } catch {
     /* armazenamento indisponível: vale só nesta execução */
   }
