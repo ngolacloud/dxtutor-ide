@@ -143,6 +143,7 @@ pub fn send_with_images(
         // toolset 26: an issue the person accepted in this conversation (`ide project.next`/`project.start`) stays
         // its work across their requests — its criteria (cleared above) come back, so finish_issue can end it. Not
         // once it left the work (Review or later)
+        let mut adopted = None;
         if o.as_ref().and_then(|o| o.issue.as_ref()).is_none() {
             let accepted = match &*s.bound.lock().unwrap() {
                 Some(crate::ide_tool::WorkBinding::Issue { key, .. }) => Some(key.clone()),
@@ -159,23 +160,20 @@ pub fn send_with_images(
                     .is_some_and(|st| matches!(st.as_str(), "todo" | "progress"));
                 if open {
                     adopt_issue(&s, &k);
+                    adopted = Some(k);
                 }
             }
         }
-        // RF-T03: the budget of the issue (or its sprint) this request may spend
+        // RF-T03: the budget of the issue (or its sprint) this request may spend — the request's, or the one the
+        // person accepted in this conversation
         let budget = o
             .as_ref()
             .and_then(|o| o.issue.as_deref())
+            .or(adopted.as_deref())
             .and_then(|k| budget_for(&s, k));
-        if let Some(b) = &budget {
-            if b.left() <= 0.0 {
-                s.busy.store(false, Ordering::SeqCst);
-                return Err(text::budget_spent(
-                    &b.label,
-                    format!("{:.2}", b.spent),
-                    format!("{:.2}", b.limit),
-                ));
-            }
+        if let Some(why) = budget.as_ref().and_then(|b| budget_refusal(&s, b)) {
+            s.busy.store(false, Ordering::SeqCst);
+            return Err(why);
         }
         *s.budget.lock().unwrap() = budget;
         *s.origin.lock().unwrap() = o;
@@ -206,10 +204,8 @@ pub fn send_with_images(
     let metas: RefCell<HashMap<String, HunkMeta>> = RefCell::new(HashMap::new());
     // the model that answered, for the audit log
     let served_by: RefCell<Option<String>> = RefCell::new(None);
-    let model_now = || {
-        let now = served_by.borrow().clone();
-        now.unwrap_or_else(|| session.agent.cfg.model.clone())
-    };
+    // the model whose price counts
+    let model_now = || priced_model(&session, served_by.borrow().as_deref());
     // what the turn's earlier runs of the loop used (`another_go`)
     let used_before: RefCell<tutor_agent::provider::Usage> = RefCell::new(Default::default());
     // the person's own limit for a turn (Settings › Cost and performance)

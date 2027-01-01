@@ -538,6 +538,8 @@ um teste do Laravel só falhava com ele. As dependências mudam sem commits noss
 outro para o macOS, que pede à pessoa autorização para ler as chaves dela, e ninguém respondia.
 
 **Regra:** os testes também correm com o serviço da corrida, como o auto-teste: `DXTUTOR_KEYCHAIN_SERVICE=dxtutor-selftest
-cargo test -p dxtutor-ide --lib`. Não pedem nada e não tocam nas chaves da pessoa.
+cargo test -p dxtutor-ide --lib`. Não pedem nada e não tocam nas chaves da pessoa. Com
+`DXTUTOR_PROVIDERS_CONFIG=<pasta temporária>/providers.json` também não lêem a configuração dela. Nunca se responde ao
+pedido pela pessoa.
 
 **Verifica-se:** a corrida acaba em menos de um minuto; numa parada, `sample <pid>` mostra o `OsStore::get`.

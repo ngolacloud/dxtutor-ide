@@ -443,6 +443,15 @@ antes do turno falha:
 - Cada tentativa são pedidos ao modelo: contam para o orçamento da issue e para o `--max-cost`/`--max-requests` da CLI.
 Testes: `cargo test -p dxtutor-ide --lib codev_agent::tests::auto_`, `an_issue_whose_work_was_undone`,
 `tests/codev.agent-chat.test.ts` (Automático), passo `codevCourse` do auto-teste.
+- **As notas do harness no histórico (2026-12-31).** O histórico só cresce e uma nota (`Role::System`) fica onde foi escrita.
+  A API da Anthropic só aceita `system` depois de uma mensagem da pessoa e no fim ou antes de uma resposta: é o
+  `anthropic::wire_messages` que lhe dá a forma certa (fora dali vai como texto da pessoa em `<system-note>`). GOTCHA: um teste
+  com um provedor falso não vê isto; uma nota nova prova-se com o `anthropic::body` (`tests/agent_loop.rs`, `bodies`).
+- **O turno grava-se enquanto corre:** o `Agent::journal` chama o `SessionLog::sync` antes de cada pedido, com todas as
+  chamadas já respondidas. Uma linha cortada por um crash é reescrita na gravação seguinte (`torn`).
+- **Orçamento (RF-T03):** vale também para a issue aceite na conversa (`project.next`/`project.start`, em `adopt_issue`). Um
+  modelo sem preço em `cost.rs` não começa uma issue com orçamento (`budget_refusal`); um modelo local não custa nada. Um
+  modelo novo entra no `PRICES` do `cost.rs` e do `domain/pricing.ts`.
 
 ### A verificação final em todos os modos (`codev_agent/verify.rs`, o ciclo em `turn.rs`)
 

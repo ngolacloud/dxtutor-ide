@@ -168,23 +168,27 @@ pub(super) fn issue_asked(
         )));
     }
     let p = super::issue_flow::project_of(s).filter(|p| !p.issues.is_empty());
+    // RF-T03: an issue whose budget is spent, or cannot be kept with this model, does not start
     let binding = |i: &tutor_board::project::Issue| {
+        if let Some(why) = budget_for(s, &i.key).and_then(|b| budget_refusal(s, &b)) {
+            return Err(why);
+        }
         let note = match (i.state.as_str(), i.ready) {
             ("todo", false) => text::yes_makes_ready(),
             ("todo", true) => text::yes_starts(),
             _ => text::already_started(),
         };
-        crate::ide_tool::WorkBinding::Issue {
+        Ok(crate::ide_tool::WorkBinding::Issue {
             key: i.key.clone(),
             summary: format!("{}\n{note}", summary(i)),
-        }
+        })
     };
     if action == "project.next" {
         let p = p?;
         let current = s.issue_key.lock().unwrap().clone();
         return match next(&p) {
             Next::Start(i) | Next::Resume(i) if current.as_deref() != Some(i.key.as_str()) => {
-                Some(Ok(binding(i)))
+                Some(binding(i))
             }
             _ => None,
         };
@@ -213,7 +217,7 @@ pub(super) fn issue_asked(
             "{key} is not Ready: {} — tell the person (they complete it on the board)",
             tutor_board::project::lack::listed(missing_but_the_yes(i))
         )),
-        Some(i) => Ok(binding(i)),
+        Some(i) => binding(i),
     })
 }
 

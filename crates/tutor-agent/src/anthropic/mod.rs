@@ -43,14 +43,9 @@ pub const TOOL_SEARCH_NAME: &str = "tool_search_tool_bm25";
 
 pub const DEFAULT_MODEL: &str = "claude-opus-5-5";
 
-/// Uma mensagem no formato da API. As `system` a meio vão com o conteúdo como texto
-/// simples (a forma documentada); as restantes com os blocos tal como estão.
+/// Uma mensagem da pessoa ou do assistente no formato da API: os blocos tal como estão.
 fn wire_message(m: &crate::types::Message) -> Value {
-    if m.role == Role::System {
-        json!({ "role": "system", "content": system_text(m) })
-    } else {
-        json!({ "role": m.role, "content": m.content })
-    }
+    json!({ "role": m.role, "content": m.content })
 }
 
 fn system_text(m: &crate::types::Message) -> String {
@@ -62,25 +57,43 @@ fn system_text(m: &crate::types::Message) -> String {
     text.join("\n")
 }
 
-/// As mensagens no formato da API, com as `system` seguidas juntas numa só (separadas por uma
-/// linha em branco): o modo, o modo plano e as notas dos hooks chegam no mesmo turno, e a API só
-/// aceita uma `system` depois de uma do utilizador. Junta-as aqui, não no histórico, para que as
-/// conversas já gravadas assim também sigam.
+/// The messages in the API's format. The transcript only grows, so the operator's notes stay where they were written;
+/// the API takes a `system` message only after one of the person's and last or before an answer. Here, not in the
+/// transcript (so conversations already saved go on too):
+/// - notes in a row go as one, separated by a blank line (the mode, plan mode and a hook's note of the same turn);
+/// - notes where the API takes no `system` — after an answer (the repair, the tasks left, the silent turn) or before
+///   another message of the person (a turn stopped before its first answer) — go as text of the person's, inside
+///   `<system-note>` (what the providers without `system` in the middle get);
+/// - an answer with no content at all is left out (the API refuses it).
+///
+/// What was sent before an answer is sent the same way ever after: only a note no answer followed may change its form.
 fn wire_messages(ms: &[crate::types::Message]) -> Vec<(Role, Value)> {
     let mut out: Vec<(Role, Value)> = Vec::with_capacity(ms.len());
-    for m in ms {
-        if m.role == Role::System {
-            if let Some((Role::System, prev)) = out.last_mut() {
-                let joined = format!(
-                    "{}\n\n{}",
-                    prev["content"].as_str().unwrap_or_default(),
-                    system_text(m)
-                );
-                prev["content"] = Value::String(joined);
-                continue;
-            }
+    let mut it = ms
+        .iter()
+        .filter(|m| !(m.role == Role::Assistant && m.content.is_empty()))
+        .peekable();
+    while let Some(m) = it.next() {
+        if m.role != Role::System {
+            out.push((m.role, wire_message(m)));
+            continue;
         }
-        out.push((m.role, wire_message(m)));
+        let mut note = system_text(m);
+        while let Some(n) = it.next_if(|n| n.role == Role::System) {
+            note = format!("{note}\n\n{}", system_text(n));
+        }
+        let after_person = out.last().is_some_and(|(r, _)| *r == Role::User);
+        let before_person = it.peek().is_some_and(|n| n.role == Role::User);
+        // a first note has no conversation to go with: `body` refuses it
+        if out.is_empty() || (after_person && !before_person) {
+            out.push((Role::System, json!({ "role": "system", "content": note })));
+        } else {
+            let text = format!("<system-note>{note}</system-note>");
+            out.push((
+                Role::User,
+                json!({ "role": "user", "content": [{ "type": "text", "text": text }] }),
+            ));
+        }
     }
     out
 }
@@ -598,14 +611,58 @@ mod tests {
             .push(Message::assistant(vec![json!({"type":"text","text":"ok"})]));
         r.messages.push(Message::user_text("continua"));
         assert!(body(&r).is_ok());
-        // a primeira, depois do assistente, ou seguida do utilizador: recusada antes de sair
+        // a primeira: recusada antes de sair
         let mut bad = req();
         bad.messages = vec![Message::system("x"), Message::user_text("olá")];
         assert!(body(&bad).is_err());
-        let mut bad = req();
-        bad.messages.push(Message::system("x"));
-        bad.messages.push(Message::user_text("y"));
-        assert!(body(&bad).is_err());
+    }
+
+    fn said(t: &str) -> Message {
+        Message::assistant(vec![json!({"type": "text", "text": t})])
+    }
+
+    fn note(t: &str) -> Value {
+        json!({"role": "user", "content": [{"type": "text", "text": format!("<system-note>{t}</system-note>")}]})
+    }
+
+    #[test]
+    fn a_note_after_an_answer_goes_as_the_persons_text_and_keeps_its_form() {
+        // the harness asks for one more go (a repair, tasks left, a silent turn) right after the model's answer
+        let mut r = req();
+        r.messages.push(said("feito"));
+        r.messages.push(Message::system("os testes falham"));
+        let first = body(&r).unwrap()["messages"].clone();
+        assert_eq!(first[2], note("os testes falham"));
+        // the answer and the person's next message: what was sent does not change
+        r.messages.push(said("corrigido"));
+        r.messages.push(Message::user_text("e agora?"));
+        r.messages.push(Message::system("Modo: Auto."));
+        let b = body(&r).unwrap();
+        let ms = b["messages"].as_array().unwrap();
+        assert_eq!(ms[..3], first.as_array().unwrap()[..]);
+        assert_eq!(ms[5], json!({"role": "system", "content": "Modo: Auto."}));
+    }
+
+    #[test]
+    fn a_turn_stopped_before_its_first_answer_leaves_a_conversation_that_goes_on() {
+        let mut r = req();
+        r.messages.push(Message::system("Modo: Auto."));
+        r.messages.push(Message::user_text("afinal, outra coisa"));
+        let b = body(&r).unwrap();
+        assert_eq!(b["messages"][1], note("Modo: Auto."));
+        assert_eq!(b["messages"].as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn an_answer_with_no_content_is_not_sent() {
+        let mut r = req();
+        r.messages.push(Message::assistant(vec![]));
+        r.messages.push(Message::system("acabaste sem escrever"));
+        let b = body(&r).unwrap();
+        assert_eq!(
+            b["messages"][1],
+            json!({"role": "system", "content": "acabaste sem escrever"})
+        );
     }
 
     #[test]

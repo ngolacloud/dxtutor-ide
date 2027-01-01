@@ -4620,3 +4620,142 @@ fn a_fix_is_proposed_only_when_the_failure_may_be_the_turns() {
     ));
     assert!(!worth_a_fix(&work("src/a.rs", true), &broken, &seen(true)));
 }
+
+#[test]
+fn a_long_turn_is_saved_while_it_runs() {
+    let (url, server) = serve_chat(vec![TASKS_LEFT, HALF_DONE, WAITING]);
+    let proj = tempfile::tempdir().unwrap();
+    let base = tempfile::tempdir().unwrap();
+    let root = proj.path().display().to_string();
+    let spec = StartSpec {
+        root: root.clone(),
+        sessions_base: Some(base.path().to_path_buf()),
+        provider: Some("ollama".into()),
+        ollama_host: Some(url),
+        ..Default::default()
+    };
+    let id = start(spec, &key("sk"), None).unwrap();
+    // how many messages the file has at each piece of text: what a crash there would leave
+    let mut saved = vec![];
+    let r = send(
+        &id,
+        Some("faz o lexer e o parser".into()),
+        None,
+        &mut |e| {
+            if let AgentEvent::Stream {
+                event: tutor_agent::StreamEvent::TextDelta { .. },
+            } = e
+            {
+                saved.push(list_sessions(&root, Some(base.path()))[0].messages);
+            }
+        },
+        &mut |_| {},
+    );
+    server.join().unwrap();
+    assert!(r.is_ok(), "{r:?}");
+    // the request, the mode, the call and its result; then the first answer and the note about the tasks left
+    assert_eq!((saved.first(), saved.last()), (Some(&4), Some(&6)));
+    close(&id);
+}
+
+#[test]
+fn an_issue_accepted_in_the_chat_brings_its_budget() {
+    let (d, id, s, root) = issue_session("true");
+    let mut st = tutor_board::project::ProjectStore::open(&d.path().join("board.sqlite3")).unwrap();
+    let mut op = |v: serde_json::Value| {
+        st.apply(&root, "ana", 1, serde_json::from_value(v).unwrap())
+            .unwrap()
+    };
+    op(
+        serde_json::json!({"op": "update_issue", "key": "DX-1", "points": 1, "story_as": "a", "story_want": "b", "story_so": "c", "scope": ["src/**"], "budget_usd": 1.0}),
+    );
+    chat_request(&s);
+    let call = |input: serde_json::Value| PendingCall {
+        id: "c".into(),
+        name: "ide".into(),
+        input,
+        read_only: false,
+        command: None,
+        hunks: vec![],
+        hook: None,
+        why: None,
+    };
+    let begin = call(serde_json::json!({"action": "project.start", "args": {"key": "DX-1"}}));
+    let next = call(serde_json::json!({"action": "project.next"}));
+    let gate = |c: &PendingCall| guided_gate(&s, c, Verdict::Allow, &HashMap::new());
+    assert!(matches!(gate(&begin), Verdict::Ask { .. }));
+    let bound = binding_asked(&s, &begin).unwrap();
+    // accepted: the budget holds from this turn on
+    assert_eq!(*s.budget.lock().unwrap(), None);
+    adopt_issue(&s, "DX-1");
+    *s.bound.lock().unwrap() = Some(bound);
+    assert_eq!(s.budget.lock().unwrap().as_ref().unwrap().limit, 1.0);
+    // spent: neither the next request nor a new start goes on
+    tutor_board::project::ProjectStore::open(&d.path().join("board.sqlite3"))
+        .unwrap()
+        .record_audit(
+            &root,
+            &tutor_board::project::AuditEntry {
+                at: 1,
+                session: "x".into(),
+                event: "turn".into(),
+                origin: "chat".into(),
+                issue_key: Some("DX-1".into()),
+                cost_usd: Some(1.2),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let e = send(&id, Some("continua".into()), None, &mut |_| {}, &mut |_| {}).unwrap_err();
+    assert!(e.contains("budget of DX-1 is spent"), "{e}");
+    assert!(!s.busy.load(Ordering::SeqCst), "the session is free again");
+    *s.issue_key.lock().unwrap() = None;
+    for c in [&begin, &next] {
+        assert!(
+            matches!(gate(c), Verdict::Deny { reason } if reason.contains("is spent")),
+            "{:?}",
+            c.input
+        );
+    }
+    close(&id);
+}
+
+#[test]
+fn a_budget_that_cannot_be_kept_does_not_start() {
+    let proj = tempfile::tempdir().unwrap();
+    let session = |provider: &str, model: &str| {
+        let spec = StartSpec {
+            root: proj.path().display().to_string(),
+            sessions_base: Some(proj.path().join(".s")),
+            provider: Some(provider.into()),
+            model: Some(model.into()),
+            ollama_host: Some("http://127.0.0.1:9".into()),
+            ..Default::default()
+        };
+        get(&start(spec, &key("sk"), None).unwrap()).unwrap()
+    };
+    let b = Budget {
+        label: "DX-1".into(),
+        limit: 2.0,
+        spent: 0.0,
+        warned: false,
+    };
+    for (provider, model) in [
+        ("claude", "claude-opus-5-6"),
+        ("claude", "claude-sonnet-5-6"),
+        // a local model costs nothing
+        ("ollama", "qwen3"),
+    ] {
+        assert_eq!(budget_refusal(&session(provider, model), &b), None);
+    }
+    let why = budget_refusal(&session("codex", "gpt-4.1"), &b).unwrap();
+    assert!(
+        why.contains("does not know the price of the model gpt-4.1"),
+        "{why}"
+    );
+    // a fallback without a price counts at the session's price, never as nothing
+    let s = session("claude", "claude-opus-5-6");
+    assert_eq!(priced_model(&s, Some("claude-novo")), "claude-opus-5-6");
+    assert_eq!(priced_model(&s, Some("claude-opus-4-8")), "claude-opus-4-8");
+    assert_eq!(priced_model(&s, None), "claude-opus-5-6");
+}

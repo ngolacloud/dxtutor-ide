@@ -551,6 +551,9 @@ pub type Anchor = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 /// S4b: given a call that ran without error (its name and input), a note for its result ([`Agent::advisor`]).
 pub type Advisor = Arc<dyn Fn(&str, &Value) -> Option<String> + Send + Sync>;
 
+/// Keeps the transcript somewhere safe while a turn runs ([`Agent::journal`]).
+pub type Journal = Arc<dyn Fn(&Transcript) + Send + Sync>;
+
 pub struct Agent {
     provider: Arc<dyn Provider>,
     tools: Vec<Arc<dyn Tool>>,
@@ -570,6 +573,9 @@ pub struct Agent {
     /// The state the harness keeps by itself (the approved plan, the task list): it goes with every summary of the
     /// context, so what is left to do never depends on what the summary remembered. `None`: nothing.
     pub anchor: Option<Anchor>,
+    /// Called before each request of a turn, when every call in the transcript has its result: what it saves can be
+    /// resumed, so a crash in a long turn loses at most the step being run. `None`: nothing.
+    pub journal: Option<Journal>,
     /// The next [`Agent::run_turn`] goes on with a turn that already has its checkpoint (the host gave the model one more
     /// go): no other is taken, so undoing the turn undoes all of it. Each run clears it.
     pub has_checkpoint: AtomicBool,
@@ -736,6 +742,7 @@ impl Agent {
             hunks: None,
             advisor: None,
             anchor: None,
+            journal: None,
             has_checkpoint: AtomicBool::new(false),
             last_prompt: Default::default(),
             inbox: Default::default(),
@@ -1060,6 +1067,9 @@ impl Agent {
         for _ in 0..self.cfg.max_iterations {
             if self.cancelled() {
                 return Ok(self.finish(TurnOutcome::Cancelled, events, &mut tracker, approve));
+            }
+            if let Some(save) = &self.journal {
+                save(transcript);
             }
             // H5b: a compaction found now stays pending until its answer arrives (it goes into that message)
             if pending.is_none() {

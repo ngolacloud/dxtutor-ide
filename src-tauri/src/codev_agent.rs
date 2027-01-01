@@ -346,6 +346,8 @@ struct Session {
     trust_store: Option<PathBuf>,
     /// H2: the project of the workspace (relative), from the session's meta.
     project: Option<String>,
+    /// The provider of the conversation (`claude`, `ollama`…), from the session's meta.
+    provider: String,
     agent: Agent,
     transcript: Mutex<Transcript>,
     busy: AtomicBool,
@@ -353,7 +355,7 @@ struct Session {
     /// tool_use_id → (canal onde a UI responde, regra sugerida para «permitir sempre»)
     pending: Mutex<HashMap<String, Pending>>,
     /// O registo em disco (`None` se não foi possível criá-lo — a sessão funciona na mesma).
-    log: Mutex<Option<SessionLog>>,
+    log: Arc<Mutex<Option<SessionLog>>>,
     /// O último modo anunciado ao modelo (mensagem `system` a meio da conversa).
     announced: Mutex<Option<Mode>>,
     /// Modo plano e lista de tarefas (partilhados com as ferramentas e a política).
@@ -477,8 +479,8 @@ pub fn set_driver(id: &str, driver: Option<String>) {
 }
 
 mod budget;
-use budget::budget_for;
 pub use budget::{budget_check, Budget};
+use budget::{budget_for, budget_refusal, priced_model};
 
 /// A checkpoint as the UI lists it: whether the conversation can go back with the files.
 #[derive(Debug, Clone, serde::Serialize)]
@@ -940,6 +942,14 @@ pub fn start(
     agent.checkpoints = checkpoints;
     agent.hunks = files;
     agent.anchor = Some(course::anchor(&flow));
+    // the conversation is saved as the turn goes, not only when it ends (a turn may wait hours for a review)
+    let log = Arc::new(Mutex::new(log));
+    let journal = log.clone();
+    agent.journal = Some(Arc::new(move |t| {
+        if let Some(l) = journal.lock().unwrap().as_mut() {
+            let _ = l.sync(t);
+        }
+    }));
     // S4b: what a write puts in a file goes through our security rules, and the model sees the findings; an
     // issue ends (finish_issue) only without a high finding in its work that no person accepted
     agent.advisor = Some(crate::codev_security::advisor(work_root.clone()));
@@ -1004,7 +1014,8 @@ pub fn start(
         busy: AtomicBool::new(false),
         policy: Mutex::new(policy),
         pending: Mutex::new(HashMap::new()),
-        log: Mutex::new(log),
+        log,
+        provider: meta.provider.clone(),
         announced: Mutex::new(None),
         flow,
         interrupted: AtomicBool::new(interrupted),

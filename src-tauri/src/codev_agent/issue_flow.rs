@@ -131,6 +131,8 @@ pub(super) fn resumed_issue(
 /// tools (`finish_issue`, the criteria, the DoD) and the guided gate are about it, as for a request made for it.
 pub(super) fn adopt_issue(s: &Session, key: &str) {
     work_on(s, key);
+    // RF-T03: from now on the turn's cost is this issue's, and its budget holds
+    *s.budget.lock().unwrap() = budget_for(s, key);
     if let Some(p) = project_of(s) {
         if let Some(i) = p.issues.iter().find(|i| i.key == key) {
             *s.flow.criteria.lock().unwrap() =
