@@ -30,7 +30,7 @@ test("desenha o desenho de referência «Docker vs Kubernetes» guardado", async
   await page.setViewportSize({ width: 1800, height: 1200 });
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
-  await page.keyboard.press("Control+Shift+P");
+  await page.keyboard.press("ControlOrMeta+Shift+P");
   await expect(page.locator("#pal")).toBeVisible();
   // num arranque a frio, escrever antes de o campo ter o foco perde as teclas
   await expect(page.locator("#pal input")).toBeFocused();

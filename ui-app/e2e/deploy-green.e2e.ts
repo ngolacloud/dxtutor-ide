@@ -53,7 +53,7 @@ test("blue-green: preparar, mandar o tráfego, voltar atrás e concluir, só com
   await page.addInitScript(fakeBackend);
   await page.goto("/index.html");
   await waitForFile(page, "deploy/k8s/app.yaml");
-  await page.keyboard.press("Control+Shift+P");
+  await page.keyboard.press("ControlOrMeta+Shift+P");
   await page.locator("#pal-in").fill(">Deploy: Guided Deploy");
   await page.locator("#pal-list .pi").first().click();
   const dp = page.locator(".dp"), appr = page.locator("#approval");

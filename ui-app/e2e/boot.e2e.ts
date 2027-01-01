@@ -37,7 +37,7 @@ test("arranca sem erros e desenha a estrutura principal", async ({ page }) => {
   await expect(page.locator('#modebar [data-action="set-mode"]')).toHaveCount(3);
   /* U7p19: a `palette` saiu do window — o que prova que a porta está composta é a tecla abrir a paleta com itens
      (o `shortcuts.e2e.ts` corre as 31 teclas anunciadas; aqui basta uma). */
-  await page.keyboard.press("Control+Shift+P");
+  await page.keyboard.press("ControlOrMeta+Shift+P");
   await expect(page.locator("#pal.show #pal-list .pi").first(), "a paleta abriu com comandos").toBeVisible();
   await page.keyboard.press("Escape");
   /* U7p16a: o `renderScmPane` saiu do window; o que prova que o pane do Source Control está composto é o que ele
@@ -72,7 +72,7 @@ test("painel inferior, paleta de comandos e compositor do Co-Dev respondem", asy
   const n = await tabs.count();
   for (let i = 0; i < n; i++) if (await tabs.nth(i).isVisible()) await tabs.nth(i).click();
   // paleta de comandos
-  await page.keyboard.press("Control+Shift+P");
+  await page.keyboard.press("ControlOrMeta+Shift+P");
   await expect(page.locator("#pal")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator("#pal")).toBeHidden();
