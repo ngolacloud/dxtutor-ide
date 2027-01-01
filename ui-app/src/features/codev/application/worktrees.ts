@@ -278,7 +278,15 @@ export function makeWorktrees(deps: WorktreesDeps) {
     await refresh();
   }
 
+  /** ADR-0022 W1: a worktree em que uma sessão aberta trabalha, para uma conversa retomada (`null`: nenhuma). */
+  async function ofSession(session: string): Promise<WorktreeRef | null> {
+    await refresh();
+    const w = listed.find((x) => x.session === session);
+    return w ? refOf(w) : null;
+  }
+
   return {
+    ofSession,
     prepare,
     refresh,
     workspaceOpened,

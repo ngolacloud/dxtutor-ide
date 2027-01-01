@@ -19,6 +19,7 @@
    `../index.ts`.) */
 
 import type { DictationMissing } from "../domain/dictation";
+import type { ResumedIssue } from "../domain/agent-map";
 import type { DebugStep } from "../domain/debug-steps";
 import type { TurnDiffInfo, TurnFileDiff } from "../domain/turn-diff";
 import type {
@@ -386,6 +387,8 @@ export interface UsageDetail {
 }
 
 export interface AgentChatDeps {
+  /** ADR-0022 W1: a issue em que ficou uma sessão retomada, como o backend a repôs (`null`: nenhuma). */
+  resumed?(session: string): Promise<ResumedIssue | null>;
   /** Asks the human before something that cannot be undone from the chat (RF-G07: discarding a stopped turn). */
   confirm?(message: string): Promise<boolean>;
   /** Multi Co-Dev (fase 3): onde a sessão trabalha, quando não é a árvore principal («⎇ ramo · worktree»):

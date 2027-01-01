@@ -407,6 +407,10 @@ O que o Co-Dev está a fazer não depende da memória do modelo; o harness guard
   revisão diz «X não está no plano que aprovaste», mesmo com «permitir sempre»; num plano que veio de um pedido anterior,
   a alteração é recusada e o modelo tem de propor outro. O Automático não é travado: só leva a marca do chat
   (`plan-order.ts`). O que um comando escreveu só se diz.
+- **A issue volta com a sessão** (ADR-0022 W1): o `SessionMeta.issue` (chave e id) muda reescrevendo só a primeira linha do
+  ficheiro (`SessionLog::set_issue`; nunca um tipo de linha novo, que uma app mais antiga cortava). Ao retomar sem dizer qual,
+  o `resumed_issue` procura-a pelo id: se a chave mudou, fica a nova; se saiu do Project, a sessão fica sem issue e di-lo,
+  nunca com outra que tenha a mesma chave. A UI lê-a do `codev_agent_live` depois do `/retomar`.
 - **As tarefas e o plano voltam** numa sessão retomada e num «Rewind to here» (`state_of` lê-os da conversa gravada) e
   vão com cada resumo do contexto, o nosso e o do servidor (`Agent.anchor`).
 - **Um turno que acaba com tarefas por fazer** recebe uma nota, uma só vez: continua, actualiza a lista ou diz o que falta

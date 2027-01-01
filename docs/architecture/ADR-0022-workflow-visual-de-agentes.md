@@ -1,6 +1,6 @@
 # ADR-0022 — Um workflow desenhado pela pessoa, que os agentes seguem para fechar o projecto
 
-- **Estado:** aceite (2026-12-31), com as quatro respostas do dono abaixo; feitas a W7 e a W8 (no ramo `feat/custo-e-desempenho-dos-agentes`, por integrar)
+- **Estado:** aceite (2026-12-31), com as quatro respostas do dono abaixo; feitas a W7 e a W8; a W1 em PR
 - **Data:** 2026-12-31
 - **Decisor:** responsável do projecto
 - **Relacionado:** ADR-0021 (a equipa de Co-Devs: o revisor e o orquestrador; no ramo `feat/r1-revisor-fino`),
@@ -141,7 +141,7 @@ As provas escrevem-se quando a fatia começa; «Prova principal» é o que ela t
 
 | Id | O quê | Depende de | Prova principal | Estado |
 |---|---|---|---|---|
-| W1 | O id estável da issue (migração, `board.json`, painel, commits dos agentes); a sessão gravada guarda a issue; o ponto da situação ao retomar | — | Fechar a app a meio de uma issue, `/retomar`, e a sessão ainda é dela: os hunks aceites e o `finish_issue` contam para a issue certa | por fazer |
+| W1 | O id estável da issue (migração, `board.json`, painel, commits dos agentes); a sessão gravada guarda a issue; o ponto da situação ao retomar | — | Fechar a app a meio de uma issue, `/retomar`, e a sessão ainda é dela: os hunks aceites e o `finish_issue` contam para a issue certa | em PR (2026-12-31). As issues de antes da migração 31 ganham o id da chave e da data em que nasceram, e não ao acaso, para que duas máquinas com o mesmo `board.json` cheguem ao mesmo. Provas: `ui:test` 2886/2886 sem diff de golden; `cargo test` do `tutor-board`, do `tutor-agent` e do `dxtutor-ide` verdes; passo `issueResume` PASS na app real em macOS, com um modelo falso (2 blocos aceites, um antes e outro depois de fechar, e a issue em Review); e2e `multi-codev`, `project` e `codev-acp-engine` 14/14; checklist ao vivo não se aplica (sem conta, crédito nem hardware) |
 | W2 | As ligações entre issues, com o motivo; as issues ligadas e em curso no prompt e no `ide` | W1 | Duas issues do mesmo `RF` ganham a proposta de ligação, e a segunda sessão sabe o que a primeira já fez | por fazer |
 | W3 | Sem issue não há código: a porta também nos agentes da conta; numa corrida, só issues; o trabalho descoberto vira uma issue proposta | — | Um agente ACP sem issue é recusado ao escrever produção e nada muda no disco | por fazer |
 | W4 | TDD em qualquer método, por definição do projecto, e por critério de aceitação em vez de um só vermelho por issue | — | Um projecto Kanban recusa a passagem a Review de código do Co-Dev sem o teste vermelho antes | por fazer |

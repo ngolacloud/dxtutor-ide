@@ -37,6 +37,7 @@ import type { VView } from "./domain/hunk-overlay";
 import { makeHarness } from "./application/harness";
 import { makeHarnessView } from "./ui/harness-view";
 import { makeAgentMapStore } from "./application/agent-map";
+import { resumedIssue } from "./domain/agent-map";
 import { agentMapGateway } from "./infrastructure/agent-map-gateway";
 import { makeAgentMapView } from "./ui/agent-map-view";
 import { composerAsk, refreshComposer, setAgentCount } from "./ui/composer";
@@ -720,6 +721,13 @@ export const codevSessions = makeCodevSessions({
     const chat = makeAgentChat({
       copy,
       confirm: (m) => bridge.confirm(m),
+      // ADR-0022 W1: the backend took the saved session's issue back; the strip and the worktree follow it
+      resumed: async (s) => {
+        const at = resumedIssue(await agentMapGateway.live(), s);
+        const worktree = at?.worktree ? await worktrees.ofSession(s).catch(() => null) : null;
+        ctx.resumed({ project: at?.project ?? null, worktree });
+        return at;
+      },
       gateway: {
         ...codevGateway,
         start: async (o) => {

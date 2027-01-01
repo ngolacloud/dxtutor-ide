@@ -7,14 +7,14 @@ export const PROJECT_NOTES_EN: FeatureText = {
   title: "Project",
   summary:
     "Project keeps the work of the open folder (issues, sprints, releases, reports) in the desktop app's SQLite database. The board method (Kanban, Scrum, XP, Scrum + XP) changes the rules, and Co-Dev follows them. In the \"Planning\" view, each sprint says how many Co-Devs work on it at the same time and shows the parallel plan: which issue each Co-Dev takes, in what order, and why no two of them change the same files at the same time. It also keeps the data for the integration gate: the project's mandatory checks and the functional approval of each issue. In the \"Spec\" view you see the folder's specification (`docs/spec`, `docs/adr`) with the problems the rules find and the issues that implement each requirement; in the issue panel you see the requirements the issue implements. In the \"Reports\" view, the sprint charts read the scope and the estimates as they were on each day, and the \"Insights\" panel tells the manager what the history shows: whether the sprint will finish, what changed since the start, how much of the commitment gets done, what is stalled or blocked, how much it costs and how much is redone.",
-  updated: "2026-12-22",
+  updated: "2026-12-31",
   actions: [
     {
       key: "pj-card",
       title: "Read an issue in the panel",
       where: ["Project › click a card or a row"],
       what:
-        "The panel opens beside the board, which stays usable: when there is no room for the five columns, they turn into a list, one below the other. At the top are the status, the title and the next step. Then come the description and the acceptance criteria, each with Co-Dev's answer and the proof. The rest is collapsed, with a one-line summary.",
+        "The panel opens beside the board, which stays usable: when there is no room for the five columns, they turn into a list, one below the other. At the top are the status, the title and the next step. While the issue is in activity, its id shows beside the key (`SHOP-12 · k7f3q9x2ma`): it never changes and goes in the commits of the agents. Then come the description and the acceptance criteria, each with Co-Dev's answer and the proof. The rest is collapsed, with a one-line summary.",
       howTo: [
         "Click a card on the board or a row in the backlog.",
         "On a criterion, click \"Co-Dev's proof\" to see the proof.",

@@ -70,6 +70,8 @@ tutor_text::texts! {
     time_limit(secs) { en: "it took more than {secs}s", pt: "excedeu o tempo limite ({secs}s)" }
     go_test_run() { en: "could not run `go test`", pt: "correr `go test`" }
     go_mod_written(name) { en: "could not write go.mod ({name})", pt: "escrever go.mod ({name})" }
+    tests_counted(passed, failed) { en: "{passed} passed, {failed} failed", pt: "{passed} passaram, {failed} falharam" }
+    no_test_ran() { en: "no test ran", pt: "nenhum teste correu" }
     tests_passed() { en: "the tests passed", pt: "testes passaram" }
     tests_failed() { en: "the tests failed", pt: "testes falharam" }
     results_unread(why) { en: "could not read the results of the tests: {why}", pt: "ler os resultados dos testes: {why}" }

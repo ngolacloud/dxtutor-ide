@@ -234,6 +234,14 @@ fn a_file_that_is_not_right_is_refused_whole() {
             bad(&|v| v["issues"][0]["key"] = v["issues"][1]["key"].clone()),
         ),
         (
+            "an id of nothing",
+            bad(&|v| v["issues"][0]["uid"] = json!("--force")),
+        ),
+        (
+            "an id twice",
+            bad(&|v| v["issues"][0]["uid"] = v["issues"][1]["uid"].clone()),
+        ),
+        (
             "a branch that is an option",
             bad(&|v| v["issues"][0]["branch"] = json!("--upload-pack=x")),
         ),
@@ -272,4 +280,51 @@ fn a_counter_behind_the_issues_is_put_right() {
     s.import_board(ROOT, &f.to_string(), &no_keep).unwrap();
     let p = apply(&mut s, json!({"op": "create_issue", "title": "nova"}));
     assert_eq!(p.issues.len(), 3);
+}
+
+/// ADR-0022 W1: a file written before the ids is read, and two machines give its issues the same ones.
+#[test]
+fn a_file_of_before_the_ids_gets_the_same_ones_everywhere() {
+    let s = full();
+    let mut v: Value = serde_json::from_str(&s.export_board(ROOT).unwrap().unwrap()).unwrap();
+    v["schema"] = json!(26);
+    for i in v["issues"].as_array_mut().unwrap() {
+        i.as_object_mut().unwrap().remove("uid");
+    }
+    let ids = |root: &str| {
+        let mut st = ProjectStore::in_memory().unwrap();
+        let p = st.import_board(root, &v.to_string(), &no_keep).unwrap();
+        p.issues.into_iter().map(|i| i.uid).collect::<Vec<_>>()
+    };
+    assert_eq!(ids(ROOT), ids(OTHER));
+    assert!(ids(ROOT).iter().all(|i| uid::valid(i)));
+}
+
+/// ADR-0022 W1: the id is made once — no change of the issue touches it — and each audit row keeps the one its key
+/// had, so a key that names another issue later does not take the first one's history.
+#[test]
+fn the_id_stays_and_the_audit_keeps_it() {
+    let mut s = full();
+    let before = s.load(ROOT, T0).unwrap().issues[0].clone();
+    let p = apply(
+        &mut s,
+        json!({"op": "update_issue", "key": before.key, "title": "Outro título", "points": 8}),
+    );
+    let after = p.issues.iter().find(|i| i.key == before.key).unwrap();
+    assert_eq!(after.uid, before.uid);
+    let row = |key: Option<&str>| AuditEntry {
+        event: "call".into(),
+        issue_key: key.map(str::to_string),
+        ..Default::default()
+    };
+    s.record_audit(ROOT, &row(Some(&before.key))).unwrap();
+    s.record_audit(ROOT, &row(None)).unwrap();
+    let ids: Vec<_> = s
+        .audit(ROOT, None)
+        .unwrap()
+        .into_iter()
+        .filter(|e| e.event == "call")
+        .map(|e| e.issue_uid)
+        .collect();
+    assert_eq!(ids, [Some(before.uid), None]);
 }

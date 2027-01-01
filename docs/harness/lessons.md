@@ -531,13 +531,15 @@ um teste do Laravel só falhava com ele. As dependências mudam sem commits noss
 
 **Verifica-se:** os passos de `templates/golden/<template>/check.yml` num projecto gerado, e `docker build -f Dockerfile.prod`.
 
-## L41 — Os testes do `dxtutor-ide` pediram o Porta-chaves da pessoa e ficaram à espera
+## L41 — No macOS, os testes do Co-Dev param à espera do keychain depois de recompilar
 
-**Aconteceu:** em 2026-12-31, no macOS, o `cargo test -p dxtutor-ide` ficou dez minutos parado a 0% de CPU: cada sessão de teste lê
-as chaves dos modelos no Porta-chaves, o binário era novo e o sistema abriu um pedido de autorização no ecrã da pessoa.
+**Aconteceu:** em 2026-12-31, na W1, o `cargo test -p dxtutor-ide --lib` ficou 10 minutos parado em 18 testes do
+`codev_agent`, com a máquina livre. O `start` lê a configuração dos modelos, que lê o keychain; o binário recompilado é
+outro para o macOS, que pede à pessoa autorização para ler as chaves dela, e ninguém respondia.
 
-**Regra:** no macOS estes testes correm com um serviço e uma configuração da corrida: `DXTUTOR_KEYCHAIN_SERVICE=dxtutor-selftest-…` e
-`DXTUTOR_PROVIDERS_CONFIG=<pasta temporária>/providers.json`. Nunca se responde ao pedido pela pessoa.
+**Regra:** os testes também correm com o serviço da corrida, como o auto-teste: `DXTUTOR_KEYCHAIN_SERVICE=dxtutor-selftest
+cargo test -p dxtutor-ide --lib`. Não pedem nada e não tocam nas chaves da pessoa. Com
+`DXTUTOR_PROVIDERS_CONFIG=<pasta temporária>/providers.json` também não lêem a configuração dela. Nunca se responde ao
+pedido pela pessoa.
 
-**Verifica-se:** os testes `codev_agent` acabam em cerca de um minuto; parados a 0% de CPU, o `sample <pid>` mostra o
-`SecKeychainFindGenericPassword`.
+**Verifica-se:** a corrida acaba em menos de um minuto; numa parada, `sample <pid>` mostra o `OsStore::get`.

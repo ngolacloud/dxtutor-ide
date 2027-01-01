@@ -485,7 +485,7 @@ fn summarize(raw: &str, passed: bool) -> String {
         total_fail += count_before(line, "failed");
     }
     if found {
-        return format!("{total_pass} passaram, {total_fail} falharam");
+        return crate::text::tests_counted(total_pass, total_fail);
     }
     if raw.contains("error[") || raw.contains("error:") {
         return crate::text::not_compiled();

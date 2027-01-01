@@ -2712,6 +2712,95 @@ fn an_issue_that_is_not_ready_gives_no_request_and_a_ready_one_brings_its_criter
     );
 }
 
+/// ADR-0022 W1: the app closes in the middle of an issue; resumed without anybody saying which, the session is still
+/// of that issue — by its id, whatever its key is by then — and never of another one that took its key.
+#[test]
+fn a_resumed_session_is_still_of_its_issue_by_the_id_and_never_of_another_with_its_key() {
+    let (d, id, s, root) = issue_session("true");
+    let db = d.path().join("board.sqlite3");
+    let op = |v: serde_json::Value| serde_json::from_value(v).unwrap();
+    let hunk = |call: &str| HunkMeta {
+        text: String::new(),
+        call: call.into(),
+        path: "src/pay.rs".into(),
+        start: 1,
+        end: 1,
+        added: 1,
+        removed: 0,
+    };
+    let resume = || {
+        let spec = StartSpec {
+            root: root.clone(),
+            sessions_base: Some(d.path().join(".sessions")),
+            mode: Some("auto".into()),
+            test_cmd: Some("true".into()),
+            provider: Some("ollama".into()),
+            ollama_host: Some("http://127.0.0.1:9".into()),
+            change_log: Some(db.clone()),
+            resume: Some(id.clone()),
+            ..Default::default()
+        };
+        assert_eq!(start(spec, &key("sk-test"), None).unwrap(), id);
+        get(&id).unwrap()
+    };
+    let mut st = tutor_board::project::ProjectStore::open(&db).unwrap();
+    st.apply(
+        &root,
+        "t",
+        2,
+        op(serde_json::json!({"op": "create_issue", "title": "Outra"})),
+    )
+    .unwrap();
+    // the person accepted the issue in the middle of the conversation: it is saved then, not only at the start
+    start_work(&s, "DX-1", None).unwrap();
+    adopt_issue(&s, "DX-1");
+    record_change_sets(&s, &[("h1".into(), hunk("c1"))], "human", &|_| {});
+    let uid = st.load(&root, 3).unwrap().issues[0].uid.clone();
+    drop(s);
+    close(&id);
+
+    let s = resume();
+    assert_eq!(s.issue_key.lock().unwrap().as_deref(), Some("DX-1"));
+    record_change_sets(&s, &[("h2".into(), hunk("c2"))], "human", &|_| {});
+    *s.flow.finished.lock().unwrap() =
+        Some(serde_json::json!({"criteria": [{"index": 1, "met": true, "evidence": "t"}]}));
+    settle_flow(&s, &[], &|_| {});
+    let p = st.load(&root, 4).unwrap();
+    assert_eq!((p.issues[0].change_sets, p.issues[1].change_sets), (2, 0));
+    assert_eq!(
+        (p.issues[0].state.as_str(), p.issues[1].state.as_str()),
+        ("review", "todo"),
+        "the finish counts for its issue"
+    );
+    let audit = st.audit(&root, Some("DX-1")).unwrap();
+    assert!(
+        audit
+            .iter()
+            .all(|a| a.issue_uid.as_deref() == Some(uid.as_str())),
+        "{audit:?}"
+    );
+    drop(s);
+    close(&id);
+
+    // its key is another one now (the board came back from another machine's file), and another issue has the old one
+    let text = st.export_board(&root).unwrap().unwrap();
+    let swapped = text
+        .replace("\"DX-1\"", "\"DX-9\"")
+        .replace("\"DX-2\"", "\"DX-1\"");
+    st.import_board(&root, &swapped, &|_| Ok(())).unwrap();
+    let s = resume();
+    assert_eq!(s.issue_key.lock().unwrap().as_deref(), Some("DX-9"));
+    drop(s);
+    close(&id);
+
+    // it left the Project: the session keeps no issue, least of all the one with its old key
+    let other = text.replace(&uid, "zzzzzzzzzz");
+    st.import_board(&root, &other, &|_| Ok(())).unwrap();
+    let s = resume();
+    assert_eq!(*s.issue_key.lock().unwrap(), None);
+    close(&id);
+}
+
 #[test]
 fn a_session_in_a_project_works_on_that_projects_issue_not_the_roots_of_the_same_key() {
     let d = tempfile::tempdir().unwrap();

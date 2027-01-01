@@ -475,7 +475,7 @@ fn summarize_go(raw: &str, passed: bool) -> String {
         }
     }
     if pass + fail > 0 {
-        return format!("{pass} passaram, {fail} falharam");
+        return crate::text::tests_counted(pass, fail);
     }
     // Erro de compilação: o `go build`/`go test` imprime `./ficheiro.go:L:C: …`.
     if raw.contains(".go:")
@@ -487,7 +487,7 @@ fn summarize_go(raw: &str, passed: bool) -> String {
         return crate::text::not_compiled();
     }
     if raw.contains("[no test files]") || raw.contains("no tests to run") {
-        return "nenhum teste correu".to_string();
+        return crate::text::no_test_ran();
     }
     if passed {
         crate::text::tests_passed()
@@ -566,10 +566,10 @@ mod tests {
     #[test]
     fn summarize_conta_passes_e_falhas() {
         let raw = "=== RUN   TestA\n--- PASS: TestA (0.00s)\n=== RUN   TestB\n--- FAIL: TestB (0.00s)\nFAIL\n";
-        assert_eq!(summarize_go(raw, false), "1 passaram, 1 falharam");
+        assert_eq!(summarize_go(raw, false), "1 passed, 1 failed");
 
         let ok = "=== RUN   TestA\n--- PASS: TestA (0.00s)\nPASS\nok  \tstudent\t0.003s\n";
-        assert_eq!(summarize_go(ok, true), "1 passaram, 0 falharam");
+        assert_eq!(summarize_go(ok, true), "1 passed, 0 failed");
     }
 
     #[test]

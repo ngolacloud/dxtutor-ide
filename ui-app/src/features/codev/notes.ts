@@ -588,6 +588,7 @@ export const CODEV_NOTES: FeatureNotes = {
       ],
       tips: [
         "A conversa num agente da conta aparece na faixa dos Co-Devs, nas «Sessions» e na caixa «Precisa de ti» como as outras.",
+        "«/retomar» devolve a conversa à issue em que estava: o que aceitares e o fim da issue contam para ela. Se a issue já não está no Project, a conversa continua sem issue e diz-to.",
         "«/retomar» mostra também as conversas com os agentes da conta desta pasta, com o nome do agente. A conversa fica guardada no programa dele; as de uma issue recomeçam pelo Project.",
         "O /backlog, o /project, o /debug, o /pricing e os pedidos de arquitectura correm neste agente, sem chave de API: as propostas aparecem na conversa ou no Studio, e o /debug usa o depurador do IDE à tua vista. Lançar um programa no depurador pergunta-te sempre.",
         "Com o «/plano» o agente só investiga: o dxtutor recusa cada edição e, no fim, pergunta-te com «Aprovar plano» e «Continuar a planear». Só depois de aprovares é que ele começa. Até lá, um comando que possa mudar alguma coisa é recusado e dito na conversa; os que só lêem continuam a perguntar-te.",

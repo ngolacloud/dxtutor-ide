@@ -522,6 +522,16 @@ export function makeAgentChat(deps: AgentChatDeps) {
         resume: pick,
         reviewEdits: !!deps.hunks,
       });
+      // ADR-0022 W1: what the conversation before this one worked on is not this one's; its own issue comes back
+      const back = (await deps.resumed?.(session).catch(() => null)) ?? null;
+      issueKey = back?.key ?? null;
+      issueProject = back?.project ?? null;
+      issueExtra = {};
+      inIssue = !!back;
+      inWorktree = back?.worktree ?? false;
+      backlogScope = false;
+      toolScope = null;
+      const was = list.find((s) => s.id === pick)?.issue ?? null;
       for (const h of await gateway.history(session)) {
         if (h.role === "user") presenter.userMessage(h.text);
         else {
@@ -531,7 +541,8 @@ export function makeAgentChat(deps: AgentChatDeps) {
         }
       }
       const end = presenter.thinking(deps.speaker());
-      presenter.assistantText(end, copy("resumed"));
+      presenter.assistantText(end, back ? copy("resumedIssue", { key: back.key }) : copy("resumed"));
+      if (was && !back) presenter.agentNote?.(end, "issue", copy("resumedIssueGone", { key: was }));
     } catch (e: unknown) {
       presenter.liveError(card, false, undefined, e instanceof Error ? e.message : String(e));
     } finally {

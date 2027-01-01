@@ -69,6 +69,31 @@ export interface LiveSession {
   issue: string | null;
   busy: boolean;
   opened: number;
+  /** The folder of the Project its issue is in (the session's own folder: the root's Project). */
+  board?: string;
+  /** The worktree folder it works in (absent: the main tree). */
+  worktree?: string;
+}
+
+/** ADR-0022 W1: what a resumed conversation works on, as the backend took it back from the saved session. */
+export interface ResumedIssue {
+  key: string;
+  /** the workspace's project the issue is in (`null`: the root's) */
+  project: string | null;
+  /** it works in the issue's worktree */
+  worktree: boolean;
+}
+
+/** The issue of the open session `id` (`null`: none — a plain conversation, or an issue that left the Project). */
+export function resumedIssue(live: LiveSession[], id: string): ResumedIssue | null {
+  const s = live.find((x) => x.id === id);
+  if (!s?.issue) return null;
+  const root = s.root.replace(/\/+$/, ""), board = (s.board ?? "").replace(/\/+$/, "");
+  return {
+    key: s.issue,
+    project: board.startsWith(root + "/") ? board.slice(root.length + 1) : null,
+    worktree: !!s.worktree,
+  };
 }
 
 export const emptyMap = (): AgentMap => ({ sessions: [] });
@@ -147,6 +172,8 @@ export function parseLiveSessions(v: unknown): LiveSession[] {
     issue: str(x.issue) && x.issue.trim() ? x.issue : null,
     busy: x.busy === true,
     opened: num(x.opened) ? x.opened : 0,
+    ...(str(x.board) && x.board ? { board: x.board } : {}),
+    ...(str(x.worktree) && x.worktree ? { worktree: x.worktree } : {}),
   }));
 }
 

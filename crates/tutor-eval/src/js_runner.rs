@@ -262,18 +262,18 @@ fn summarize(results: &[TestResult]) -> Correctness {
     // Passa se houve testes e todos passaram.
     let passed = total > 0 && failed.is_empty();
 
-    let summary = format!("{passed_count} passaram, {} falharam", failed.len());
+    let summary = crate::text::tests_counted(passed_count, failed.len());
 
     let mut raw = String::new();
     for r in results {
         if r.ok {
             raw.push_str(&format!("ok    {}\n", r.name));
         } else {
-            raw.push_str(&format!("FALHA {}: {}\n", r.name, r.err));
+            raw.push_str(&format!("FAIL  {}: {}\n", r.name, r.err));
         }
     }
     if total == 0 {
-        raw.push_str("(nenhum teste correu)\n");
+        raw.push_str(&format!("({})\n", crate::text::no_test_ran()));
     }
 
     Correctness {
