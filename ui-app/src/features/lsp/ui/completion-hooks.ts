@@ -118,7 +118,7 @@ export function bindCompletionHooks(d: CompletionHooksDeps): void {
   const onKeyCapture = (e: KeyboardEvent): void => {
     if (!isEditor(e.target) || !d.enabled()) return;
     const ta = e.target;
-    if ((e.ctrlKey || e.metaKey) && (e.key === " " || e.code === "Space")) {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === " " || e.code === "Space")) {
       e.preventDefault();
       e.stopPropagation();
       void request(ta, null, true);

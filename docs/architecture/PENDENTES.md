@@ -22,8 +22,6 @@ as W são do [0022](ADR-0022-workflow-visual-de-agentes.md), o workflow que os a
 | W12 | O mutation testing das linhas mudadas, só a mostrar (depois da W4) | nenhum código o corre |
 | W13 | As cinco barreiras à vista, por issue | o painel da issue não as mostra em sequência |
 | W5 | Os padrões de arquitectura escolhidos no plano | o `architecture.toml` só se escreve à mão |
-| W7 | O formato do workflow, a validação e a simulação | não há `project/workflow.rs` |
-| W8 | O separador que o desenha (depois da W7) | não há `features/workflow/` |
 | W6b | O integrador que resolve conflitos (depois da W2 e da W6a) | um conflito só dá os ficheiros |
 | N1 | O eval que vai de um prompt a um projecto ([0024](ADR-0024-do-prompt-ao-projecto.md)) | o PR #720 não entrou |
 | N2 | O brief do projecto, em todas as issues (depois da W1) | nada escreve `docs/spec/brief.md` |
@@ -33,8 +31,8 @@ as W são do [0022](ADR-0022-workflow-visual-de-agentes.md), o workflow que os a
 
 A W9 a W11 (a execução, os pares, o fecho do projecto) esperam pela R4 e pela R5 do ADR-0021. A N6 do 0024 espera pela R4 e pela W9.
 
-À parte desta ordem, já em curso: o [0023](ADR-0023-lingua-do-backend.md), a língua do texto que nasce no Rust, só falta a T8 (a T7 em PR;
-a tabela está no ADR).
+À parte desta ordem, já em curso: o [0023](ADR-0023-lingua-do-backend.md), a língua do texto que nasce no Rust, só falta juntar a T8, em PR
+(a tabela está no ADR).
 
 Tudo o resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
 fatia dela para aqui.

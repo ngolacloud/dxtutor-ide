@@ -33,6 +33,8 @@ export interface StartAgentArgs {
   debug?: boolean;
   /** A2 (toolset 23): a pricing session (`/pricing`): only these carry the `pricing` tool. */
   pricing?: boolean;
+  /** ADR-0022: a conversation that draws the workflows (`/workflow`): only these carry `workflow_propose`. */
+  workflow?: boolean;
   /** H2: the project of the workspace the session works in (relative; `null` or `"."`: the whole workspace). */
   project?: string | null;
   /** Multi Co-Dev (fase 3): a sessão da issue trabalha na worktree dela (o backend encontra-a; tem de existir). */
@@ -43,6 +45,8 @@ export interface StartAgentArgs {
   longContext?: boolean;
   /** The read-only sub-agents on the provider's light model (the backend decides and records it). */
   lightSubagents?: boolean;
+  /** Cost and performance settings the person chose (`tutor_agent::session::Tuning`). Saved with the session. */
+  tuning?: object;
 }
 
 /** Abre uma sessão; devolve o id. Falha se faltar a chave do provedor ou a pasta não existir. */
@@ -64,10 +68,12 @@ export const startAgent = (a: StartAgentArgs): Promise<string> =>
     project: a.project ?? null,
     ...(a.debug ? { debug: true } : {}),
     ...(a.pricing ? { pricing: true } : {}),
+    ...(a.workflow ? { workflow: true } : {}),
     ...(a.worktree ? { worktree: true } : {}),
     ...(a.webSearch ? { webSearch: true } : {}),
     ...(a.longContext ? { longContext: true } : {}),
     ...(a.lightSubagents ? { lightSubagents: true } : {}),
+    ...(a.tuning ? { tuning: a.tuning } : {}),
   });
 
 /** As sessões gravadas do projecto (mais recentes primeiro) — `Vec<SessionSummary>`. */

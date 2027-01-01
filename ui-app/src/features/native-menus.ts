@@ -16,6 +16,7 @@
 
 import type { MenuItem } from "./menus";
 import { bus } from "../app/bus";
+import { services } from "../app/services";
 import { installAppMenu, nativeMenusAvailable, type NativeEntry } from "../platform/tauri/native-menu";
 
 export interface TopMenu {
@@ -37,7 +38,8 @@ export function acceleratorOf(k: string | undefined, keepSystem = false): string
   const mods: string[] = [];
   for (const p of parts) {
     const m = p.toLowerCase();
-    if (m === "ctrl" || m === "cmd") mods.push("CmdOrCtrl");
+    /* ⌘Tab é do macOS (mudar de app): o Ctrl+Tab fica com Control em todo o lado */
+    if (m === "ctrl" || m === "cmd") mods.push(/^tab$/i.test(key) ? "Control" : "CmdOrCtrl");
     else if (m === "shift") mods.push("Shift");
     else if (m === "alt" || m === "option") mods.push("Alt");
     else return undefined;
@@ -107,17 +109,19 @@ export function planNativeMenus(menus: TopMenu[], appName: string, run: (it: Men
       sawEdit = true;
       items = [...items, ...(items.length ? [{ item: "Separator" } as NativeEntry] : []), { item: "Cut" }, { item: "Copy" }, { item: "Paste" }, { item: "SelectAll" }];
     }
-    if (m.t === "Help") ours.push(windowMenu(tr));
+    if (m.t === "Help") ours.push(windowMenu(run, tr));
     ours.push({ text: plain(m.t, tr), items });
   }
   if (!sawEdit) ours.unshift({ text: plain("Edit", tr), items: [{ item: "Undo" }, { item: "Redo" }, { item: "Separator" }, { item: "Cut" }, { item: "Copy" }, { item: "Paste" }, { item: "SelectAll" }] });
-  if (!menus.some((m) => m.t === "Help")) ours.push(windowMenu(tr));
+  if (!menus.some((m) => m.t === "Help")) ours.push(windowMenu(run, tr));
   return [app, ...ours];
 }
 
-const windowMenu = (tr: (s: string) => string): NativeEntry => ({
+/* o «Fechar» do sistema traz sempre o ⌘W, que é de fechar o separador (menu File): o nosso fecha a janela com ⇧⌘W, como no VS Code */
+const CLOSE_WINDOW: MenuItem = { l: "Close Window", k: "Ctrl+Shift+W", act: () => void services.frame?.close() };
+const windowMenu = (run: (it: MenuItem) => void, tr: (s: string) => string): NativeEntry => ({
   text: plain("Window", tr),
-  items: [{ item: "Minimize" }, { item: "Maximize" }, { item: "Fullscreen" }, { item: "Separator" }, { item: "CloseWindow" }],
+  items: [{ item: "Minimize" }, { item: "Maximize" }, { item: "Fullscreen" }, { item: "Separator" }, ...entriesOf([CLOSE_WINDOW], run, tr)],
 });
 
 /** O que se vê de um plano (textos, teclas, vistos, ordem) — sem as acções. Dois planos iguais aqui dão o mesmo menu. */

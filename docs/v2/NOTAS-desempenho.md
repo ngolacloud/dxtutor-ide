@@ -111,3 +111,37 @@ recebe um erro, nunca uma sessão a meio do handshake. Prova na app real, com um
 arrancar o verdadeiro: na `develop` (`23d016f`) «no diagnostics … in 180 s»; com a correcção, diagnósticos aos 92 s e
 o resto do passo verde. Testes: `lsp::lifecycle::tests::a_server_that_dies_while_starting_…` (falhava antes) e
 `…a_slow_server_is_handed_out_only_after_its_handshake`.
+
+## O terminal no macOS (2026-12-31)
+
+Passo `terminalFlow` do auto-teste (e `perf`, que passou a medir também no macOS: a app, a página e o processo gráfico do WebKit,
+pela `libproc`), num Mac com chip Apple. Binário de desenvolvimento com as bibliotecas da máscara e do JSON optimizadas.
+
+**Um texto grande colado num programa que não lê parava a janela.** O `pty_write` escrevia na thread da UI: 200 kB com o
+programa parado 3 s dão 2496 a 2543 ms sem resposta ao `app_info` (cinco corridas); com o programa sem nunca ler, a janela não
+voltou (parada mais de 4 minutos, até se fechar a app). Com a fila por terminal: 7 ms, e os 200 000 bytes chegam todos. O passo
+falha acima de 1000 ms, se faltar uma linha do `seq 1 400000` ou se o Ctrl+C não parar o `yes`.
+
+O binário antigo e o novo, seguidos, os dois com a página a 60 imagens por segundo (uma corrida de cada, máquina em carga):
+
+| `terminalFlow` | Antes | Depois |
+|---|---|---|
+| Colar 200 kB num programa que não lê: maior espera da janela | 2530 ms | **7 ms** |
+| `seq 1 400000`: tempo; CPU da app e da página | 563 ms; 0,51 e 0,66 s | 474 ms; 0,42 e 0,47 s |
+| `yes`: parar com Ctrl+C; memória da página | 83 ms; 438 MB | 85 ms; 399 MB |
+| `yes` com a página ocupada: parar; memória da página | 268 ms; 499 MB | 83 ms; 399 MB |
+| Eco de uma tecla (mediana) | 8 ms | 8 ms |
+
+Só a primeira linha é uma diferença clara: o `seq` já variou entre 439 e 838 ms com o binário antigo. O `yes` não parava a janela
+antes, por isso o limite de saída por desenhar é uma garantia e não um ganho medido.
+
+**Uma janela tapada engana a medida.** Em várias corridas o macOS quase suspendeu a página (3 imagens por segundo, eco de 1 s), com o
+binário novo e com o antigo: são números desse estado. Só se comparam corridas com ~60 imagens por segundo.
+
+**`perf` no macOS:** antes, a app responde em 1 ms no pior caso, a página pára 4 ms, em repouso 0,2 % e 0,1 % de CPU, 32 MB na app
+e 425 MB na página; depois, com a janela tapada, 69 ms, 968 ms, 0,2 % e 0,4 %, 46 MB e 122 MB (não comparável). Cabem nos limites que o passo já tinha, que ficam iguais.
+
+**WebGL no terminal: experimentado e retirado.** Um ecrã cheio de cores redesenhado 240 vezes, na mesma página quase suspensa (3
+imagens por segundo): a página gastou 0,89 e 0,95 s de CPU contra 1,28 e 1,46 com elementos, e o processo gráfico 211 e 215 MB
+contra 141 e 149. Menos CPU e mais ~70 MB, e nenhuma medida à velocidade normal: não chega para o pôr. Repetir com a janela à
+vista antes de o voltar a considerar.

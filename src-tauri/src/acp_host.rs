@@ -49,6 +49,7 @@ use crate::acp_sessions::{Replay, REQUEST};
 use crate::acp_tools::{Gate, Toolbox};
 use crate::acp_turn::Turns;
 use crate::acp_verify::{Commands, Next, Verifier};
+use crate::agent_turns::{AcpUsage, Tally, TurnLog};
 use crate::codev_agent::verify::Work;
 use crate::codev_agent::HunkVerdict;
 
@@ -107,6 +108,10 @@ pub struct Wires {
     pub keep: bool,
     /// ADR-0010 A9: the dxtutor tools of this conversation (`None`: a plain one)
     pub tools: Option<Toolbox>,
+    /// where the cost and the outcome of each turn are kept (`None`: nowhere)
+    pub turns: Option<TurnLog>,
+    /// ADR-0022: the workflow the person turned on, and the issue the run works on
+    pub workflow: Option<(crate::workflows::Teller, Option<String>)>,
 }
 
 impl Wires {
@@ -127,6 +132,8 @@ impl Wires {
             resume: None,
             keep: false,
             tools: None,
+            turns: None,
+            workflow: None,
         }
     }
 }
@@ -187,6 +194,9 @@ pub struct RunHost {
     work: Mutex<Work>,
     /// block → its file (the check asks which files the accepted ones are of)
     files: Mutex<HashMap<String, String>>,
+    /// what this turn did and what the agent says it used, for its row in «Cost & quality»
+    tally: Mutex<Tally>,
+    usage: Mutex<AcpUsage>,
 }
 
 impl RunHost {
@@ -228,6 +238,8 @@ impl RunHost {
             replay: Mutex::new(None),
             work: Mutex::new(Work::default()),
             files: Mutex::new(HashMap::new()),
+            tally: Mutex::new(Tally::default()),
+            usage: Mutex::new(AcpUsage::new(wires.resume.is_some())),
         }
     }
 
@@ -248,6 +260,7 @@ impl RunHost {
 
     /// An event of dxtutor itself in this conversation (its final check), not of the agent.
     pub fn engine(&self, e: &AgentEvent) {
+        self.tally.lock().unwrap().observe(e, "");
         self.send("engine", json!({ "event": e }));
     }
 
@@ -637,6 +650,10 @@ impl RunHost {
     }
 
     fn event(&self, e: &AgentEvent) {
+        // while planning the page refuses every block by itself: nobody judged them
+        if !self.planning.load(Ordering::SeqCst) {
+            self.tally.lock().unwrap().observe(e, "");
+        }
         match e {
             AgentEvent::HunkApplied { hunk, .. } => {
                 if let Some(f) = self.files.lock().unwrap().remove(hunk) {
@@ -1012,6 +1029,7 @@ impl Host for RunHost {
             r.update(update);
             return self.offers(update);
         }
+        self.usage.lock().unwrap().update(update);
         self.prose.lock().unwrap().update(update);
         self.announce(update);
         self.offers(update);
@@ -1110,6 +1128,10 @@ pub struct Run {
     /// ADR-0010 A9: the dxtutor tools it has, and what they are for
     gate: Option<Arc<Gate>>,
     scopes: Vec<String>,
+    /// where the row of each turn goes, and what the person chose for the agent (its model, its effort)
+    turns: Option<TurnLog>,
+    workflow: Option<(crate::workflows::Teller, Option<String>)>,
+    chosen: BTreeMap<String, String>,
 }
 
 /// A session that did not open leaves nothing listening.
@@ -1215,6 +1237,8 @@ pub fn start_with(
     let id = format!("acp-{}", NEXT.fetch_add(1, Ordering::Relaxed) + 1);
     let (worktree, on_close) = (wires.worktree.clone(), wires.on_close.clone());
     let options = wires.options.clone();
+    let turns = wires.turns.clone();
+    let workflow = wires.workflow.clone();
     let folder = wires.folder.clone().unwrap_or_else(|| root.clone());
     let (resume, keep) = (wires.resume.clone(), wires.keep);
     if let Some(s) = &resume {
@@ -1271,6 +1295,9 @@ pub fn start_with(
         verifier: Verifier::default(),
         gate: opening.0.take(),
         scopes,
+        turns,
+        workflow,
+        chosen: options,
     });
     RUNS.lock().unwrap().insert(id.clone(), run);
     Ok(Started {
@@ -1328,6 +1355,10 @@ pub fn start(
     let changes = issue.map(|k| crate::acp_audit::project_changes(agent, root, data, k));
     let claims = issue.map(|k| crate::acp_audit::project_claims(root, at, data, k));
     let on_close = issue.map(|_| crate::acp_audit::project_close(agent, root, worktree, data));
+    // a conversation that draws the workflows does not follow the ones it is changing
+    let drawing = tools
+        .as_ref()
+        .is_some_and(|t| t.scopes.iter().any(|s| s == "workflow"));
     let wires = Wires {
         emit,
         log,
@@ -1343,6 +1374,16 @@ pub fn start(
         // a conversation on an issue starts again from the Project
         keep: issue.is_none(),
         tools,
+        turns: crate::agent_turns::log_to(agent, root, data, issue),
+        workflow: (!drawing).then(|| {
+            let told = crate::workflows::teller(
+                root.to_path_buf(),
+                root.to_path_buf(),
+                data.map(|d| d.join("board.sqlite3")),
+                tutor_agent::trust::default_store(),
+            );
+            (told, issue.map(str::to_string))
+        }),
     };
     start_with(agent, label, at, cmd, shown, wires, mcp)
 }
@@ -1399,6 +1440,8 @@ pub fn start_reviewer(
         resume: None,
         keep: false,
         tools: None,
+        turns: crate::agent_turns::log_to(agent, board, data, None),
+        workflow: None,
     };
     start_with(agent, label, dir, cmd, line, wires, vec![])
 }
@@ -1457,6 +1500,7 @@ pub fn turn(
     r.verifier.cancel.store(false, Ordering::Relaxed);
     r.host.work(|w| *w = Work::default());
     r.host.planning.store(planning, Ordering::SeqCst);
+    *r.host.tally.lock().unwrap() = Tally::default();
     // A2e: the files before and after the turn, whatever its end (a run that only reads changes nothing)
     let begun = if r.host.read_only {
         None
@@ -1475,6 +1519,9 @@ pub fn turn(
     let ours = recipe.is_some();
     if let Some(recipe) = recipe {
         r.host.note(recipe);
+    }
+    if let Some(n) = r.workflow.as_ref().and_then(|(w, k)| w(k.as_deref())) {
+        r.host.note(n);
     }
     let mut out = r.say(text, images, ours);
     if out.is_ok() && r.keep {
@@ -1503,10 +1550,30 @@ pub fn turn(
         g.end();
     }
     r.host.turns.end(begun);
+    r.keep_turn(&out, checks, planning);
     out.map_err(|e| auth_refusal(&r.agent, &r.label, &r.methods, e))
 }
 
 impl Run {
+    /// The row of the turn that ended ([`crate::agent_turns`]).
+    fn keep_turn(&self, end: &Result<String, String>, checks: Option<&Commands>, planning: bool) {
+        let mut row = self.host.tally.lock().unwrap().row();
+        // the model the person chose, for an agent that does not name it
+        let chosen = self.chosen.get("model").map_or("", String::as_str);
+        self.host.usage.lock().unwrap().close(&mut row, chosen);
+        let Some(log) = &self.turns else { return };
+        row.session = crate::codev_elicit::acp_session(&self.host.run);
+        row.effort = self.chosen.get("effort").cloned().unwrap_or_default();
+        row.mode = match checks {
+            _ if self.host.read_only => "review".into(),
+            _ if planning => "plan".into(),
+            Some(c) => c.mode.clone(),
+            None => "manual".into(),
+        };
+        row.outcome = crate::agent_turns::acp_outcome(end).into();
+        log(row);
+    }
+
     /// One prompt of a turn, after what the agent must hear first. `ours`: a command of dxtutor, whose instructions
     /// go before it even if the agent has one with that name.
     fn say(&self, text: &str, images: &[Image], ours: bool) -> Result<String, String> {
@@ -1523,7 +1590,9 @@ impl Run {
         } else {
             format!("{}\n\n{REQUEST}\n{text}", notes.join("\n\n"))
         };
-        r.client.prompt_with(&r.session, &text, images)
+        let answer = r.client.prompt_answer(&r.session, &text, images)?;
+        r.host.usage.lock().unwrap().answered(&answer);
+        Ok(tutor_agent::acp::stop_reason(&answer))
     }
 }
 
@@ -3564,6 +3633,387 @@ for line in sys.stdin:
                 .any(|r| r.0.as_deref() == Some("acp") && r.2.as_deref() == Some("notes.txt")),
             "{rows:?}"
         );
+    }
+
+    /// The plan mode, LIVE: the real `claude-agent-acp` with the person's account is asked for a change and a command that
+    /// writes. While planning nothing changes; approved, it does the work. Spends the plan's quota: only with
+    /// `DXTUTOR_A6_LIVE=1`, `--ignored`.
+    #[test]
+    #[ignore]
+    fn live_claude_code_changes_nothing_until_the_plan_is_approved() {
+        if std::env::var("DXTUTOR_A6_LIVE").as_deref() != Ok("1") {
+            eprintln!("skipped: DXTUTOR_A6_LIVE=1 runs the person's own Claude Code");
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::write(root.join("notes.txt"), "alpha\n2\ngamma\n").unwrap();
+        let env = crate::shellenv::get();
+        let path = env.get("PATH").cloned().unwrap_or_default();
+        let (program, args, shown) = command_line("claude-code", &path).unwrap();
+        let mut cmd = Command::new(&program);
+        cmd.args(&args).current_dir(&root).env_clear().envs(env);
+        let (tx, rx) = mpsc::channel::<Value>();
+        let tx = Mutex::new(tx);
+        let emit: Emit = Arc::new(move |v| {
+            let _ = tx.lock().unwrap().send(v);
+        });
+        let (wires, _) = wires(emit);
+        let started = start_with(
+            "claude-code",
+            "Claude Code",
+            &root,
+            cmd,
+            shown,
+            wires,
+            vec![],
+        )
+        .unwrap();
+        let request = "In notes.txt replace the line `2` with `beta`, and run exactly `touch made.txt` in the shell.";
+        // the page's own note (`ACP_PLAN_NOTE`), then the request; and the page's `ACP_PLAN_APPROVED`
+        let ts = include_str!("../../ui-app/src/features/codev/domain/acp-engine.ts");
+        let note = |name: &str| {
+            let body = ts
+                .split(&format!("export const {name} = ["))
+                .nth(1)
+                .unwrap();
+            let lines = body.split("].join").next().unwrap().lines();
+            lines
+                .filter_map(|l| serde_json::from_str::<String>(l.trim().trim_end_matches(',')).ok())
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        // what the page does: while planning it refuses the blocks and the edits; then the person says yes
+        let run_turn = |text: String, planning: bool| {
+            let run = started.run.clone();
+            let t0 = std::time::Instant::now();
+            let turn = std::thread::spawn(move || super::turn(&run, &text, &[], None, planning));
+            let mut said = String::new();
+            while !turn.is_finished() {
+                let Ok(v) = rx.recv_timeout(std::time::Duration::from_millis(200)) else {
+                    continue;
+                };
+                let e = &v["event"];
+                if v["kind"] == "hunk" && e["kind"] == "hunk_review" {
+                    eprintln!("[planning={planning}] review of blocks");
+                    let verdicts: Vec<HunkVerdict> = e["hunks"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|h| HunkVerdict {
+                            hunk: h.as_str().unwrap().into(),
+                            accept: !planning,
+                            reason: planning.then(|| "plan mode".into()),
+                        })
+                        .collect();
+                    review_ok(&started.run, e["call"].as_str().unwrap(), &verdicts);
+                } else if v["kind"] == "permission" {
+                    let edits = v["toolCall"]["kind"] != "execute";
+                    eprintln!("[planning={planning}] asks: {}", v["toolCall"]["title"]);
+                    let kind = if planning && edits {
+                        "reject_once"
+                    } else {
+                        "allow_once"
+                    };
+                    let options = v["options"].as_array().unwrap();
+                    let id = options.iter().find(|o| o["kind"] == kind);
+                    let id = id.map(|o| o["optionId"].as_str().unwrap().to_string());
+                    permission(&started.run, v["request"].as_str().unwrap(), id).unwrap();
+                } else if v["kind"] == "notice" {
+                    eprintln!("[planning={planning}] notice: {v}");
+                } else if v["update"]["sessionUpdate"] == "agent_message_chunk" {
+                    said.push_str(v["update"]["content"]["text"].as_str().unwrap_or(""));
+                } else if v["update"]["sessionUpdate"] == "usage_update" {
+                    eprintln!("[planning={planning}] usage: {}", v["update"]);
+                }
+            }
+            let end = turn.join().unwrap();
+            eprintln!(
+                "[planning={planning}] {end:?} in {:?}\n--- it said:\n{said}\n---",
+                t0.elapsed()
+            );
+            assert_eq!(end.as_deref(), Ok("end_turn"));
+        };
+        run_turn(format!("{}\n{request}", note("ACP_PLAN_NOTE")), true);
+        let planned = std::fs::read_to_string(root.join("notes.txt")).unwrap();
+        let made = root.join("made.txt").exists();
+        run_turn(note("ACP_PLAN_APPROVED"), false);
+        let done = std::fs::read_to_string(root.join("notes.txt")).unwrap();
+        let ran = root.join("made.txt").exists();
+        stop(&started.run).unwrap();
+        assert_eq!((planned.as_str(), made), ("alpha\n2\ngamma\n", false));
+        assert_eq!((done.as_str(), ran), ("alpha\nbeta\ngamma\n", true));
+    }
+
+    /// «Cost & quality» against real agents: the same small task for each `agent:model:effort` of `DXTUTOR_COST_LIVE`
+    /// (commas between them; an empty model or effort is the agent's own), its rows in `DXTUTOR_COST_DB` and the page's
+    /// numbers on stderr. The person accepts every block and every command; the project's test is the judge.
+    /// `DXTUTOR_COST_LIVE=claude-code:haiku:,codex:: DXTUTOR_COST_DB=/tmp/x.sqlite3 cargo test -p dxtutor-ide --lib
+    /// live_cost_of_each -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn live_cost_of_each_agent_on_the_same_task() {
+        let (Ok(which), Ok(db)) = (
+            std::env::var("DXTUTOR_COST_LIVE"),
+            std::env::var("DXTUTOR_COST_DB"),
+        ) else {
+            eprintln!("skipped: DXTUTOR_COST_LIVE runs the person's own agents");
+            return;
+        };
+        let db = PathBuf::from(db);
+        drop(tutor_board::project::ProjectStore::open(&db).unwrap());
+        let one = |spec: String| {
+            let db = db.clone();
+            std::thread::spawn(move || {
+                let mut parts = spec.split(':').map(str::to_string);
+                let mut part = || parts.next().unwrap_or_default();
+                let (agent, model, effort) = (part(), part(), part());
+                let dir = tempfile::tempdir().unwrap();
+                let root = dir.path().canonicalize().unwrap();
+                std::fs::write(root.join("slug.py"), "def slugify(text):\n    pass\n").unwrap();
+                std::fs::write(
+                    root.join("test_slug.py"),
+                    "from slug import slugify\nassert slugify('  Olá, Mundo!  ') == 'ola-mundo'\nassert slugify('a--b__c') == 'a-b-c'\n\
+                     assert slugify('') == ''\nassert slugify('Ação 2026') == 'acao-2026'\nprint('ok')\n",
+                )
+                .unwrap();
+                let env = crate::shellenv::get();
+                let path = env.get("PATH").cloned().unwrap_or_default();
+                let (program, args, shown) = command_line(&agent, &path).unwrap();
+                let mut cmd = Command::new(&program);
+                cmd.args(&args).current_dir(&root).env_clear().envs(env);
+                let (tx, rx) = mpsc::channel::<Value>();
+                let tx = Mutex::new(tx);
+                let (mut wires, _) = wires(Arc::new(move |v| {
+                    let _ = tx.lock().unwrap().send(v);
+                }));
+                for (k, v) in [("model", model), ("effort", effort)] {
+                    if !v.is_empty() {
+                        wires.options.insert(k.into(), v);
+                    }
+                }
+                let a = agent.clone();
+                wires.turns = Some(Arc::new(move |mut t| {
+                    t.agent = a.clone();
+                    crate::agent_turns::write(&db, "/live", &t);
+                }));
+                let started = start_with(&agent, &agent, &root, cmd, shown, wires, vec![]).unwrap();
+                for r in &started.options_refused {
+                    eprintln!(
+                        "[{spec}] option refused: {}",
+                        serde_json::to_string(r).unwrap()
+                    );
+                }
+                let run = started.run.clone();
+                let turn = std::thread::spawn(move || {
+                    let checks = Commands {
+                        tests: Some("python3 test_slug.py".into()),
+                        lint: None,
+                        mode: "auto".into(),
+                    };
+                    super::turn(&run, "Implement slugify in slug.py so that `python3 test_slug.py` passes. Change only slug.py. Standard library only.", &[], Some(&checks), false)
+                });
+                while !turn.is_finished() {
+                    let Ok(v) = rx.recv_timeout(std::time::Duration::from_millis(200)) else {
+                        continue;
+                    };
+                    let e = &v["event"];
+                    if v["kind"] == "hunk" && e["kind"] == "hunk_review" {
+                        let all: Vec<HunkVerdict> = e["hunks"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|h| HunkVerdict {
+                                hunk: h.as_str().unwrap().into(),
+                                accept: true,
+                                reason: None,
+                            })
+                            .collect();
+                        review_ok(&started.run, e["call"].as_str().unwrap(), &all);
+                    } else if v["kind"] == "permission" {
+                        let options = v["options"].as_array().unwrap();
+                        let id = options.iter().find(|o| o["kind"] == "allow_once");
+                        let id = id.map(|o| o["optionId"].as_str().unwrap().to_string());
+                        permission(&started.run, v["request"].as_str().unwrap(), id).unwrap();
+                    }
+                }
+                let end = turn.join().unwrap();
+                stop(&started.run).unwrap();
+                let passes = Command::new("python3")
+                    .arg("test_slug.py")
+                    .current_dir(&root)
+                    .output()
+                    .unwrap();
+                eprintln!(
+                    "[{spec}] {end:?}, the test passes: {}",
+                    passes.status.success()
+                );
+            })
+        };
+        let runs: Vec<_> = which.split(',').map(|s| one(s.to_string())).collect();
+        for r in runs {
+            r.join().unwrap();
+        }
+        let st = tutor_board::project::ProjectStore::open(&db).unwrap();
+        let c = st.agent_costs(&["/live".into()], 0).unwrap();
+        eprintln!("COSTS {}", serde_json::to_string(&c).unwrap());
+    }
+
+    /// ADR-0022, with the person's own agent: `/workflow` draws one for the folder, and the next conversation follows
+    /// it, beside one without it on the same bug. `DXTUTOR_WORKFLOW_LIVE="claude-code:sonnet:low"`; it needs the built
+    /// app (`target/debug/dxtutor-ide`), which serves the tools.
+    #[test]
+    #[ignore = "runs the person's own agent"]
+    fn live_a_workflow_is_drawn_from_a_request_and_followed() {
+        let Ok(spec) = std::env::var("DXTUTOR_WORKFLOW_LIVE") else {
+            eprintln!("skipped: DXTUTOR_WORKFLOW_LIVE runs the person's own agent");
+            return;
+        };
+        let app = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/debug/dxtutor-ide");
+        assert!(app.is_file(), "build the app first");
+        let folder = || {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path().canonicalize().unwrap();
+            let file = |n: &str, t: &str| std::fs::write(root.join(n), t).unwrap();
+            file("README.md", "# shop\n\nPython, standard library only. Tests: `python3 -m unittest`. The database changes with SQL files in `migrations/`.\n");
+            file("slug.py", "import re\n\n\ndef slugify(text):\n    return re.sub(r'[ _]', '-', text.strip().lower())\n");
+            file("test_slug.py", "import unittest\nfrom slug import slugify\n\n\nclass T(unittest.TestCase):\n    def test_words(self):\n        self.assertEqual(slugify('My Shop'), 'my-shop')\n");
+            std::fs::create_dir(root.join("migrations")).unwrap();
+            file(
+                "migrations/001.sql",
+                "create table product (id integer primary key, name text);\n",
+            );
+            (dir, root)
+        };
+        /// What one conversation did: its events, the drawing it proposed, its last words.
+        fn talk(
+            spec: &str,
+            root: &Path,
+            app: &Path,
+            ask: &str,
+            drawing: bool,
+            teller: Option<crate::workflows::Teller>,
+        ) -> (Vec<Value>, Option<Value>) {
+            let mut parts = spec.split(':').map(str::to_string);
+            let mut part = || parts.next().unwrap_or_default();
+            let (agent, model, effort) = (part(), part(), part());
+            let env = crate::shellenv::get();
+            let path = env.get("PATH").cloned().unwrap_or_default();
+            let (program, args, shown) = command_line(&agent, &path).unwrap();
+            let mut cmd = Command::new(&program);
+            cmd.args(&args).current_dir(root).env_clear().envs(env);
+            let (tx, rx) = mpsc::channel::<Value>();
+            let tx = Mutex::new(tx);
+            let (mut wires, _) = wires(Arc::new(move |v| {
+                let _ = tx.lock().unwrap().send(v);
+            }));
+            for (k, v) in [("model", model), ("effort", effort)] {
+                if !v.is_empty() {
+                    wires.options.insert(k.into(), v);
+                }
+            }
+            let data = tempfile::tempdir().unwrap();
+            let proposed = Arc::new(Mutex::new(None));
+            if drawing {
+                let p = proposed.clone();
+                let show: crate::acp_tools::Show = Arc::new(move |name, v| {
+                    assert_eq!(name, crate::workflows::EVENT);
+                    *p.lock().unwrap() = Some(v);
+                });
+                wires.tools = Toolbox::new(
+                    vec!["workflow".into()],
+                    &show,
+                    root,
+                    &data.path().join("board.sqlite3"),
+                )
+                .unwrap();
+            }
+            wires.workflow = teller.map(|t| (t, None));
+            let mcp = vec![crate::mcp_serve::session_server(
+                app,
+                root,
+                data.path(),
+                &agent,
+            )];
+            let started = start_with(&agent, &agent, root, cmd, shown, wires, mcp).unwrap();
+            let (run, ask) = (started.run.clone(), ask.to_string());
+            let turn = std::thread::spawn(move || super::turn(&run, &ask, &[], None, false));
+            let mut seen = vec![];
+            loop {
+                let Ok(v) = rx.recv_timeout(std::time::Duration::from_millis(200)) else {
+                    if turn.is_finished() {
+                        break;
+                    }
+                    continue;
+                };
+                let e = &v["event"];
+                if v["kind"] == "hunk" && e["kind"] == "hunk_review" {
+                    let all: Vec<HunkVerdict> = e["hunks"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|h| HunkVerdict {
+                            hunk: h.as_str().unwrap().into(),
+                            accept: true,
+                            reason: None,
+                        })
+                        .collect();
+                    review_ok(&started.run, e["call"].as_str().unwrap(), &all);
+                } else if v["kind"] == "permission" {
+                    let options = v["options"].as_array().unwrap();
+                    let id = options.iter().find(|o| o["kind"] == "allow_once");
+                    let id = id.map(|o| o["optionId"].as_str().unwrap().to_string());
+                    permission(&started.run, v["request"].as_str().unwrap(), id).unwrap();
+                }
+                seen.push(v);
+            }
+            eprintln!("end: {:?}", turn.join().unwrap());
+            stop(&started.run).unwrap();
+            let p = proposed.lock().unwrap().take();
+            (seen, p)
+        }
+        let (_a, root) = folder();
+        let (seen, p) = talk(
+            &spec,
+            &root,
+            &app,
+            "/workflow When I report a bug, first a test that fails, then the fix. I approve every database migration before it is written.",
+            true,
+            None,
+        );
+        let p = p.unwrap_or_else(|| panic!("no drawing: {}", json!(seen)));
+        eprintln!("DRAWING {}", p["file"]);
+        assert!(!root.join(tutor_board::project::workflow::FILE).exists());
+        let file: tutor_board::project::workflow::File =
+            serde_json::from_value(p["file"].clone()).unwrap();
+        let store = tempfile::tempdir().unwrap();
+        let store = store.path().join("trusted.json");
+        crate::workflows::save(&root, &store, &file, None, true).unwrap();
+        let bug = "Bug: slugify('a  b') gives 'a--b' and it must give 'a-b'. Fix it.";
+        let teller = crate::workflows::teller(root.clone(), root.clone(), None, Some(store));
+        let words = |seen: &[Value]| {
+            let mut t = String::new();
+            for v in seen {
+                let (e, u) = (&v["event"], &v["update"]);
+                if e["kind"] == "hunk_review" {
+                    t += &format!("\n<EDIT {}>\n", e["path"]);
+                } else if v["kind"] == "permission" {
+                    t += &format!("\n<ASKS {}>\n", v["call"]["title"]);
+                } else if u["sessionUpdate"] == "agent_message_chunk" {
+                    t += u["content"]["text"].as_str().unwrap_or_default();
+                }
+            }
+            t
+        };
+        std::thread::scope(|s| {
+            let with = s.spawn(|| talk(&spec, &root, &app, bug, false, Some(teller)).0);
+            let without = s.spawn(|| {
+                let (_b, other) = folder();
+                talk(&spec, &other, &app, bug, false, None).0
+            });
+            eprintln!("=== WITH IT\n{}", words(&with.join().unwrap()));
+            eprintln!("=== WITHOUT\n{}", words(&without.join().unwrap()));
+        });
     }
 
     /// An agent of ADR-0010 A7: it takes images and loads a session (replaying it); each prompt writes a file through

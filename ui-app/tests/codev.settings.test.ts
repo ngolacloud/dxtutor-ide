@@ -90,7 +90,7 @@ describe("Definições", () => {
   it("os atalhos vêm por tema, sem repetir o tema em cada nome, e a pesquisa esconde os temas vazios", () => {
     C.openSettings("shortcuts");
     const groups = (): string[] => [...host().querySelectorAll<HTMLElement>(".set-kgrp")].filter((g) => !g.hidden).map((g) => g.querySelector("h2")!.textContent!);
-    expect(groups()).toEqual(["Go to", "View", "Co-Dev", "General"]);
+    expect(groups()).toEqual(["Go to", "View", "Co-Dev", "Editor", "Run and debug", "General"]);
     const names = [...host().querySelectorAll(".set-keys .rowline > span:first-child")].map((e) => e.textContent!);
     expect(names).toContain("Toggle sidebar");
     expect(names.filter((n) => /^(View|Ver|Debug|Run|Co-Dev): /.test(n))).toEqual([]);

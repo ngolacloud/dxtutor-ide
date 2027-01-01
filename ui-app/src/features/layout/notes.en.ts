@@ -78,8 +78,8 @@ export const LAYOUT_NOTES_EN: FeatureText = {
         "No node moves: with one of those classes, the editor area stops having its own box (`display:contents`) and its children (tabs, breadcrumbs, editor and panel) join the frame grid; the panel spans the alignment columns and the side bar it covers ends above it.",
         'With the side bar on the right the columns swap, and "left" then covers Co-Dev.',
       ],
-      tips: ["Justify gives the widest terminal possible, useful for long outputs."],
-      limits: ["The panel keeps its usual height; there is no vertical panel (left or right of the editor)."],
+      tips: ["Justify gives the widest terminal possible, useful for long outputs.", "Drag the top edge of the panel to change its height; double-click it, or use the button at the right of the panel, to maximise it."],
+      limits: ["There is no vertical panel (left or right of the editor)."],
     },
     {
       key: "layout:search",

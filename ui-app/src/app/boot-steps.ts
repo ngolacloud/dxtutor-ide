@@ -4,7 +4,7 @@
    depois de todos os donos publicarem os seus. Ajustam ACTS/MENUS/CMD, que se dissolvem quando
    cada feature registar os seus comandos (U7). O CMD e o buildMenus importam-se do
    app/commands.ts: são as mesmas ligações locais que estes passos usavam no app.ts. */
-import { show, tabOf } from "../features/tabs";
+import { show, stepTab, tabOf } from "../features/tabs";
 import { setVar, hydrate, log, mkRz, badges, goPane, setPanelTab } from "../features/shell";
 import { openArch } from "../features/arch/index";
 import { openProject } from "../features/project/index";
@@ -35,7 +35,7 @@ import { syncTree } from "../features/explorer";
 import { setTheme } from "../features/theme";
 import { termClear } from "../features/terminal";
 import { rtConnect, k8sConnect, dxDeploy, dcAttach, drawRemote, promote, openEnvs, ENVS } from "../features/infra";
-import { gfPrompt, gfFinish, openGraph } from "../features/scm";
+import { gfPrompt, finishFlow, openGraph } from "../features/scm";
 import { buildMenubar } from "../features/menus";
 import { dbgStep, dbgStepInto, toggleBp, drawDbg } from "../features/debug";
 import { explainCmd, reviewCmd, hoodCmd } from "../features/codereview";
@@ -44,6 +44,7 @@ import { runProject, runOrDebug, stopRunOrDebug } from "./run-keys";
 import { designStore } from "./store/design";
 import { RP } from "./store/registry";
 import { MENUS } from "./store/commands";
+import { whileRunning } from "./run-clock";
 import { $, svg, toast, $$ } from "../core";
 /** Os textos deste módulo vêm do catálogo (ADR-0004, U6c). */
 const txt = translator(BOOT_MESSAGES);
@@ -61,7 +62,7 @@ function boot(){applyFrameTexts();loadCfg();resetWorkspace();syncTree();
   /* teclado do #ag-input: dono agora o compositor (features/codev/ui/composer.ts) */
   $('#pc-terminal')!.onclick=()=>{if(!String(getSelection())){const c=$('#cmd');if(c)c.focus({preventScroll:true});}};
   $('#pc-output')!.innerHTML='';log('co-dev',tlb('ready',{n:agentStore.connectedProviders().length}));
-  termClear();setInterval(()=>{runLabel();},1000);
+  termClear();whileRunning(runLabel,1000);
   newChat();setTheme(layoutStore.theme);
   /* r23 F6: «Show welcome page on startup» (desligado, o arranque abre o editor vazio) */
   const wel=showWelcomeOnStartup(LS.get(WELCOME_STORAGE_KEY,null));editorStore.tabs=wel?[{id:'welcome',title:tmn('welcome'),kind:'welcome'}]:[];refresh(false,true);show(wel?'welcome':null);
@@ -75,9 +76,9 @@ function boot3(){loadTeam();designStore.current=loadSD();
   /* o #pill-agent nasce no compositor (features/codev/ui/composer.ts); só se cria aqui se faltar */
   if(!$('#pill-agent'))$('.comp-bar')!.insertAdjacentHTML('afterbegin',`<button class="pill" id="pill-agent" title="${txt("assistantForThisConversation")}" data-action="chrome:pickAgent"></button>`);agentPill();
   $('#st-pos')!.insertAdjacentHTML('beforebegin',`<button class="si opt" id="st-blame" title="${txt("lastCommitThatTouched")}"></button>`);
-  MENUS.splice(7,0,{t:tlb('project'),items:[{l:tlb('architectureStudio'),act:openStudio},{l:tlb('boardKanban'),act:openBoard},{l:tlb('generateBacklogFromTheStudio'),act:genBacklog},{sep:1},{l:tlb('teamAndHarness'),act:()=>openTeam()},{l:tlb('commitGraph'),act:()=>openGraph()},{l:'Gitflow',sub:[{l:tlb('startFeature'),act:()=>gfPrompt('feature')},{l:tlb('startFix'),act:()=>gfPrompt('fix')},{l:tlb('startRelease'),act:()=>gfPrompt('release')},{l:tlb('finishCurrentBranch'),act:()=>gfFinish()}]},{sep:1},{l:'Tutor',act:()=>{goPane('tutor');openLesson();}}]});$('#menubar')!.innerHTML='';buildMenubar();
+  MENUS.splice(7,0,{t:tlb('project'),items:[{l:tlb('architectureStudio'),act:openStudio},{l:tlb('boardKanban'),act:openBoard},{l:tlb('generateBacklogFromTheStudio'),act:genBacklog},{sep:1},{l:tlb('teamAndHarness'),act:()=>openTeam()},{l:tlb('commitGraph'),act:()=>openGraph()},{l:'Gitflow',sub:[{l:tlb('startFeature'),act:()=>gfPrompt('feature')},{l:tlb('startFix'),act:()=>gfPrompt('fix')},{l:tlb('startRelease'),act:()=>gfPrompt('release')},{l:tlb('finishCurrentBranch'),act:()=>void finishFlow()}]},{sep:1},{l:'Tutor',act:()=>{goPane('tutor');openLesson();}}]});$('#menubar')!.innerHTML='';buildMenubar();
   refresh(false,true);show(editorStore.currentTabId);badges();}
-function boot4(){CMD.push([tlb('learningTrackContinue'),'',ltResume],[tlb('learningTrackChange'),'',()=>ltOnboard(1)],[tlb('projectRunWholeStack'),'Ctrl+F5',runProject],[tlb('projectStopTheStack'),'',dxStop],[tlb('preferencesLanguageEnglish'),'',()=>services.i18n!.setLocale('en')],[tlb('preferencesLanguagePortuguese'),'',()=>services.i18n!.setLocale('ptAO')]);
+function boot4(){CMD.push([tlb('learningTrackContinue'),'',()=>{goPane('tutor');ltResume();}],[tlb('learningTrackChange'),'',()=>ltOnboard(1)],[tlb('projectRunWholeStack'),'Ctrl+F5',runProject],[tlb('projectStopTheStack'),'',dxStop],[tlb('preferencesLanguageEnglish'),'',()=>services.i18n!.setLocale('en')],[tlb('preferencesLanguagePortuguese'),'',()=>services.i18n!.setLocale('ptAO')]);
   const pm=MENUS.find(m=>m.t===tlb('project'));if(pm){pm.items!.unshift({l:tlb('runWholeStack'),k:'Ctrl+F5',act:runProject},{l:tlb('stopTheStack'),act:dxStop},{sep:1});const ti=pm.items!.findIndex(i=>i.l==='Tutor');if(ti>=0)pm.items![ti]={l:tlb('learningTrack'),act:ltResume};}
   const rm=MENUS.find(m=>m.t==='Run');if(rm)rm.items!.unshift({l:tlb('runWholeStack'),k:'Ctrl+F5',act:runProject},{l:tlb('stopTheStack'),act:dxStop},{sep:1});$('#menubar')!.innerHTML='';buildMenubar();
   const ta=ACTS.find(a=>a.pane==='tutor');if(ta){ta.title=tlb('learningTrack');buildActivity();$('.act')!.classList.add('on');}
@@ -103,9 +104,9 @@ function boot6(){ACTS.length=0;ACTS.push({ic:'explorer',pane:'explorer',title:'E
   $('#st-lang')!.insertAdjacentHTML('beforebegin','<span class="si opt u-accent-h" id="st-chord"></span>');
   const rm=MENUS.find(m=>m.t==='Run');if(rm)rm.items=[{l:'Start Debugging',k:'F5',act:runOrDebug},{l:tlb('runWholeStack'),k:'Ctrl+F5',act:runProject},{l:tlb('stopTheStack'),act:dxStop},{l:'Select Run Configuration…',act:()=>{void services.runner?.select();}},{sep:1},{l:'Step Over',k:'F10',act:dbgStep},{l:'Step Into',k:'F11',act:()=>dbgStepInto()},{l:'Stop Debugging',k:'Shift+F5',act:stopRunOrDebug},{l:'Toggle Breakpoint',k:'F9',act:()=>{const t=tabOf(editorStore.currentTabId),ta=$('#ed-ta') as HTMLTextAreaElement|null;if(t&&t.path&&ta)toggleBp(t.path,ta.value.slice(0,ta.selectionStart).split('\n').length);}},{sep:1},{l:'⎈ Deploy to Kubernetes',act:dxDeploy},{l:'Environments and promotion',act:openEnvs},{sep:1},{l:'Run Project…',act:()=>goPane('run')},{l:'Run Tests',act:()=>goPane('test')}];
   const cm=MENUS.find(m=>m.t==='Co-Dev');if(cm){const ds=Object.getOwnPropertyDescriptor(cm,'items'),its=()=>ds!.get?ds!.get.call(cm):ds!.value;Object.defineProperty(cm,'items',{configurable:true,get:()=>[{l:tlb('explain'),k:'Ctrl+K E',act:()=>explainCmd()},{l:'Code Review',k:'Ctrl+K R',act:reviewCmd},{l:'Debug',k:'F5',act:runOrDebug},{l:'Under the Hood',k:'Ctrl+K U',act:hoodCmd},{sep:1},...its()]});}
-  const vm=MENUS.find(m=>m.t==='View');if(vm){const ds=Object.getOwnPropertyDescriptor(vm,'items'),g=()=>ds!.get?ds!.get.call(vm):ds!.value;Object.defineProperty(vm,'items',{configurable:true,get:()=>[...g(),{sep:1},{l:tlb('tasks'),k:'Ctrl+Shift+T',act:()=>goPane('tasks')},{l:'Run and Debug',k:'Ctrl+Shift+D',act:()=>goPane('debug')},{l:'Extensions',k:'Ctrl+Shift+X',act:()=>goPane('ext')},{l:'Debug assistant',act:()=>setPanelTab('dbg')}]});}
+  const vm=MENUS.find(m=>m.t==='View');if(vm){const ds=Object.getOwnPropertyDescriptor(vm,'items'),g=()=>ds!.get?ds!.get.call(vm):ds!.value;Object.defineProperty(vm,'items',{configurable:true,get:()=>[...g(),{sep:1},{l:tlb('tasks'),k:'Ctrl+Shift+T',act:()=>goPane('tasks')},{l:'Run and Debug',k:'Ctrl+Shift+D',act:()=>goPane('debug')},{l:'Extensions',k:'Ctrl+Shift+X',act:()=>goPane('ext')},{l:'Debug assistant',act:()=>setPanelTab('dbg')},{sep:1},{l:tmn('nextTab'),k:'Ctrl+Tab',act:()=>stepTab(1)},{l:tmn('previousTab'),k:'Ctrl+Shift+Tab',act:()=>stepTab(-1)}]});}
   $('#menubar')!.innerHTML='';buildMenubar();
-  CMD.push(['Co-Dev: Explain','Ctrl+K E',()=>explainCmd()],['Co-Dev: Code Review','Ctrl+K R',reviewCmd],['Co-Dev: Under the Hood','Ctrl+K U',hoodCmd],['Debug: Start Debugging','F5',runOrDebug],['Debug: Step Over','F10',dbgStep],['Debug: Stop','Shift+F5',stopRunOrDebug],['Debug: Toggle Breakpoint','F9',()=>{const t=tabOf(editorStore.currentTabId),ta=$('#ed-ta') as HTMLTextAreaElement|null;if(t&&t.path&&ta)toggleBp(t.path,ta.value.slice(0,ta.selectionStart).split('\n').length);}],
+  CMD.push(['Co-Dev: Explain','Ctrl+K E',()=>explainCmd()],['Co-Dev: Code Review','Ctrl+K R',reviewCmd],['Co-Dev: Under the Hood','Ctrl+K U',hoodCmd],['Debug: Start Debugging','F5',runOrDebug],['Debug: Step Over','F10',dbgStep],['Debug: Step Into','F11',()=>dbgStepInto()],['Debug: Stop','Shift+F5',stopRunOrDebug],['Debug: Toggle Breakpoint','F9',()=>{const t=tabOf(editorStore.currentTabId),ta=$('#ed-ta') as HTMLTextAreaElement|null;if(t&&t.path&&ta)toggleBp(t.path,ta.value.slice(0,ta.selectionStart).split('\n').length);}],
    ['View: Tasks','Ctrl+Shift+T',()=>goPane('tasks')],[tlb('viewRunAndDebug'),'Ctrl+Shift+D',()=>goPane('debug')],[tlb('viewExtensions'),'Ctrl+Shift+X',()=>goPane('ext')],['Extensions: Install from VSIX…','',()=>{goPane('ext');$('#vsix-in')!.click();}],['Environments: Open','',openEnvs],['Environments: Promote Local → Staging','',()=>promote('staging')],['Environments: Promote Staging → Production','',()=>promote('production')],['Studio: Compare design with Local','',()=>{setDrift('local');openStudio();}],['Project: System architecture','',openArch],['Co-Dev: Run, checkpoints and permissions','',openCodevRun],['Project: Board','',()=>openProject('board')],['Project: Backlog','',()=>openProject('backlog')],['Project: Reports','',()=>openProject('reports')]);
   CMD.forEach(c=>{if(c[0]===tlb('projectRunWholeStack'))c[1]='Ctrl+F5';});services.ext?.cmds();refresh(false,true);show(editorStore.currentTabId);badges();}
 

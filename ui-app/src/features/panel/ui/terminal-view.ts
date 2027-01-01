@@ -12,7 +12,8 @@ import "@xterm/xterm/css/xterm.css";
 
 import type { TerminalMeta } from "../domain/types";
 import { parseOsc633, parseOsc7 } from "../domain/shell-integration";
-import { altArrowSequence } from "../domain/keys";
+import { altArrowSequence, terminalKey } from "../domain/keys";
+import { optionIsMeta } from "./terminal-options";
 import { detectLinks, linkCandidates } from "../domain/links";
 import { shortCwd, terminalTitle } from "../domain/naming";
 import type { Terminals } from "../application/terminals";
@@ -27,6 +28,10 @@ interface Pane {
   /** Último comando anunciado (OSC 633;E), para cortar o prompt da saída capturada. */
   command: string;
   started: boolean;
+  observer: ResizeObserver;
+  /** a última medida dada ao programa, e a espera para lhe dar a próxima */
+  size: string;
+  sizing: ReturnType<typeof setTimeout> | undefined;
 }
 
 export interface TerminalView {
@@ -39,6 +44,8 @@ export interface TerminalView {
   showShared(on: boolean): void;
   refreshList(): void;
   retheme(): void;
+  /** As escolhas do terminal (`terminal-options`) mudaram: aplicam-se aos abertos. */
+  options(): void;
   /** Texto do buffer de uma instância (selftest / inspecção). */
   text(id: string): string;
   /** O que está seleccionado nessa instância. */
@@ -81,6 +88,8 @@ export function themeFromTokens(): ITheme {
   };
 }
 
+/** Enquanto se arrasta uma régua a medida muda a cada imagem: o programa recebe só a que fica, senão redesenha-se a cada passo. */
+const RESIZE_WAIT = 60;
 const OUTPUT_LINES = 120;
 const OUTPUT_CHARS = 8000;
 
@@ -111,7 +120,14 @@ export function mountTerminalView(deps: {
     } catch {
       /* sem medidas ainda */
     }
-    if (p.started) terminals.resize(p.meta.id, p.term.rows, p.term.cols);
+    if (!p.started) return;
+    const size = `${p.term.rows}x${p.term.cols}`;
+    clearTimeout(p.sizing);
+    if (size === p.size) return;
+    p.sizing = setTimeout(() => {
+      p.size = size;
+      terminals.resize(p.meta.id, p.term.rows, p.term.cols);
+    }, RESIZE_WAIT);
   };
 
   /** Cauda da saída do último comando: do prompt anterior (marcado no OSC 7) até ao cursor. */
@@ -149,14 +165,16 @@ export function mountTerminalView(deps: {
       scrollback: 10000,
       theme: themeFromTokens(),
       overviewRuler: { width: 8 },
-      macOptionIsMeta: true,
+      macOptionIsMeta: optionIsMeta(),
+      macOptionClickForcesSelection: true,
       rightClickSelectsWord: true,
       drawBoldTextInBrightColors: false,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
     openTerminal(term, el);
-    const p: Pane = { meta, term, fit, el, prompt: null, command: "", started: false };
+    const observer = new ResizeObserver(() => fitPane(p));
+    const p: Pane = { meta, term, fit, el, prompt: null, command: "", started: false, observer, size: "", sizing: undefined };
 
     term.parser.registerOscHandler(7, (data) => {
       const path = parseOsc7(data);
@@ -189,25 +207,7 @@ export function mountTerminalView(deps: {
       }
       terminals.write(meta.id, d);
     });
-    term.attachCustomKeyEventHandler((e) => {
-      if (e.type !== "keydown") return true;
-      const c = e.ctrlKey || e.metaKey;
-      if (c && e.shiftKey && e.code === "KeyC") {
-        if (term.hasSelection()) document.execCommand("copy");
-        e.preventDefault();
-        return false;
-      }
-      if (c && e.shiftKey && e.code === "KeyV") {
-        e.preventDefault();
-        void navigator.clipboard?.readText().then((t) => t && term.paste(t)).catch(() => {});
-        return false;
-      }
-      // Ctrl+C com selecção copia; Ctrl+V cola (o browser trata e o xterm recebe o paste).
-      if (c && !e.shiftKey && e.code === "KeyC" && term.hasSelection()) return false;
-      if (c && !e.shiftKey && e.code === "KeyV") return false;
-      if (isAppKey(e)) return false;
-      return !sendAltArrow(term, e);
-    });
+    term.attachCustomKeyEventHandler((e) => terminalKeyDown(term, e));
     term.registerLinkProvider({
       provideLinks(y, cb) {
         const line = term.buffer.active.getLine(y - 1)?.translateToString(true) ?? "";
@@ -243,7 +243,7 @@ export function mountTerminalView(deps: {
       terminals.focus(meta.id);
       markFocus();
     });
-    new ResizeObserver(() => fitPane(p)).observe(el);
+    observer.observe(el);
 
     if (meta.kind === "task" && meta.command) {
       term.write(`\x1b[90m> Executing task: ${meta.command.split("\n").join(" ⏎ ")} <\x1b[0m\r\n\r\n`);
@@ -256,6 +256,7 @@ export function mountTerminalView(deps: {
       /* oculto */
     }
     p.started = true;
+    p.size = `${term.rows || 24}x${term.cols || 80}`;
     void terminals.start(meta.id, term.rows || 24, term.cols || 80);
     return p;
   }
@@ -269,6 +270,8 @@ export function mountTerminalView(deps: {
     const metas = terminals.list();
     for (const [id, p] of panes) {
       if (!metas.some((m) => m.id === id)) {
+        clearTimeout(p.sizing);
+        p.observer.disconnect();
         p.term.dispose();
         p.el.remove();
         panes.delete(id);
@@ -319,7 +322,11 @@ export function mountTerminalView(deps: {
   }
 
   terminals.setSink({
-    data: (id, data) => panes.get(id)?.term.write(data),
+    data: (id, data, drawn) => {
+      const p = panes.get(id);
+      if (p) p.term.write(data, drawn);
+      else drawn();
+    },
     exited: (m, code) => {
       const p = panes.get(m.id);
       if (!p) return;
@@ -359,6 +366,9 @@ export function mountTerminalView(deps: {
       const t = themeFromTokens();
       panes.forEach((p) => (p.term.options.theme = t));
     },
+    options: () => {
+      panes.forEach((p) => (p.term.options.macOptionIsMeta = optionIsMeta()));
+    },
     text: (id) => {
       const b = panes.get(id)?.term.buffer.active;
       if (!b) return "";
@@ -370,9 +380,7 @@ export function mountTerminalView(deps: {
   };
 }
 
-/** Atalhos que continuam a ir para a IDE mesmo com o foco no terminal (o resto é da
- *  shell: Ctrl+L, Ctrl+R, Ctrl+K, F10… — como o `commandsToSkipShell` do VS Code). */
-const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+export const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 /** Alt+seta: a tradução que o xterm.js 6 deixou de fazer (`domain/keys.ts`). `true` se a tecla foi tratada aqui. */
 export function sendAltArrow(term: Pick<Terminal, "input">, e: KeyboardEvent): boolean {
   const seq = altArrowSequence(e, IS_MAC);
@@ -382,13 +390,32 @@ export function sendAltArrow(term: Pick<Terminal, "input">, e: KeyboardEvent): b
   return true;
 }
 
-export function isAppKey(e: KeyboardEvent): boolean {
-  const c = e.ctrlKey || e.metaKey;
-  if (e.key === "F1") return true;
-  if (!c || e.altKey) return false;
-  if (e.code === "Backquote") return true;
-  if (e.shiftKey) return ["KeyP", "KeyE", "KeyF", "KeyG", "KeyM", "KeyX", "KeyD", "KeyT", "KeyA", "KeyJ", "Digit5"].includes(e.code);
-  return ["KeyP", "KeyB", "KeyJ", "Comma"].includes(e.code);
+/** Atalhos que continuam a ir para a IDE mesmo com o foco no terminal (o resto é da shell; a regra em `domain/keys.ts`). */
+export const isAppKey = (e: KeyboardEvent): boolean => terminalKey(e, IS_MAC, false) === "app";
+
+/** As teclas que o terminal trata antes do xterm (também o dos agentes): `true` deixa a tecla seguir para ele. */
+export function terminalKeyDown(term: Pick<Terminal, "input" | "hasSelection" | "paste" | "clear">, e: KeyboardEvent, mac = IS_MAC): boolean {
+  if (e.type !== "keydown") return true;
+  switch (terminalKey(e, mac, term.hasSelection())) {
+    case "copy":
+      if (term.hasSelection()) document.execCommand("copy");
+      e.preventDefault();
+      return false;
+    case "paste":
+      e.preventDefault();
+      void navigator.clipboard?.readText().then((t) => t && term.paste(t)).catch(() => {});
+      return false;
+    case "clear":
+      e.preventDefault();
+      term.clear();
+      return false;
+    case "app": // a IDE trata-a (os atalhos globais)
+    case "native-copy": // o browser copia; ao colar, o xterm recebe o `paste`
+    case "native-paste":
+      return false;
+    default:
+      return !sendAltArrow(term, e);
+  }
 }
 
 const escText = (s: string): string => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c] ?? c);

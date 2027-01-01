@@ -42,7 +42,7 @@ do binário. O binário fica em `<repo>/target/debug/` (não em `src-tauri/targe
 `scripts/arch-check.sh` é a porta de CI leve (estática, sem compilar, sem
 dependências — só `bash`/`awk`/`grep`). Verifica:
 
-- **A1–A3** — os 462 comandos Tauri registados em `generate_handler!` batem certo
+- **A1–A3** — os 467 comandos Tauri registados em `generate_handler!` batem certo
   com os `#[tauri::command]` por ficheiro e com a matriz `docs/architecture/IPC-MATRIX.md` (1:1).
 - **A4–A5** — a cadeia de build aponta para a UI oficial única (`../ui-app/dist`);
   nenhuma config referencia `ui/` ou `ui-next/`. **Nunca** trocar `frontendDist`
@@ -65,9 +65,11 @@ dependências — só `bash`/`awk`/`grep`). Verifica:
   auto-teste prova-o na app (inline, `eval`, `new Function`, `blob:`, `data:`, `javascript:` — nenhum corre). ADR-0013 S6.5.
 - **A12** — a página não corre `git` pelo `exec`: o git da UI vai pelos comandos `git_*` (as regras no backend) e o
   `exec` recusa-o (`GIT_VIA_EXEC`) fora do auto-teste. ADR-0012 B3.
+- **A13** — nenhum texto português novo no Rust fora dos catálogos (`tutor_text::texts!`, no `text.rs` da área), com ou sem acentos: o
+  que a pessoa lê sai na língua da interface. A lista `scripts/rust-pt-allow.txt` (quase só texto do modelo) só encolhe. ADR-0023 T8.
 - **A7–A8** — fronteiras da Clean Architecture das features extraídas (abaixo).
   A var `FEATURES` do `arch-check.sh` lista quais governam (hoje `codev`, `ext`,
-  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev — `editing` — pares, aspas e indentação ao escrever —, `agents` — as CLIs de agentes de outros em terminais do dxtutor —, `sessions` — a barra lateral projecto → checkout → conversa/agente —, `preview` — a pré-visualização localhost —, `inbox` — a caixa «Precisa de ti» —, `schedules` — o painel dos agentes agendados —, `jump` — a paleta de salto (Ctrl+Shift+J) — e `explorer-menu` — o botão direito numa pasta do explorador, com o fluxo do projecto: backlog pelo Co-Dev, Project, conversa, testes, lint, RUN, terminal); cada nova
+  `codereview`, `scm`, `debug`, `board`, `visualizer`, `infra`, `panel`, `learn`, `arch`, `testing`, `lsp`, `project`, `hood` — o «Under the hood» e o traço reais da A8 — `ops` — o separador Ops da A9 —, `codebase` — Dependencies e Onboarding da A10 —, `comments`, `welcome` — a página de boas-vindas da r23 F6 — `protect` — a protecção de dados da r23 F4a — `vault` — o Vault da r23 F4c — `deploy` — o deploy guiado da r23 F4c2 — e `integration` — o painel «Rever e integrar» da fase 4 do Multi Co-Dev — `editing` — pares, aspas e indentação ao escrever —, `agents` — as CLIs de agentes de outros em terminais do dxtutor —, `sessions` — a barra lateral projecto → checkout → conversa/agente —, `preview` — a pré-visualização localhost —, `inbox` — a caixa «Precisa de ti» —, `costs` — o custo e a qualidade dos agentes —, `workflow` — o desenho que os agentes seguem (ADR-0022) —, `schedules` — o painel dos agentes agendados —, `jump` — a paleta de salto (Ctrl+Shift+J) —, `help` — a ajuda dentro da app — e `explorer-menu` — o botão direito numa pasta do explorador, com o fluxo do projecto: backlog pelo Co-Dev, Project, conversa, testes, lint, RUN, terminal); cada nova
   extracção acrescenta-se lá. A `arch` (Studio de arquitectura de sistema, separador «Architecture»)
   é uma feature nova e tipada, separada do Studio do catálogo cloud (`features/studio.ts`). Nota: desde a U4i do ADR-0004 nenhuma
   feature tem `@ts-nocheck` (os resíduos `infra.ts`/`visualizer.ts` e o interpretador `vzRun`
@@ -143,7 +145,7 @@ e auditoria).
 | [Visualize execution](docs/areas/visualizer.md) | `features/visualizer/` |
 | [Infra: o painel do projecto aberto](docs/areas/infra.md) | `features/infra/`, `infra_overview`, ambientes |
 | [Painel inferior real](docs/areas/panel.md) | `features/panel/`, PTY, Problems, Output, Services |
-| [A moldura da UI: camada desktop, acções, atalhos, barra de título, layout, ícones, CSS, textos e serviços](docs/areas/ui-shell.md) | `platform/desktop/`, `app/actions.ts`, atalhos e zoom, `features/titlebar`/`layout`, ícones, CSS por feature, i18n, `app/services.ts` |
+| [A moldura da UI: camada desktop, acções, atalhos, barra de título, layout, ícones, CSS, textos e serviços](docs/areas/ui-shell.md) | `platform/desktop/`, `app/actions.ts`, atalhos e zoom, `features/titlebar`/`layout`, ícones, CSS por feature, i18n, `app/services.ts`, `features/help` |
 | [RUN: correr o projecto](docs/areas/runner.md) | `tutor_eval::runplan`, `features/runner/`, Run log |
 | [Agentes externos, Sessions, pré-visualização, quotas, worktrees, «Precisa de ti», agendados e salto](docs/areas/agents-sessions.md) | `features/agents`, `sessions`, `preview`, `quota`, `worktrees`, `inbox`, `schedules`, `jump`; ACP |
 | [Learning Track e plugins de curso](docs/areas/learn.md) | `features/learn/`, `crates/tutor-plugins`, `courses/`, avaliação no devcontainer |

@@ -41,8 +41,8 @@ async function open(page: Page, locale: string): Promise<void> {
   await page.addInitScript(fakeBackend, { locale, course: COURSE });
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
-  /* o comando da paleta «Tutor: Continuar a aprender» (o `openLesson` já não está no window desde a U7p10) */
-  await runCommand(page, locale === "en" ? "Learning Track: Resume" : "Tutor: Continuar a aprender");
+  /* o comando da paleta «Percurso: Continuar» (o `openLesson` já não está no window desde a U7p10) */
+  await runCommand(page, locale === "en" ? "Learning Track: Continue" : "Percurso: Continuar");
   await expect(page.locator(".lb header h2")).toBeVisible();
 }
 
