@@ -19,7 +19,7 @@ test("recria «Docker vs Kubernetes» pela UI e exporta-o sem setas a atravessar
   await page.setViewportSize({ width: 1800, height: 1100 });
   await page.goto("/index.html");
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
-  await page.keyboard.press("Control+Shift+P");
+  await page.keyboard.press("ControlOrMeta+Shift+P");
   await expect(page.locator("#pal input")).toBeFocused();
   await page.keyboard.type("System architecture");
   await page.keyboard.press("Enter");
