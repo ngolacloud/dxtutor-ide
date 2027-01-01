@@ -31,7 +31,7 @@ test("um serviço pronto para deploy: pede o dono do repositório e leva-o ao ba
   await page.addInitScript(fakeBackend);
   await page.goto("/index.html");
   await waitForFile(page, "a.go");
-  await page.keyboard.press("Control+Shift+P");
+  await page.keyboard.press("ControlOrMeta+Shift+P");
   await page.locator("#pal-in").fill(">File: New Project");
   await page.locator("#pal-list .pi").first().click();
   const np = page.locator("#np"), create = np.locator('[data-action="newproject:create"]');
