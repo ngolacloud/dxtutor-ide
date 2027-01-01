@@ -23,7 +23,7 @@ export const PROJECT_NOTES_EN: FeatureText = {
       ],
       flow: [
         "Co-Dev's answer (`criteriaReport`) is attached to the criterion with the same text (`domain/criteria.ts`), never by position: a criterion changed after the answer appears without it, and the old answer stays under \"Answers to earlier criteria\".",
-        "What the issue still needs to be ready comes from Rust (`readiness`); the panel writes each item in the interface language.",
+        "What the issue still needs to be ready comes from Rust (`readiness`) as a code, with its sentence already in the interface language; the panel decides by the code.",
       ],
       tips: ["Sections stay as you left them while the issue is open.", "An unmet criterion shows the proof right away."],
       limits: ["When the tab is very narrow, the panel takes all of it: close it to return to the board."],
@@ -74,7 +74,7 @@ export const PROJECT_NOTES_EN: FeatureText = {
       ],
       flow: [
         "`project_apply` checks `capacity_rule` on `plan_issue`, on `create_issue` with a sprint and on `update_issue` with points: it adds up the sprint's points and refuses (`capacity`, can be overridden) only when the change adds points and exceeds the capacity.",
-        "With `reason`, the change is made and an `override` entry with \"excepção (capacity): \" followed by the reason is kept in the activity.",
+        "With `reason`, the change is made and an `override` entry with \"override (capacity): \" followed by the reason is kept in the activity, in the language of the interface.",
       ],
       limits: [
         "An issue without an estimate counts no points.",
@@ -91,7 +91,7 @@ export const PROJECT_NOTES_EN: FeatureText = {
       howTo: ["Drag the card to the next column, or use the buttons in the issue panel.", "If a rule refuses, write the reason to go ahead anyway."],
       flow: [
         "The `move` of `project_apply` runs `move_check` in Rust; the first broken rule comes back with its code (`step`, `wip`, `blocked`, `dor`, `dod`, `tdd`), and with a reason the change is made as an `override`.",
-        "Expedite (Kanban): it enters a full column if the column is exactly at its limit; the activity says \"expedite acima do limite de WIP\".",
+        "Expedite (Kanban): it enters a full column if the column is exactly at its limit; the activity says \"expedite over the WIP limit\".",
         "Test first (XP, Scrum + XP): for an issue with Co-Dev changes, moving from In Progress to Review requires a `tdd`/`red` line in the audit log (a `run_tests` that failed when only the tests had changed) whose test files are among the accepted changes.",
       ],
       limits: ["Work done by hand, without Co-Dev changes, has no way to prove test first: it is not checked."],
@@ -380,7 +380,7 @@ export const PROJECT_NOTES_EN: FeatureText = {
         "To unlink, click the ✕ of the id; those that only the text names go away when you change the text.",
       ],
       flow: [
-        "Linking sends `update_issue` with `requirements` to `project_apply`; the store accepts only `RF-n`, `RNF-n`, `RN-n` or `RT-n` ids (uppercase, no repeats) and writes them to the `issues.requirements` column (migration 23), with a \"requisitos\" line in the activity.",
+        "Linking sends `update_issue` with `requirements` to `project_apply`; the store accepts only `RF-n`, `RNF-n`, `RN-n` or `RT-n` ids (uppercase, no repeats) and writes them to the `issues.requirements` column (migration 23), with a \"requirements\" line in the activity.",
         "The integration review (`codev_review`) adds the linked ones to those named by the title, description and criteria.",
       ],
       limits: [

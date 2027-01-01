@@ -7,7 +7,7 @@
    auditoria por aqui (o Rust não chega a saber delas). Uma issue é aqui a sua referência (`domain/issue-ref.ts`: a
    chave, com o projecto do workspace quando não é da raiz). Sem DOM, sem window. */
 
-import { canIntegrate, secLabel, short, type Check, type ReviewEvent, type ReviewState } from "../domain/types";
+import { canIntegrate, personReviews, secLabel, short, type Check, type ReviewerScope, type ReviewEvent, type ReviewState } from "../domain/types";
 import { boardOf, issueRef, parseRef, refLabel } from "../domain/issue-ref";
 import type { ReviewDeps } from "./ports";
 
@@ -114,13 +114,13 @@ export function makeReviewService(deps: ReviewDeps) {
     return once(key, async () => {
       const root = deps.root();
       const at = parseRef(key);
-      // antes do plano: é ele que diz quem revê
-      if (root && deps.reviewerReady && !(await deps.reviewerReady())) return;
+      // antes do plano: é ele que diz quem revê (com o revisor desligado revê uma pessoa: nada a escolher)
+      if (root && states.get(key)?.reviewer.on !== false && deps.reviewerReady && !(await deps.reviewerReady())) return;
       const s = await refresh(key);
       if (!root || !s || !s.request) return;
       const target = s.tips?.target ?? "?";
       const req = {
-        title: deps.copy("reqApprovalTitle", { key: refLabel(key), target }),
+        title: deps.copy(s.reviewer.on ? "reqApprovalTitle" : "reqApprovalTitlePerson", { key: refLabel(key), target }),
         command: s.request,
         scope: deps.copy("reqApprovalScope", { branch: s.tips?.branch ?? "?", target }),
       };
@@ -227,6 +227,113 @@ export function makeReviewService(deps: ReviewDeps) {
     });
   }
 
+  /** R2: «Devolver ao Co-Dev»: a issue volta a «Em curso» com os achados graves; a sessão aberta recebe-os já, e sem
+   *  sessão a issue começa outra vez com eles no pedido. Passado o limite de voltas, o Rust bloqueia-a. */
+  function sendBack(key: string): Promise<void> {
+    return once(key, async () => {
+      const root = deps.root();
+      const at = parseRef(key);
+      if (!root) return;
+      try {
+        const r = await deps.gateway.sendBack(root, at.key, Date.now(), deps.reviewer().language, ...tail(at.project));
+        deps.projectChanged();
+        if (r.blocked || !r.message) deps.notify(deps.copy("returnBlocked", { key: refLabel(key), limit: r.limit }));
+        else {
+          deps.notify(deps.copy("returnDone", { key: refLabel(key), round: r.round, limit: r.limit }));
+          const told = r.session ? await deps.tellSession(r.session, r.message) : false;
+          // sem sessão, o pedido da issue leva os achados; a de outro projecto do workspace começa-se no Project dele
+          if (!told && !r.session && !at.project) await deps.workOn(at.key);
+          else if (!told) deps.notify(deps.copy("returnNoSession", { key: refLabel(key) }));
+        }
+      } catch (e: unknown) {
+        deps.notify(deps.copy("failed", { error: msg(e) }));
+      }
+      await refresh(key);
+    });
+  }
+
+  /** R2: «Abrir issues»: uma por cada achado que não bloqueia e ainda não tem a sua. */
+  function openIssues(key: string): Promise<void> {
+    return once(key, async () => {
+      const root = deps.root();
+      const at = parseRef(key);
+      if (!root) return;
+      try {
+        const all = await deps.gateway.openIssues(root, at.key, Date.now(), ...tail(at.project));
+        const made = all.filter((x) => x.created).map((x) => x.key);
+        deps.notify(made.length ? deps.copy("issuesOpened", { keys: made.join(", ") }) : deps.copy("issuesNone"));
+        deps.projectChanged();
+      } catch (e: unknown) {
+        deps.notify(deps.copy("failed", { error: msg(e) }));
+      }
+      await refresh(key);
+    });
+  }
+
+  /** R3: liga ou desliga o revisor no projecto ou na sprint da issue (`on: null`: a sprint segue o projecto). Desligar
+   *  pede um motivo; o papel, a auditoria e a regra são do Rust. */
+  function setReviewer(key: string, scope: ReviewerScope, on: boolean | null): Promise<void> {
+    return once(key, async () => {
+      const root = deps.root();
+      const at = parseRef(key);
+      const sprint = states.get(key)?.reviewer.sprint;
+      if (!root || (scope === "sprint" && !sprint)) return;
+      const where = scope === "sprint" ? deps.copy("swSprint", { name: sprint?.name ?? "" }) : deps.copy("swProject");
+      const title = deps.copy(on === null ? "swFollowTitle" : on ? "swOnTitle" : "swOffTitle");
+      const req = {
+        title,
+        command: title,
+        scope: where,
+        reasonRequired: on === false,
+      };
+      const d = await deps.approve(req);
+      if (!d.approved) {
+        await deps.audit(boardOf(root, at.project), { feature: "codev", action: "review.reviewer", command: req.command, scope: where, approved: false, decidedAt: d.decidedAt }).catch(() => undefined);
+        deps.notify(deps.copy("refused"));
+        return;
+      }
+      try {
+        const now = await deps.gateway.setReviewer(root, at.key, scope, on, d.reason, d.decidedAt, ...tail(at.project));
+        deps.notify(deps.copy(now.on ? "swNowOn" : "swNowOff", { key: refLabel(key) }));
+      } catch (e: unknown) {
+        deps.notify(deps.copy("failed", { error: msg(e) }));
+      }
+      await refresh(key);
+    });
+  }
+
+  /** R3: a revisão de uma pessoa, no lugar do revisor desligado, da alteração que o painel mostra. Não aprovar pede o que
+   *  está mal. */
+  function personReview(key: string, approved: boolean): Promise<void> {
+    return once(key, async () => {
+      const root = deps.root();
+      const at = parseRef(key);
+      const s = states.get(key);
+      if (!root || !s?.review || !personReviews(s)) return;
+      const r = s.review;
+      const req = {
+        title: deps.copy(approved ? "prApproveTitle" : "prRefuseTitle", { key: refLabel(key) }),
+        command: `git diff ${r.tips.base} ${r.candidate}`,
+        scope: deps.copy(approved ? "prApproveScope" : "prRefuseScope", { n: s.criteria.length }),
+        reasonRequired: !approved,
+      };
+      const d = await deps.approve(req);
+      if (!d.approved) {
+        await deps.audit(boardOf(root, at.project), { feature: "codev", action: "review.person", command: req.command, scope: req.scope, approved: false, decidedAt: d.decidedAt }).catch(() => undefined);
+        deps.notify(deps.copy("refused"));
+        return;
+      }
+      try {
+        await deps.gateway.personReview(root, at.key, r.id, approved, d.reason, d.decidedAt, ...tail(at.project));
+        deps.notify(deps.copy(approved ? "prApproved" : "prRefused", { key: refLabel(key) }));
+        deps.projectChanged();
+      } catch (e: unknown) {
+        deps.notify(deps.copy("failed", { error: msg(e) }));
+      }
+      await refresh(key);
+    });
+  }
+
   /** Sem verificações obrigatórias: grava o comando de testes detectado como a verificação do projecto
    *  (um clique num botão que diz o comando; a op `settings` do Project). */
   function useDetected(key: string): Promise<void> {
@@ -255,6 +362,10 @@ export function makeReviewService(deps: ReviewDeps) {
     useDetected,
     acceptRisk,
     revokeRisk,
+    sendBack,
+    openIssues,
+    setReviewer,
+    personReview,
     /** A issue cujo painel está aberto. */
     opened: (): string | null => opened,
     state: (key: string): ReviewState | null => states.get(key) ?? null,

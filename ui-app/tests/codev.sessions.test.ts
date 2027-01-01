@@ -73,6 +73,22 @@ function fakes(clash: Record<string, Array<{ other: string; paths: string[]; tot
 }
 
 describe("several Co-Dev sessions", () => {
+  it("R2: tells the session of a returned issue, never one that is not here or that runs a turn it cannot join", async () => {
+    const t = fakes();
+    await t.s.issue(t.run("DX-1"));
+    const chat = t.made[0].chat as unknown as { interject: unknown; send: unknown };
+    const send = (chat.send = vi.fn(async () => true));
+    chat.interject = vi.fn(async () => false);
+    expect(await t.s.tell("S9", "x")).toBe(false);
+    expect(await t.s.tell("S1", "fix it")).toBe(true);
+    expect(send).toHaveBeenCalledWith("fix it");
+    t.made[0].view.running = () => true;
+    expect(await t.s.tell("S1", "again")).toBe(false);
+    chat.interject = vi.fn(async () => true);
+    expect(await t.s.tell("S1", "again")).toBe(true);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it("one session: the first issue uses the conversation on screen, as before", async () => {
     const t = fakes();
     expect(t.made).toHaveLength(1);

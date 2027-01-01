@@ -46,6 +46,8 @@ export const reviews = makeReviewService({
     services.project?.refresh();
   },
   closeSession: (session) => services.codevReview?.closeSession(session) ?? false,
+  tellSession: (session, message) => services.codevReview?.tellSession(session, message) ?? Promise.resolve(false),
+  workOn: (key) => services.project?.workOn(key) ?? Promise.resolve(),
   projectChanged: () => services.project?.refresh(),
   notify: (m) => B.notify(m),
   copy: (k: IntegrationKey, p) => t(k, p),
@@ -62,6 +64,7 @@ export const autonomy = makeAutonomyService({
     if (reviews.opened() === key) void reviews.refresh(key);
   },
   closeSession: (session) => services.codevReview?.closeSession(session) ?? false,
+  tellSession: (session, message) => services.codevReview?.tellSession(session, message) ?? Promise.resolve(false),
   projectChanged: () => services.project?.refresh(),
   notify: (m) => B.notify(m),
   copy: (k: AutonomyKey, p) => ta(k, p),
@@ -119,6 +122,19 @@ registerActions({
       if (Number.isFinite(id)) void reviews.revokeRisk(key, id);
     },
   },
+  // R2 (ADR-0021): o que o revisor encontrou volta ao Co-Dev, ou abre issues
+  "integration:return": { click: (c) => void reviews.sendBack(c.on) },
+  "integration:issues": { click: (c) => void reviews.openIssues(c.on) },
+  // R3 (ADR-0021): o interruptor do revisor (`data-on` = «issue|project:off», «issue|sprint:follow»…) e a revisão de uma pessoa
+  "integration:reviewer": {
+    click: (c) => {
+      const i = c.on.lastIndexOf("|");
+      const [scope, to] = c.on.slice(i + 1).split(":");
+      if (i > 0 && (scope === "project" || scope === "sprint")) void reviews.setReviewer(c.on.slice(0, i), scope, to === "follow" ? null : to === "on");
+    },
+  },
+  "integration:person-approve": { click: (c) => void reviews.personReview(c.on, true) },
+  "integration:person-refuse": { click: (c) => void reviews.personReview(c.on, false) },
   // Multi Co-Dev, fase 5
   "integration:pr-open": { click: (c) => void autonomy.openPr(c.on) },
   "integration:pause": { click: (c) => void autonomy.pause(c.on) },

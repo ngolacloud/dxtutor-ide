@@ -98,6 +98,9 @@ function tabIc(t: Tab): string {
     hood: "eye",
     "hood-real": "eye",
     "exec-trace": "eye",
+    "agent-costs": "pulse",
+    workflow: "layers",
+    help: "book",
     review: "review",
     creview: "review",
     extd: "ext",
@@ -216,6 +219,14 @@ function closeTab(id: string): void {
   else drawTabs();
 }
 
+/** Ctrl+W: fecha o separador à vista; sem nenhum aberto, a janela da app (menos com a tecla presa: `held`). O texto de um
+ *  ficheiro não se perde: é do workspace, que o Auto Save grava, e a janela só fecha depois disso (`services.frame`). */
+function closeCurrent(held = false): void {
+  const id = editorStore.currentTabId ?? TB().slice(-1)[0]?.id;
+  if (id) closeTab(id);
+  else if (!held) void services.frame?.close();
+}
+
 /** Ctrl+Tab / Ctrl+Shift+Tab: o separador seguinte/anterior, em ciclo. */
 function stepTab(d: number): void {
   if (!TB().length) return;
@@ -229,7 +240,7 @@ function stepTab(d: number): void {
    `show` exportado e o do `services.tabs` são este, e as chamadas internas acima passam pelo registo; o `show` de cima
    é só o desenho e não se exporta. Antes da U4b passavam pelo `window.show` — a U4b tinha-as tornado
    locais e a barra deixara de aparecer ao abrir um ficheiro (regressão corrigida aqui). */
-const EACT: [string, string, string, string][] = [['bulb', 'Explain', 'Ctrl+K E', 'explainCmd'], ['review', 'Code review', 'Ctrl+K R', 'reviewCmd'], ['bug', 'Debug', 'F5', 'startDebug'], ['run', 'RUN', 'Ctrl+F5', 'dxRun'], ['eye', 'Under the hood', 'Ctrl+K U', 'hoodCmd']];
+const EACT: [string, string, string, string][] = [['bulb', 'Explain', 'Ctrl+K E', 'explainCmd'], ['review', 'Code review', 'Ctrl+K R', 'reviewCmd'], ['bug', 'Debug', 'Ctrl+K D', 'startDebug'], ['run', 'RUN', 'Ctrl+F5', 'dxRun'], ['eye', 'Under the hood', 'Ctrl+K U', 'hoodCmd']];
 const barText = translator(EDITOR_BAR_MESSAGES);
 const barName = (a: [string, string, string, string]): string => (a[3] in EDITOR_BAR_MESSAGES.en ? barText(a[3] as EditorBarKey) : a[1]);
 /* os botões da barra de acções do editor chamam a função importada (ADR-0004, U5a; o último, o hoodCmd, na U7p25) */
@@ -246,7 +257,7 @@ function showWithActions(id: string | null): void {
  *  ADR-0004 U4j3; como lá, usa o `show` publicado — o da barra de acções). */
 function rerender(kind: string): void { const t=tabOf(editorStore.currentTabId);if(t&&t.kind===kind){const top=$('#ebody')!.scrollTop;services.tabs!.show(editorStore.currentTabId);$('#ebody')!.scrollTop=top;} }
 
-export { EACT, rerender, tabOf, openTab, openPath, openFile, setActive, tabIc, drawTabs, parkAgent, miniOff, showWithActions as show, closeTab, stepTab };
+export { EACT, rerender, tabOf, openTab, openPath, openFile, setActive, tabIc, drawTabs, parkAgent, miniOff, showWithActions as show, closeTab, closeCurrent, stepTab };
 /* o que as pontes, a equipa e o Learning Track lêem no acto — avaliam antes (ADR-0004, U7h; ADR-0011, U7p21). As chamadas
    deste módulo ao `show` passam também por aqui, e é aqui que os testes o trocam */
 services.tabs = { miniOff, closeTab, rerender, EACT, tabOf, openTab, openPath, show: showWithActions };

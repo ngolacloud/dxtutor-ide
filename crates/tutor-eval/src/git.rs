@@ -319,15 +319,15 @@ fn ensure_worktrees_excluded(root: &Path) {
 /// or a session of the same name already exists.
 pub fn session_start(root: &Path, name: &str) -> Result<SessionInfo, String> {
     if !is_repo(root) {
-        return Err("not a git repository".into());
+        return Err(crate::gitwork::text::not_a_repo());
     }
-    let base = current_branch(root).ok_or("no current branch")?;
+    let base = current_branch(root).ok_or_else(crate::gitwork::text::no_current_branch)?;
     let slug = slugify(name);
     let branch = format!("codev/{slug}");
     let wt = root.join(".worktrees").join(&slug);
     let wt_s = wt.to_string_lossy().into_owned();
     if wt.exists() {
-        return Err(format!("a session '{slug}' is already open"));
+        return Err(crate::gitwork::text::session_open(&slug));
     }
     ensure_worktrees_excluded(root);
     // Reuse a stale branch of the same name if present; otherwise branch from HEAD.
@@ -359,12 +359,12 @@ pub fn session_start(root: &Path, name: &str) -> Result<SessionInfo, String> {
 /// the session branch. A clean session (no commits ahead of base) integrates nothing but is
 /// still torn down. `Err` (leaving the worktree intact for inspection) on a merge conflict.
 pub fn session_deliver(root: &Path, slug: &str, message: &str) -> Result<DeliverInfo, String> {
-    let base = current_branch(root).ok_or("no current branch")?;
+    let base = current_branch(root).ok_or_else(crate::gitwork::text::no_current_branch)?;
     let branch = format!("codev/{slug}");
     let wt = root.join(".worktrees").join(slug);
     let wt_s = wt.to_string_lossy().into_owned();
     if !wt.exists() {
-        return Err(format!("no open session '{slug}'"));
+        return Err(crate::gitwork::text::no_session(slug));
     }
     // 1) Commit the session's work (if the worktree is dirty).
     git_mutate(&wt, &["add", "-A"])?;
@@ -394,21 +394,25 @@ pub fn session_deliver(root: &Path, slug: &str, message: &str) -> Result<Deliver
                 &branch,
             ])
             .output()
-            .map_err(|e| format!("could not start git: {e}"))?;
+            .map_err(|e| crate::gitwork::text::git_not_started(&e))?;
         if !out.status.success() {
             // Abort a half-done merge so the base tree is left clean; keep the worktree.
             let _ = git_mutate(root, &["merge", "--abort"]);
-            return Err(format!(
-                "merge into {base} failed: {}",
-                String::from_utf8_lossy(&out.stderr).trim()
+            return Err(crate::gitwork::text::merge_failed(
+                &base,
+                String::from_utf8_lossy(&out.stderr).trim(),
             ));
         }
         let short = git(root, &["rev-parse", "--short", "HEAD"])
             .map(|s| s.trim().to_string())
             .unwrap_or_default();
-        (true, short, format!("integrated into {base}"))
+        (true, short, crate::gitwork::text::integrated_into(&base))
     } else {
-        (false, String::new(), "nothing to integrate".to_string())
+        (
+            false,
+            String::new(),
+            crate::gitwork::text::nothing_to_integrate(),
+        )
     };
     // 3) Tear down the worktree and the session branch.
     let _ = git_mutate(root, &["worktree", "remove", "--force", &wt_s]);
@@ -486,7 +490,7 @@ pub fn branches(root: &Path) -> Vec<String> {
 /// Switch to an existing branch (`git checkout <branch>`).
 pub fn checkout(root: &Path, branch: &str) -> Result<(), String> {
     if !ref_arg_ok(branch) {
-        return Err(format!("not a branch name: {branch}"));
+        return Err(crate::gitwork::text::bad_branch(branch));
     }
     // `--`: the name is a branch, never a path to restore from the index
     git_mutate(root, &["checkout", branch, "--"])
@@ -504,10 +508,10 @@ pub fn ref_arg_ok(r: &str) -> bool {
 /// Create and switch to a new branch (`git checkout -b <branch>`).
 pub fn create_branch(root: &Path, name: &str) -> Result<(), String> {
     if name.trim().is_empty() {
-        return Err("empty branch name".into());
+        return Err(crate::gitwork::text::empty_branch());
     }
     if !ref_arg_ok(name) {
-        return Err(format!("not a branch name: {name}"));
+        return Err(crate::gitwork::text::bad_branch(name));
     }
     git_mutate(root, &["checkout", "-b", name, "--"])
 }
@@ -521,7 +525,7 @@ pub fn init(root: &Path) -> Result<String, String> {
         .arg(root)
         .args(["init", "-b", "main"])
         .output()
-        .map_err(|e| format!("could not start git: {e}"))?;
+        .map_err(|e| crate::gitwork::text::git_not_started(&e))?;
     let said = if out.status.success() {
         &out.stdout
     } else {
@@ -539,7 +543,7 @@ pub fn init(root: &Path) -> Result<String, String> {
 /// existing tag is refused by git, never moved.
 pub fn tag_annotated(root: &Path, tag: &str, message: &str) -> Result<(), String> {
     if !ref_arg_ok(tag) {
-        return Err(format!("not a tag name: {tag}"));
+        return Err(crate::gitwork::text::bad_tag(tag));
     }
     git_mutate(root, &["tag", "-a", "-m", message, "--", tag])
 }
@@ -548,7 +552,7 @@ pub fn tag_annotated(root: &Path, tag: &str, message: &str) -> Result<(), String
 /// commits that are nowhere else stays, and git says so.
 pub fn delete_branch(root: &Path, name: &str) -> Result<(), String> {
     if !ref_arg_ok(name) {
-        return Err(format!("not a branch name: {name}"));
+        return Err(crate::gitwork::text::bad_branch(name));
     }
     git_mutate(root, &["branch", "-d", "--", name])
 }
@@ -579,11 +583,7 @@ pub fn require_identity(root: &Path) -> Result<(), String> {
     };
     match (get("user.name"), get("user.email")) {
         (Some(_), Some(_)) => Ok(()),
-        _ => Err(
-            "o git não tem user.name/user.email: os commits são de quem trabalha \
-                  (git config user.name «Nome»; git config user.email «email»)"
-                .into(),
-        ),
+        _ => Err(crate::gitwork::text::no_identity()),
     }
 }
 
@@ -629,7 +629,7 @@ pub fn stamps(root: &Path, max: usize) -> Result<Vec<Stamp>, String> {
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
         return Err(if err.is_empty() {
-            "git log falhou".into()
+            crate::gitwork::text::log_failed()
         } else {
             err
         });
@@ -651,7 +651,7 @@ pub fn stamps(root: &Path, max: usize) -> Result<Vec<Stamp>, String> {
 /// Commit the staged changes with `message`, as the human (the git identity of the repo).
 pub fn commit(root: &Path, message: &str) -> Result<(), String> {
     if message.trim().is_empty() {
-        return Err("empty commit message".into());
+        return Err(crate::gitwork::text::empty_message());
     }
     commit_index(root, message).map(|_| ())
 }
@@ -670,10 +670,10 @@ pub fn commit_changes(
     whole: bool,
 ) -> Result<String, String> {
     if message.trim().is_empty() {
-        return Err("empty commit message".into());
+        return Err(crate::gitwork::text::empty_message());
     }
     if let Some(p) = paths.iter().find(|p| p.starts_with('-')) {
-        return Err(format!("not a path: {p}"));
+        return Err(crate::gitwork::text::not_a_path(p));
     }
     // the index names paths from the top of the repository; `root` may be a folder inside it
     let prefix = git(root, &["rev-parse", "--show-prefix"])
@@ -705,7 +705,7 @@ pub fn commit_changes(
         .and_then(|()| commit_index(root, message))
         .map_err(|e| match before.put_back() {
             Ok(()) => e,
-            Err(why) => format!("{e}\n(the index was not put back: {why})"),
+            Err(why) => crate::gitwork::text::index_not_back(&e, &why),
         })
 }
 
@@ -724,7 +724,7 @@ impl IndexCopy {
         let bytes = match std::fs::read(&path) {
             Ok(b) => Some(b),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => return Err(format!("could not read the index: {e}")),
+            Err(e) => return Err(crate::gitwork::text::index_unread(&e)),
         };
         Ok(Self { path, bytes })
     }
@@ -780,7 +780,7 @@ fn commit_index(root: &Path, message: &str) -> Result<String, String> {
         .arg(root)
         .args(["commit", "-m", message])
         .output()
-        .map_err(|e| format!("could not start git: {e}"))?;
+        .map_err(|e| crate::gitwork::text::git_not_started(&e))?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     if out.status.success() {
         Ok(stdout.lines().next().unwrap_or("").to_string())
@@ -811,14 +811,14 @@ pub enum MergeOutcome {
 /// (`merge --abort`) and returned with git's first line.
 pub fn merge_branch(root: &Path, src: &str, message: &str) -> Result<MergeOutcome, String> {
     if !ref_arg_ok(src) {
-        return Err(format!("not a branch name: {src}"));
+        return Err(crate::gitwork::text::bad_branch(src));
     }
     let out = Command::new("git")
         .arg("-C")
         .arg(root)
         .args(["merge", "--no-ff", "-m", message, "--", src])
         .output()
-        .map_err(|e| format!("could not start git: {e}"))?;
+        .map_err(|e| crate::gitwork::text::git_not_started(&e))?;
     if out.status.success() {
         return Ok(MergeOutcome::Merged);
     }
@@ -849,7 +849,7 @@ fn git_mutate(root: &Path, args: &[&str]) -> Result<(), String> {
         .arg(root)
         .args(args)
         .output()
-        .map_err(|e| format!("could not start git: {e}"))?;
+        .map_err(|e| crate::gitwork::text::git_not_started(&e))?;
     if out.status.success() {
         Ok(())
     } else {
@@ -943,10 +943,10 @@ fn sh_quote(s: &str) -> String {
 pub fn clone_plan(url: &str, parent_dir: &Path) -> Result<ClonePlan, String> {
     let url = url.trim();
     if url.is_empty() || url.len() > 2048 {
-        return Err("give a repository URL".into());
+        return Err(crate::gitwork::text::give_url());
     }
     if url.starts_with('-') || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err(format!("not a repository URL: {url:?}"));
+        return Err(crate::gitwork::text::bad_url(format_args!("{url:?}")));
     }
     let schemes = ["https://", "http://", "ssh://", "git://", "file://"];
     let scp = !url.contains("://")
@@ -955,15 +955,12 @@ pub fn clone_plan(url: &str, parent_dir: &Path) -> Result<ClonePlan, String> {
             host.contains('@') && !host.contains('/') && !path.is_empty()
         });
     if !schemes.iter().any(|p| url.starts_with(p)) && !scp {
-        return Err(format!(
-            "unsupported repository URL: {url:?} (use https://, ssh://, git@host:path or file://)"
-        ));
+        return Err(crate::gitwork::text::unsupported_url(format_args!(
+            "{url:?}"
+        )));
     }
     if !parent_dir.is_absolute() {
-        return Err(format!(
-            "the destination folder must be absolute: {}",
-            parent_dir.display()
-        ));
+        return Err(crate::gitwork::text::absolute_folder(parent_dir.display()));
     }
     let tail = url
         .trim_end_matches('/')
@@ -972,7 +969,9 @@ pub fn clone_plan(url: &str, parent_dir: &Path) -> Result<ClonePlan, String> {
         .unwrap_or("");
     let name = tail.strip_suffix(".git").unwrap_or(tail).to_string();
     if name.is_empty() || name == "." || name == ".." || name.starts_with('-') {
-        return Err(format!("cannot tell the folder name from {url:?}"));
+        return Err(crate::gitwork::text::no_folder_name(format_args!(
+            "{url:?}"
+        )));
     }
     let target = parent_dir.join(&name);
     let parent = parent_dir.display().to_string();
@@ -997,7 +996,7 @@ pub fn clone_plan(url: &str, parent_dir: &Path) -> Result<ClonePlan, String> {
 pub fn clone_repo(url: &str, parent_dir: &Path) -> Result<std::path::PathBuf, String> {
     let plan = clone_plan(url, parent_dir)?;
     if plan.exists {
-        return Err(format!("{} already exists", plan.target));
+        return Err(crate::gitwork::text::already_exists(&plan.target));
     }
     let out = Command::new("git")
         .arg("-C")
@@ -1005,7 +1004,7 @@ pub fn clone_repo(url: &str, parent_dir: &Path) -> Result<std::path::PathBuf, St
         .args(["clone", "--", &plan.url, &plan.name])
         .env("GIT_TERMINAL_PROMPT", "0")
         .output()
-        .map_err(|e| format!("could not start git: {e}"))?;
+        .map_err(|e| crate::gitwork::text::git_not_started(&e))?;
     if !out.status.success() {
         return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
     }

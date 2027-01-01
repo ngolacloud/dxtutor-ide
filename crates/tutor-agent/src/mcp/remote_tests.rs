@@ -341,7 +341,7 @@ fn signing_in_with_oauth_then_refreshing_and_needing_sign_in_again() {
     // before signing in: the server answers 401, the tools stay out, no browser opens
     let (tools, notes, reports) = connect_all_with(&servers, d.path(), &opts);
     assert!(tools.is_empty());
-    assert!(needs_sign_in(&notes[0]), "{notes:?}");
+    assert!(notes[0].contains("needs sign-in"), "{notes:?}");
     assert_eq!(reports[0].auth, AuthState::NeedsSignIn);
     assert_eq!(reports[0].transport, "http");
     assert_eq!(
@@ -421,7 +421,7 @@ fn signing_in_with_oauth_then_refreshing_and_needing_sign_in_again() {
         .unwrap()
         .call("search", &json!({}))
         .unwrap_err();
-    assert!(needs_sign_in(&e), "{e}");
+    assert!(e.contains("needs sign-in"), "{e}");
     assert!(
         !e.contains("a-3") && !e.contains("r-1"),
         "no token in an error: {e}"
@@ -568,7 +568,7 @@ fn a_changed_tool_is_hidden_until_approved() {
     assert!(tools.is_empty(), "{:?}", names(&tools));
     assert_eq!(reports[0].held, ["search"]);
     assert_eq!(reports[1].held, ["echo"]);
-    assert!(notes.iter().any(|n| n.contains("/comandos")));
+    assert!(notes.iter().any(|n| n.contains("/commands")));
     // the human sees old vs new and approves one of them
     let key = pins::server_key("docs", &http_cfg(port));
     let pend = pins::pending(&pins, &key);

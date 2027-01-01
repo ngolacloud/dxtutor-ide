@@ -6,7 +6,7 @@
    `data-on` = a issue). Não toca no `window` (regra A8). */
 
 import { esc } from "../../../core";
-import { blockers, canIntegrate, checkRows, conditions, evidenceText, secLabel, securityRows, short, type Condition, type ConditionId, type ReviewFinding, type ReviewState, type SecurityFinding } from "../domain/types";
+import { blockers, canIntegrate, checkRows, conditions, evidenceText, personReviews, secLabel, securityRows, short, type Condition, type ConditionId, type ReviewerChoice, type ReviewFinding, type ReviewState, type SecurityFinding } from "../domain/types";
 import { INTEGRATION_MESSAGES, type IntegrationKey } from "../application/messages";
 
 export type T = (k: IntegrationKey, p?: Record<string, string | number>) => string;
@@ -21,7 +21,7 @@ export function conditionText(t: T, id: ConditionId, c: Condition, s: ReviewStat
   const key = `${PREFIX[id]}${c.code}`;
   // an unknown code (a newer backend) is said as it is, never as «ok»
   if (!Object.prototype.hasOwnProperty.call(INTEGRATION_MESSAGES.en, key)) return t("unknown", { code: c.code });
-  return t(key as IntegrationKey, { items: c.items.join(", "), tree: s.review ? short(s.review.tree) : "?" });
+  return t(key as IntegrationKey, { items: c.items.join(", "), by: c.items[0] ?? "?", why: c.items[1] ?? "", tree: s.review ? short(s.review.tree) : "?" });
 }
 
 const btn = (action: string, key: string, label: string, title: string, opts: { disabled?: boolean; cls?: string } = {}): string =>
@@ -129,7 +129,53 @@ function findingsBody(t: T, found: ReviewFinding[] | null): string {
   return `${head}<table class="ig-verdict ig-security ig-findings"><tr><th>${esc(t("severity"))}</th><th>${esc(t("kind"))}</th><th>${esc(t("finding"))}</th></tr>${rows}</table>`;
 }
 
-function reviewerBody(t: T, s: ReviewState): string {
+/** R2: para onde vai o que o revisor encontrou — os graves voltam ao Co-Dev, os outros abrem issues. */
+function followUpBody(t: T, s: ReviewState, key: string, busy: boolean): string {
+  const f = s.followUp;
+  if (!f) return "";
+  const last = f.rounds >= f.limit;
+  const back = !f.serious || s.review?.state !== "reviewed"
+    ? ""
+    : f.returned
+      ? `<span class="ig-dim">${esc(t("sentBack", { round: Math.min(f.rounds, f.limit), limit: f.limit }))}</span>`
+      : btn("return", key, t("sendBack"), last ? t("sendBackLast", { limit: f.limit }) : t("sendBackTitle", { round: f.rounds + 1, limit: f.limit }), { disabled: busy || s.running });
+  const left = f.others.filter((o) => !o.key).length;
+  const keys = [...new Set(f.others.flatMap((o) => (o.key ? [o.key] : [])))];
+  const open = left ? btn("issues", key, t("openIssues", { n: left }), t("openIssuesTitle"), { disabled: busy }) : "";
+  const have = keys.length ? `<span class="ig-dim">${esc(t("findingIssues", { keys: keys.join(", ") }))}</span>` : "";
+  return back || open || have ? `<div class="ig-auto-row ig-follow">${back}${open}${have}</div>` : "";
+}
+
+/** R3: o interruptor do revisor — o do projecto e o da sprint da issue, com quem o desligou e porquê. */
+function switchBody(t: T, s: ReviewState, key: string, busy: boolean): string {
+  const { project, sprint } = s.reviewer;
+  const say = (c: ReviewerChoice | null): string => (c && !c.on ? t("swOffBy", { by: c.by, day: new Date(c.at).toISOString().slice(0, 10), why: c.reason }) : t("swOn"));
+  const act = (scope: string, to: string, label: string, title: string): string => btn("reviewer", `${key}|${scope}:${to}`, label, title, { disabled: busy || s.running });
+  const flip = (scope: string, on: boolean): string => act(scope, on ? "off" : "on", on ? t("swTurnOff") : t("swTurnOn"), on ? t("swTurnOffTitle") : t("swTurnOnTitle"));
+  const row = (where: string, text: string, buttons: string): string => `<div class="ig-auto-row ig-switch"><span>${esc(where)}</span> <span class="ig-dim">${esc(text)}</span>${buttons}</div>`;
+  return (
+    row(t("swProject"), say(project), flip("project", project?.on ?? true)) +
+    (sprint
+      ? row(t("swSprint", { name: sprint.name }), sprint.own ? say(sprint.own) : t("swFollows"), flip("sprint", sprint.own?.on ?? s.reviewer.on) + (sprint.own ? act("sprint", "follow", t("swFollow"), t("swFollowTitle")) : ""))
+      : "")
+  );
+}
+
+/** R3: com o revisor desligado, a alteração que uma pessoa revê (o diff exacto e os critérios) e os dois botões. */
+function personBody(t: T, s: ReviewState, key: string, busy: boolean): string {
+  if (!s.review || !personReviews(s)) return "";
+  const criteria = s.criteria.map((c) => `<li>${esc(c)}</li>`).join("");
+  return (
+    `<p class="ig-summary">${esc(t("prHow"))}</p><p><code class="notr">git diff ${esc(short(s.review.tips.base))} ${esc(short(s.review.candidate))}</code></p><ol class="ig-criteria">${criteria}</ol>` +
+    `<div class="ig-auto-row">${btn("person-approve", key, t("prApprove"), t("prApproveTip"), { disabled: busy })}${btn("person-refuse", key, t("prRefuse"), t("prRefuseTip"), { disabled: busy })}</div>`
+  );
+}
+
+function reviewerBody(t: T, s: ReviewState, key: string, busy: boolean): string {
+  return switchBody(t, s, key, busy) + personBody(t, s, key, busy) + verdictBody(t, s, key, busy);
+}
+
+function verdictBody(t: T, s: ReviewState, key: string, busy: boolean): string {
   const v = s.review?.verdict;
   if (!v) return "";
   const status = (x: string): string => (x === "met" ? t("st_met") : x === "not_met" ? t("st_not_met") : t("st_unclear"));
@@ -142,7 +188,7 @@ function reviewerBody(t: T, s: ReviewState): string {
     )
     .join("");
   const by = t("verdictBy", { overall: status(v.overall), model: s.review?.reviewer ?? "?", tokens: (s.review?.tokensIn ?? 0) + (s.review?.tokensOut ?? 0) });
-  return `<p class="ig-summary">${esc(v.summary)}</p><table class="ig-verdict"><tr><th>#</th><th>${esc(t("criterion"))}</th><th>${esc(t("status"))}</th><th>${esc(t("evidence"))}</th></tr>${rows}</table>${findingsBody(t, v.findings)}${securityBody(t, v.security)}<div class="ig-dim">${esc(by)}</div>`;
+  return `<p class="ig-summary">${esc(v.summary)}</p><table class="ig-verdict"><tr><th>#</th><th>${esc(t("criterion"))}</th><th>${esc(t("status"))}</th><th>${esc(t("evidence"))}</th></tr>${rows}</table>${findingsBody(t, v.findings)}${securityBody(t, v.security)}${followUpBody(t, s, key, busy)}<div class="ig-dim">${esc(by)}</div>`;
 }
 
 export interface PanelModel {
@@ -172,14 +218,14 @@ export function renderPanel(t: T, m: PanelModel): string {
   const stage = m.stage ? `<p class="ig-stage">${esc(m.stage)}</p>` : "";
   const sections = conditions(s.gate)
     .map(({ id, c }) => {
-      const body = id === "checks" ? checksBody(t, s, running, m.key, m.busy) : id === "reviewer" ? reviewerBody(t, s) : "";
+      const body = id === "checks" ? checksBody(t, s, running, m.key, m.busy) : id === "reviewer" ? reviewerBody(t, s, m.key, m.busy) : "";
       const fix =
         id === "checks" && c.code === "none_set"
           ? m.detected
             ? btn("detected", m.key, t("useDetected", { cmd: m.detected }), t("useDetected", { cmd: m.detected }), { disabled: m.busy })
             : `<p class="ig-dim">${esc(t("noDetected"))}</p>`
           : "";
-      return `<section class="ig-cond ${c.ok ? "ok" : "bad"}" data-cond="${id}"><h3><span class="ig-mark">${c.ok ? "✓" : "✕"}</span>${esc(t(TITLE[id]))}</h3><p class="ig-why">${esc(conditionText(t, id, c, s))}</p>${body}${fix}</section>`;
+      return `<section class="ig-cond ${c.ok ? "ok" : "bad"}" data-cond="${id}"><h3><span class="ig-mark">${c.ok ? "✓" : "✕"}</span>${esc(t(id === "reviewer" && !s.reviewer.on ? "condPerson" : TITLE[id]))}</h3><p class="ig-why">${esc(conditionText(t, id, c, s))}</p>${body}${fix}</section>`;
     })
     .join("");
   const can = canIntegrate(s);
@@ -188,7 +234,7 @@ export function renderPanel(t: T, m: PanelModel): string {
   const foot =
     `<div class="ig-foot">${why}<span class="ig-sp"></span>` +
     (running ? btn("cancel", m.key, t("cancel"), t("cancel")) : "") +
-    btn("request", m.key, t("request"), s.requestBlocked ?? t("requestTitle", { target }), { disabled: !s.request || running || m.busy }) +
+    btn("request", m.key, t("request"), s.requestBlocked ?? t(s.reviewer.on ? "requestTitle" : "requestTitlePerson", { target }), { disabled: !s.request || running || m.busy }) +
     btn("integrate", m.key, t("integrate"), can ? t("integrateTitle", { target }) : t("whyDisabled"), { disabled: !can || m.busy, cls: "pri" }) +
     `</div>`;
   const blocked = s.requestBlocked && !running ? `<p class="ig-dim">${esc(s.requestBlocked)}</p>` : "";

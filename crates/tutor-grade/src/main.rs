@@ -26,6 +26,10 @@ fn main() {
 }
 
 fn run() -> i32 {
+    // ADR-0023: the summary of a grading is read on the screen: the IDE says in which language
+    if let Ok(code) = std::env::var(tutor_text::LANG_ENV) {
+        tutor_text::set(tutor_text::Lang::from_ui(&code));
+    }
     let mut dir = PathBuf::from(DEFAULT_COURSE_DIR);
     let mut check = false;
     let mut engine: Option<String> = None;

@@ -76,21 +76,20 @@ impl WorkBinding {
                 title,
                 criteria,
             } => {
-                let mut c: Vec<String> = criteria.iter().take(8).map(|c| format!("  - {c}")).collect();
+                let mut c: Vec<String> = criteria
+                    .iter()
+                    .take(8)
+                    .map(|c| format!("  - {c}"))
+                    .collect();
                 if criteria.len() > 8 {
                     c.push(format!("  - … (+{})", criteria.len() - 8));
                 }
-                format!(
-                    "porta guiada: esta conversa implementa {id} — {title}. Critérios:\n{}",
-                    c.join("\n")
-                )
+                crate::codev_agent::text::door_requirement(id, title, c.join("\n"))
             }
-            WorkBinding::Trivial { reason } => format!(
-                "porta guiada: mudança trivial, sem requisito, só neste pedido — motivo do Co-Dev: {reason}"
-            ),
-            WorkBinding::Issue { key, summary } => format!(
-                "O Co-Dev propõe trabalhar agora em {key}. Aceitas?\n{summary}"
-            ),
+            WorkBinding::Trivial { reason } => crate::codev_agent::text::door_trivial(reason),
+            WorkBinding::Issue { key, summary } => {
+                crate::codev_agent::text::door_issue(key, summary)
+            }
         }
     }
 }
@@ -293,7 +292,7 @@ impl IdeTool {
                 json!({
                     "key": i.key, "title": i.title, "kind": i.kind, "state": i.state, "priority": i.priority,
                     "points": i.points, "sprint": i.sprint, "assignee": i.assignee, "blocked": i.blocked,
-                    "ready": i.ready, "missing": i.missing.iter().take(3).collect::<Vec<_>>(), "deps": i.deps,
+                    "ready": i.ready, "missing": i.missing.iter().take(3).map(|m| m.to_string()).collect::<Vec<_>>(), "deps": i.deps,
                 })
             })
             .collect();

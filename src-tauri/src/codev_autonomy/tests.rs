@@ -339,7 +339,7 @@ fn the_grantor_must_still_have_the_role_when_it_acts() {
         &ana(),
     )
     .unwrap_err();
-    assert!(e.contains("delegar a autonomia"), "{e}");
+    assert!(e.contains("delegating the autonomy"), "{e}");
 }
 
 #[test]
@@ -987,4 +987,179 @@ fn a_projects_pull_request_is_recorded_in_its_project() {
     let top = w.p().display().to_string();
     assert_eq!(st.pr_latest(&w.root, &w.key).unwrap().unwrap().number, 42);
     assert!(st.pr_latest(&top, &w.key).unwrap().is_none());
+}
+
+/* ───── R2 (ADR-0021): what the reviewer finds goes somewhere ───── */
+
+fn with_findings(findings: Value) -> Value {
+    let mut v = all_met();
+    v["findings"] = findings;
+    v
+}
+
+fn high() -> Value {
+    json!({"severity": "high", "kind": "bug", "file": "src/pay.rs", "lines": "1",
+        "issue": "a refused card is not handled", "scenario": "the bank refuses: the cart shows as paid"})
+}
+
+fn medium() -> Value {
+    json!({"severity": "medium", "kind": "test", "file": "src/pay.rs", "lines": "1",
+        "issue": "no test covers a payment of zero"})
+}
+
+fn issue_of(w: &World, key: &str) -> tutor_board::project::Issue {
+    let p = ProjectStore::open(&w.db).unwrap().load(&w.root, 1).unwrap();
+    p.issues.into_iter().find(|i| i.key == key).unwrap()
+}
+
+#[test]
+fn with_follow_the_serious_findings_go_back_and_the_others_open_one_issue_each() {
+    let w = World::new();
+    w.approve();
+    let d = delegate(&w, &["review", "follow", "integrate"]);
+    let v = with_findings(json!([high(), medium()]));
+    let r = rig(&w, Some(vec![verdict_call("v1", v), say("done")]));
+    let before = head(&w);
+    review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished);
+    assert_eq!(
+        events(&w),
+        vec![
+            ev("review", "started", "requested"),
+            ev("review", "stopped", "defects"),
+            ev("follow", "ok", "issues_opened"),
+            ev("follow", "ok", "returned"),
+        ]
+    );
+    assert_eq!(head(&w), before);
+    assert_eq!(issue_of(&w, &w.key).state, "progress");
+    let told = r.told.lock().unwrap().clone();
+    let back = &told.last().unwrap()["returned"];
+    assert_eq!(
+        (back["round"].as_u64(), back["limit"].as_u64()),
+        (Some(1), Some(2))
+    );
+    assert!(back["message"]
+        .as_str()
+        .unwrap()
+        .contains("a refused card is not handled"));
+    let opened = told.iter().find_map(|v| v["opened"][0].as_str()).unwrap();
+    assert!(issue_of(&w, opened).title.contains("payment of zero"));
+    let rows = autonomous_rows(&w, &d);
+    assert!(
+        rows.iter().any(|(c, _)| c.contains("review.return")),
+        "{rows:?}"
+    );
+    // the issue's next prompt has the serious finding, not the other
+    let st = ProjectStore::open(&w.db).unwrap();
+    let p = crate::board::issue_prompt_from(&st, &w.root, w.p(), &w.key, Some("en")).unwrap();
+    assert!(p.text.contains("a refused card is not handled"));
+    assert!(!p.text.contains("payment of zero"));
+    // asked again, nothing is done twice
+    assert!(rv::send_back(&w.db, &w.at(), &w.key, &By::human(None), ReplyLang::En).is_err());
+    let again = rv::open_issues(&w.db, &w.at(), &w.key, &By::human(None)).unwrap();
+    assert!(again.iter().all(|x| !x.created));
+}
+
+#[test]
+fn without_follow_nothing_moves_and_a_branch_that_moved_is_not_returned() {
+    let w = World::new();
+    delegate(&w, &["review"]);
+    let v = with_findings(json!([high()]));
+    let r = rig(&w, Some(vec![verdict_call("v1", v), say("done")]));
+    review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished);
+    assert!(follow_now(&r.rt, &w.at(), &w.key, Trigger::ReviewDone).is_none());
+    assert_eq!(issue_of(&w, &w.key).state, "review");
+    let wt = wt::find(w.p(), &w.wbase, &w.key).unwrap().unwrap().path;
+    std::fs::write(Path::new(&wt).join("src/more.rs"), "// more\n").unwrap();
+    wt::commit(w.p(), &w.wbase, &w.key, "more").unwrap();
+    let e = rv::send_back(&w.db, &w.at(), &w.key, &By::human(None), ReplyLang::En).unwrap_err();
+    assert!(e.contains("moved since the review"), "{e}");
+}
+
+#[test]
+fn findings_that_do_not_block_open_issues_and_the_integration_goes_on() {
+    let w = World::new();
+    w.approve();
+    delegate(&w, &["review", "follow", "integrate"]);
+    let v = with_findings(json!([medium()]));
+    let r = rig(&w, Some(vec![verdict_call("v1", v), say("done")]));
+    review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished);
+    let got = events(&w);
+    assert!(
+        got.contains(&ev("follow", "ok", "issues_opened")),
+        "{got:?}"
+    );
+    assert!(
+        got.contains(&ev("integrate", "ok", "integrated")),
+        "{got:?}"
+    );
+}
+
+/* ───── ADR-0021 R3: with the reviewer off, it waits for a person ───── */
+
+#[test]
+fn with_the_reviewer_off_it_waits_for_a_person_and_goes_on_after_their_review() {
+    let w = World::new();
+    w.approve();
+    delegate(&w, &["review", "follow", "integrate"]);
+    rv::set_reviewer(
+        &w.db,
+        &w.at(),
+        &w.key,
+        rv::Scope::Project,
+        Some(false),
+        "small team",
+        None,
+    )
+    .unwrap();
+    let r = rig(&w, None);
+    let before = head(&w);
+    let step = review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished).unwrap();
+    assert_eq!(
+        (step.outcome.as_str(), step.code.as_str()),
+        ("stopped", "awaiting_person")
+    );
+    // nor does it integrate when the functional approval arrives first
+    let s = integrate_now(&r.rt, &w.at(), &w.key, Trigger::FunctionalApproved).unwrap();
+    assert_eq!(s.code, "awaiting_person");
+    assert_eq!(head(&w), before);
+    let id = w.state().review.unwrap().id;
+    rv::person_review(&w.db, &w.at(), &w.key, id, false, "no test", None).unwrap();
+    let s = integrate_now(&r.rt, &w.at(), &w.key, Trigger::PersonReviewed).unwrap();
+    assert_eq!(s.code, "person_refused");
+    assert_eq!(head(&w), before);
+    rv::person_review(&w.db, &w.at(), &w.key, id, true, "", None).unwrap();
+    let s = integrate_now(&r.rt, &w.at(), &w.key, Trigger::PersonReviewed).unwrap();
+    assert_eq!(s.code, "integrated");
+    assert_ne!(head(&w), before);
+}
+
+#[test]
+fn turning_the_reviewer_on_again_makes_the_same_tips_reviewable() {
+    let w = World::new();
+    w.approve();
+    delegate(&w, &["review"]);
+    let set = |on: bool| {
+        rv::set_reviewer(
+            &w.db,
+            &w.at(),
+            &w.key,
+            rv::Scope::Project,
+            Some(on),
+            "a reason",
+            None,
+        )
+        .unwrap()
+    };
+    set(false);
+    let r = rig(&w, Some(vec![verdict_call("v1", all_met()), say("done")]));
+    let go = || {
+        review_now(&r.rt, &w.at(), &w.key, Trigger::Committed)
+            .unwrap()
+            .code
+    };
+    assert_eq!(go(), "awaiting_person");
+    assert_eq!(go(), "already_reviewed");
+    set(true);
+    assert_eq!(go(), "reviewed");
 }

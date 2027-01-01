@@ -46,7 +46,7 @@ On Linux and Windows, the minimize, maximize and close buttons are on the right.
 | **Co-Dev** | Explain, review, new conversation, model, modes, mission manager |
 | **Project** | Board, architecture, team and harness, commit graph, gitflow, Learning Track |
 | **Pair** | Open, join and end a [PairCode](./paircode) session, request and give control |
-| **Help** | The welcome page, the shortcuts and the version |
+| **Help** | The welcome page and the walkthroughs, the documentation with a search, the tips, the shortcuts, the updates and the version |
 
 ## 2. Activity bar
 

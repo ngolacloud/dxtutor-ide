@@ -35,6 +35,7 @@ The full list, by area. Each line says what the feature does and where you find 
 | Autonomy modes | Manual, Assisted, Plan and Auto | [Composer](./co-dev#choose-the-mode) |
 | Context with `@` | Adds files, symbols, tests, issues, commits, terminals and images | [Composer](./co-dev#ask-for-something) |
 | Commands with `/` | `/plan`, `/spec`, `/reverse`, `/backlog`, `/project`, `/debug`, `/pricing`, `/revert`… | [The commands](./co-dev#the-commands) |
+| Workflow of the agents | Draws the order of the work, by kind of issue, from a request | `/workflow`, [Workflow tab](/reference/actions/workflow) |
 | Team of assistants | Architect, Backend, Database, Frontend, QA, Platform and Tutor, each with its own paths | **Team: Assistants and harness** |
 | Dictation | Transcribes your voice on your machine | [Microphone](./co-dev#dictate-instead-of-typing) |
 | Restore points | Puts the files back as they were | `/revert`, **Mission manager** |
@@ -50,6 +51,8 @@ The full list, by area. Each line says what the feature does and where you find 
 | Model per role | One model to plan, another to code, another to review | **Settings › Models** |
 | Your account | Co-Dev runs on an agent you already have installed. It is experimental | [Multiple agents](./multiple-agents#co-dev-on-your-account) |
 | Organization gateway | Makes every request go through it | [Gateway](./models#your-organization-s-gateway) |
+| Cost and quality of the agents | Tokens, cost, right first time and rework, by agent and model | [Costs tab](/reference/actions/costs) |
+| Cost and performance | Effort, limits per turn and how much of the output is kept, with three profiles | **Settings › Cost and performance** |
 | Quotas and cost | What you have spent and what is left, when the provider says | [Status bar](/reference/actions/quota) |
 
 ## Multiple agents

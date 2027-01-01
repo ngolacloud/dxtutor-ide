@@ -56,9 +56,9 @@ terminais como membros da equipa; a revisão de PRs no CI (`agent review`, H6b),
 
 | Id | O quê | Testes automáticos | Auto-teste na app | e2e | Ao vivo (dono) | Estado |
 |---|---|---|---|---|---|---|
-| R1 | O revisor fino: a lista `findings` verificada, um grave fecha a porta e pára a autonomia, o painel e o PR mostram-na | `cargo test -p tutor-board` (185 na biblioteca), `cargo test -p dxtutor-ide --lib` (556), `ui:test` 2857/2857, `arch:check`; nenhum golden mudou | passo `reviewFindings` PASS (2026-12-31, macOS): o revisor falso esquece a lista e é-lhe devolvida; o bug grave fecha a porta, o painel mostra-o e «Integrate» é recusado no Rust; corrigido, um médio não bloqueia | não se aplica: o painel só existe na app desktop | uma revisão real com o Claude: uma issue com um bug plantado e uma sem ele | em PR (ramo `feat/r1-revisor-fino`) |
-| R2 | Issues e devolução: os graves voltam ao Co-Dev (≤ 2 voltas), os outros viram issues ligadas, sem duplicados | | | | | por fazer |
-| R3 | O interruptor do revisor por projecto e sprint, e a revisão de uma pessoa no lugar dele | | | | | por fazer |
+| R1 | O revisor fino: a lista `findings` verificada, um grave fecha a porta e pára a autonomia, o painel e o PR mostram-na | `cargo test -p tutor-board` (185 na biblioteca), `cargo test -p dxtutor-ide --lib` (556), `ui:test` 2857/2857, `arch:check`; nenhum golden mudou | passo `reviewFindings` PASS (2026-12-31, macOS): o revisor falso esquece a lista e é-lhe devolvida; o bug grave fecha a porta, o painel mostra-o e «Integrate» é recusado no Rust; corrigido, um médio não bloqueia | não se aplica: o painel só existe na app desktop | uma revisão real com o Claude: uma issue com um bug plantado e uma sem ele | feita (#702, 2026-12-31); falta a prova ao vivo |
+| R2 | Issues e devolução: os graves voltam ao Co-Dev (≤ 2 voltas), os outros viram issues ligadas, sem duplicados | `cargo test -p tutor-board` (188 na biblioteca), `-p tutor-agent` (302), `-p dxtutor-ide --lib` (560), `ui:test` 2867/2867, `arch:check`; nenhum golden mudou | passo `reviewFindings` PASS (2026-12-31, macOS): o grave volta ao Co-Dev uma vez e fica no pedido seguinte; o botão do painel abre uma issue para o médio, e pedida outra vez não abre outra | não se aplica ao painel, que só existe na app desktop; `multi-codev` corrido pelas sessões | a volta completa com o Claude: devolver, corrigir, rever outra vez | feita (#709, 2026-12-31); falta a prova ao vivo |
+| R3 | O interruptor do revisor por projecto e sprint, e a revisão de uma pessoa no lugar dele | `cargo test -p tutor-board` (202 na biblioteca), `-p dxtutor-ide --lib` (571), `ui:test` 2882/2882, `arch:check`; nenhum golden mudou | passo `reviewerSwitch` PASS (2026-12-31, macOS): desligar sem motivo é recusado; desligado, nenhum modelo corre e a porta espera; a aprovação dada no painel abre-a; ligado outra vez, deixa de contar | não se aplica: o painel só existe na app desktop | não se aplica: não precisa de conta, crédito nem hardware | em revisão (ramo `feat/r3-interruptor-do-revisor`) |
 | R4 | O orquestrador da sprint, o commit delegado, o orçamento e um limite de acções por hora que sirva 8 Co-Devs (hoje 6 por projecto) | | | | uma sprint pequena com 2 Co-Devs e um orçamento | por fazer |
 | R5 | Mensagens entre Co-Devs e sub-agentes que correm testes na sandbox | | | | | por fazer |
 | R6 | O PR que o Co-Dev abriu: CI e comentários, com a correcção proposta | | | | um PR real com o CI a falhar | por fazer |
@@ -74,11 +74,42 @@ terminais como membros da equipa; a revisão de PRs no CI (`agent review`, H6b),
 - **Gasta mais:** o esforço do revisor passou de médio a alto e o limite de 24 para 40 passos, porque tem de ler quem chama o
   código mudado. Quanto custa mede-se na prova ao vivo.
 
+## O que a R2 decide
+
+- **Uma acção delegável nova, `follow`,** e dois botões para uma pessoa. As delegações que já existem não a ganham.
+- **Uma volta é uma revisão:** a mesma revisão não devolve duas vezes, e só devolve com o ramo onde foi revisto. À terceira
+  a issue fica bloqueada; quem a desbloqueia recomeça a conta.
+- **O mesmo achado reconhece-se pelo tipo, pelo ficheiro e pelas palavras,** não pelas linhas, que mudam com a correcção. Um
+  modelo não se repete à letra: com 60% das palavras em comum (e pelo menos 4) é o mesmo. O risco é juntar dois achados
+  parecidos; o painel diz a issue de cada um.
+- **As issues abertas não estão Ready** nem têm critérios: uma pessoa decide se valem o trabalho.
+- **Os achados de segurança do revisor seguem o mesmo caminho.** Os da análise automática (S4) não: ou se corrigem, ou uma
+  pessoa aceita o risco.
+- **Limites que ficam:** a volta autónoma precisa da sessão da issue aberta na janela, e depois da correcção espera pelo
+  commit de uma pessoa, até à R4 delegar o commit. Um critério não cumprido, sem achado grave, continua a parar.
+
+## O que a R3 decide
+
+- **A escolha da sprint ganha à do projecto,** nos dois sentidos: um projecto sem revisor pode ligá-lo numa sprint. Sem
+  escolha, está ligado.
+- **Com pessoas no `team.json`,** liga e desliga um Product Owner ou um Tech Lead, com motivo para desligar; quem revê é um
+  Developer, Tech Lead ou Arquitecto, nunca o responsável da issue. Sem pessoas, é quem está ao teclado, como no resto.
+- **A pessoa revê um commit, não uma issue:** as verificações correm na mesma, e a revisão dela cai com uma ponta ou um
+  critério que mude, como a do revisor.
+- **Uma revisão só conta para o modo em que foi pedida.** Mudar o interruptor depois obriga a pedi-la outra vez: um veredicto
+  do modelo não vale por uma pessoa, nem o contrário.
+- **A autonomia espera.** Não desliga o revisor nem revê no lugar de alguém; depois da aprovação da pessoa, segue pela porta.
+- **Limites que ficam:** a escolha é desta máquina e não vai no `.dxtutor/board.json`; uma alteração não aprovada não volta
+  sozinha ao Co-Dev; e o autor dos commits não se compara com quem revê, só o responsável da issue.
+
 ## Validação ao vivo (dono)
 
 - [ ] **R1** (gasta crédito): numa issue com um bug plantado que os testes não apanham, pedir a revisão. O revisor deve
   apontar o ficheiro e as linhas, com um cenário verdadeiro, e «Integrate» fica desligado. Numa issue igual sem o bug, nenhum
   achado grave. Escrever a data, o modelo, os tokens e os falsos positivos.
+
+- [ ] **R2** (gasta crédito): na mesma issue, «Return to the Co-Dev» com a sessão aberta. O Co-Dev deve corrigir o bug com um
+  teste e acabar a issue; a revisão seguinte não o encontra. Escrever a data, o modelo e os tokens.
 
 ## Riscos
 

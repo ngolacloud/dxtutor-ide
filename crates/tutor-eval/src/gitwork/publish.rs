@@ -46,7 +46,7 @@ fn check_branch(root: &Path, branch: &str) -> Result<(), String> {
         || branch.contains(':')
         || git(root, &["check-ref-format", "--branch", branch]).is_err()
     {
-        return Err(format!("not a branch name: {branch:?}"));
+        return Err(crate::gitwork::text::bad_branch(format_args!("{branch:?}")));
     }
     Ok(())
 }
@@ -55,7 +55,7 @@ fn check_sha(sha: &str) -> Result<(), String> {
     if sha.len() == 40 && sha.chars().all(|c| c.is_ascii_hexdigit()) {
         Ok(())
     } else {
-        Err(format!("not a full commit hash: {sha:?}"))
+        Err(crate::gitwork::text::bad_full_hash(format_args!("{sha:?}")))
     }
 }
 
@@ -69,7 +69,7 @@ pub fn remote_for(root: &Path, target: &str) -> Result<String, String> {
         .map(str::to_string)
         .collect();
     if remotes.is_empty() {
-        return Err("this repository has no remote to push to".into());
+        return Err(crate::gitwork::text::no_remote_push());
     }
     if let Some(r) = trimmed(
         root,
@@ -85,10 +85,7 @@ pub fn remote_for(root: &Path, target: &str) -> Result<String, String> {
     if remotes.len() == 1 {
         return Ok(remotes[0].clone());
     }
-    Err(format!(
-        "{target} tracks no remote and there is no origin among {}: set the upstream of {target}",
-        remotes.join(", ")
-    ))
+    Err(crate::gitwork::text::no_origin(target, remotes.join(", ")))
 }
 
 fn net_env() -> Vec<(&'static str, String)> {
@@ -160,34 +157,28 @@ pub fn plan(
     check_branch(root, branch)?;
     check_sha(head)?;
     if branch == target.trim() {
-        return Err(format!(
-            "{branch} is the default branch (the project folder's): dxtutor only pushes issue branches"
-        ));
+        return Err(crate::gitwork::text::default_of_folder(branch));
     }
     if NEVER.contains(&branch) {
-        return Err(format!("dxtutor never pushes {branch}"));
+        return Err(crate::gitwork::text::never_pushes(branch));
     }
     let remote = remote_for(root, target)?;
     let url = trimmed(root, &["remote", "get-url", "--push", "--", &remote])
-        .ok_or_else(|| format!("the remote {remote} has no URL"))?;
+        .ok_or_else(|| crate::gitwork::text::remote_no_url(&remote))?;
     if remote_default(root, &remote)?.as_deref() == Some(branch) {
-        return Err(format!(
-            "{branch} is the default branch of {remote}: dxtutor only pushes issue branches"
-        ));
+        return Err(crate::gitwork::text::default_of_remote(branch, &remote));
     }
     let now = remote_head(root, &remote, branch)?;
     if let Some(sha) = &now {
         if !ours(&url, branch) {
-            return Err(format!(
-                "{remote} already has {branch} and dxtutor did not create it: push it yourself, or use another branch"
-            ));
+            return Err(crate::gitwork::text::remote_has_branch(&remote, branch));
         }
         if sha != head {
             let known = trimmed(root, &["cat-file", "-t", sha]).as_deref() == Some("commit");
             let ff = known && git(root, &["merge-base", "--is-ancestor", sha, head]).is_ok();
             if !ff {
-                return Err(format!(
-                    "{remote}/{branch} is at {sha}, which {head} does not follow: dxtutor never force-pushes"
+                return Err(crate::gitwork::text::remote_not_followed(
+                    &remote, branch, sha, head,
                 ));
             }
         }
@@ -208,24 +199,21 @@ pub fn plan(
 pub fn push(root: &Path, p: &PushPlan, expected: &str) -> Result<(), String> {
     let command = push_command(root, &p.remote, &p.head, &p.branch);
     if command != expected.trim() || command != p.command {
-        return Err(format!(
-            "the push changed since it was approved: it is now\n{command}"
-        ));
+        return Err(crate::gitwork::text::push_changed(&command));
     }
     check_sha(&p.head)?;
     let refspec = format!("{}:refs/heads/{}", p.head, p.branch);
     if refspec.starts_with('+') || p.branch.starts_with('+') {
-        return Err("dxtutor never force-pushes".into());
+        return Err(crate::gitwork::text::never_forces());
     }
     net(root, &["push", "--porcelain", "--", &p.remote, &refspec])?;
     let landed = remote_head(root, &p.remote, &p.branch)?;
     if landed.as_deref() != Some(p.head.as_str()) {
-        return Err(format!(
-            "{}/{} is at {} after the push, not {}",
-            p.remote,
-            p.branch,
+        return Err(crate::gitwork::text::at_after_push(
+            &p.remote,
+            &p.branch,
             landed.unwrap_or_else(|| "nothing".into()),
-            p.head
+            &p.head,
         ));
     }
     Ok(())

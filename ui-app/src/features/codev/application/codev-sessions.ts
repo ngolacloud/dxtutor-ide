@@ -339,8 +339,18 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
     return done;
   }
 
+  /** `/workflow`: like `/debug`. */
+  function workflow(q: string): Promise<boolean> {
+    const slot = selected.chat.issueKey() ? newSlot() : selected;
+    select(slot);
+    const done = slot.chat.workflow(q);
+    changed();
+    return done;
+  }
+
   return {
     backlog,
+    workflow,
     debug,
     investigate,
     pricing,
@@ -376,6 +386,17 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
       const s = slots.find((x) => x.chat.sessionId() === session);
       if (s) select(s);
       return !!s;
+    },
+    /** ADR-0021 R2: uma mensagem do dxtutor para a sessão `session` (a revisão devolveu-lhe a issue): entra no turno a
+     *  meio, ou começa um. `false`: não é uma destas, ou corre um turno que não a pode receber. */
+    async tell(session: string, message: string): Promise<boolean> {
+      const s = slots.find((x) => x.chat.sessionId() === session);
+      if (!s) return false;
+      if (await s.chat.interject(message)) return true;
+      if (s.view.running() || s.chat.sessionId() !== session) return false;
+      void s.chat.send(message);
+      changed();
+      return true;
     },
     has: (session: string): boolean => slots.some((x) => x.chat.sessionId() === session),
     close,

@@ -819,6 +819,28 @@ fn the_pricing_tool_enters_only_pricing_sessions_of_toolset_23() {
 }
 
 #[test]
+fn only_a_workflow_conversation_gets_its_tool() {
+    let spec = StartSpec {
+        workflow: true,
+        ..Default::default()
+    };
+    assert_eq!(session_scopes(&spec), [session::SCOPE_WORKFLOW]);
+    let tool = |v: u32, scopes: &[&str]| -> Option<String> {
+        let meta: SessionMeta = serde_json::from_value(serde_json::json!({
+            "id": "s", "root": "/p", "model": "m", "effort": "high", "system": [],
+            "test_cmd": null, "lint_cmd": null, "compaction": true, "created": 1,
+            "toolset": v, "scopes": scopes,
+        }))
+        .unwrap();
+        session_workflow_tool(&meta, None, None).map(|t| t.name().to_string())
+    };
+    assert_eq!(tool(27, &["workflow"]).as_deref(), Some("workflow_propose"));
+    assert_eq!(tool(27, &["pricing"]), None);
+    // an old session has every scope, but never had this tool
+    assert_eq!(tool(8, &[]), None);
+}
+
+#[test]
 fn backlog_tools_enter_only_backlog_sessions_of_toolset_11() {
     struct T(&'static str);
     impl Tool for T {
@@ -1355,7 +1377,7 @@ fn toolset_26_starts_the_issue_codev_picked_only_with_the_persons_yes_and_works_
     let k = p.issues[0].key.clone();
     // not Ready but for the person's yes (no story, no scope): refused, with what it lacks
     assert!(
-        matches!(gate(&start_call(&k)), Verdict::Deny { reason } if reason.contains("not Ready") && reason.contains("âmbito"))
+        matches!(gate(&start_call(&k)), Verdict::Deny { reason } if reason.contains("not Ready") && reason.contains("file scope"))
     );
     st.apply(
         &root,
@@ -1368,7 +1390,7 @@ fn toolset_26_starts_the_issue_codev_picked_only_with_the_persons_yes_and_works_
     match gate(&start_call(&k)) {
         Verdict::Ask { reason, .. } => assert!(
             reason.contains(&format!("{k} — Ping a host"))
-                && reason.contains("Aceitas?")
+                && reason.contains("Do you accept?")
                 && reason.contains("Dado um host"),
             "{reason}"
         ),
@@ -1382,7 +1404,7 @@ fn toolset_26_starts_the_issue_codev_picked_only_with_the_persons_yes_and_works_
     };
     match gate(&next_call) {
         Verdict::Ask { reason, .. } => assert!(
-            reason.contains(&format!("{k} — Ping a host")) && reason.contains("Aceitas?"),
+            reason.contains(&format!("{k} — Ping a host")) && reason.contains("Do you accept?"),
             "{reason}"
         ),
         v => panic!("{v:?}"),
@@ -1703,6 +1725,7 @@ fn extensions_status_trust_and_slash_commands() {
             ("reverse", true),
             ("debug", true),
             ("pricing", true),
+            ("workflow", true),
             ("project", true),
             ("compact", true)
         ]
@@ -1862,7 +1885,7 @@ for line in sys.stdin:
         "{notices:?}"
     );
     assert!(
-        notices.iter().any(|n| n.contains("precisa de «pr»")),
+        notices.iter().any(|n| n.contains("needs \"pr\"")),
         "{notices:?}"
     );
     assert!(
@@ -2558,7 +2581,7 @@ fn a_question_blocks_the_issue_and_suggestions_wait_in_the_inbox() {
     let issue = p.issues.iter().find(|i| i.key == "DX-1").unwrap();
     assert_eq!(
         issue.blocked.as_deref(),
-        Some("dúvida: Paginação por cursor ou por página?")
+        Some("question: Paginação por cursor ou por página?")
     );
     assert_eq!(p.inbox.len(), 1);
     assert_eq!(p.inbox[0].title, "Renomear Parser::go");
@@ -2645,7 +2668,7 @@ fn an_issue_that_is_not_ready_gives_no_request_and_a_ready_one_brings_its_criter
         notes
             .borrow()
             .iter()
-            .any(|n| n.contains("DX-1 is not Ready yet") && n.contains("âmbito")),
+            .any(|n| n.contains("DX-1 is not Ready yet") && n.contains("file scope")),
         "{:?}",
         notes.borrow()
     );
@@ -2730,7 +2753,7 @@ fn a_session_in_a_project_works_on_that_projects_issue_not_the_roots_of_the_same
     settle_flow(&s, &[], &|_| {});
     let one = |board: &str| st.load(board, 2).unwrap().issues[0].clone();
     assert_eq!(one(&web).state, "progress");
-    assert_eq!(one(&web).blocked.as_deref(), Some("dúvida: Qual?"));
+    assert_eq!(one(&web).blocked.as_deref(), Some("question: Qual?"));
     assert_eq!(one(&root).state, "todo");
     assert_eq!(one(&root).blocked, None);
     assert_eq!(st.audit(&web, Some("DX-1")).unwrap().len(), 1);
@@ -2963,7 +2986,7 @@ fn starting_codev_is_the_normal_move_and_a_refusal_blocks_the_request() {
         notes
             .borrow()
             .iter()
-            .any(|n| n.contains("DX-1 did not move to In progress") && n.contains("limite de WIP")),
+            .any(|n| n.contains("DX-1 did not move to In progress") && n.contains("the WIP limit")),
         "{:?}",
         notes.borrow()
     );
@@ -3007,7 +3030,10 @@ fn a_full_review_column_keeps_the_finished_issue_in_progress_and_says_why() {
         .find(|e| e.event == "finish")
         .unwrap();
     assert_eq!(finish.outcome.as_deref(), Some("held"));
-    assert!(finish.reason.unwrap().contains("limite de WIP de «review»"));
+    assert!(finish
+        .reason
+        .unwrap()
+        .contains("the WIP limit of \"review\""));
     assert!(evs.borrow().iter().any(
         |e| matches!(e, AgentEvent::Notice { text } if text.contains("did not move to Review"))
     ));
@@ -3380,7 +3406,7 @@ fn rules_and_adrs_need_the_architect_and_never_pass_alone() {
         d.path(),
         d.path(),
     ) {
-        Verdict::Deny { reason } => assert!(reason.contains("Arquitecto"), "{reason}"),
+        Verdict::Deny { reason } => assert!(reason.contains("for the Architect"), "{reason}"),
         v => panic!("{v:?}"),
     }
     std::process::Command::new("git")
@@ -3496,7 +3522,7 @@ fn a_change_that_breaks_the_rules_asks_in_red_and_only_the_architects_override_l
     // the override: only the architect, only with an accepted ADR
     assert!(override_violation(&id, "c1", "ADR-0007")
         .unwrap_err()
-        .contains("Arquitecto"));
+        .contains("for the Architect"));
     git(&["config", "user.email", "ana@x.pt"]);
     assert!(override_violation(&id, "c1", "ADR-0007")
         .unwrap_err()
@@ -3928,6 +3954,75 @@ fn a_model_that_ends_its_turn_without_a_word_gets_one_more_go_with_a_note() {
     assert!(text.contains("Fiz o teste do PING-3."), "{text}");
     assert!(!text.contains("sem resposta escrita"), "{text}");
     close(&id);
+}
+
+/// Settings › Cost and performance: the limit per turn stops the turn before the next request would pass it.
+#[test]
+fn the_persons_limit_per_turn_stops_it_before_the_next_request() {
+    // $0.20 a request at Opus 5.6's price (the model's name gives the price, whoever serves it)
+    let reads = concat!(
+        r#"{"model":"claude-opus-5-6","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"glob","arguments":{"pattern":"*.rs"}}}]},"done":true,"done_reason":"stop","prompt_eval_count":40000,"eval_count":1}"#,
+        "\n"
+    );
+    let price = tutor_agent::cost::request_cost_usd(
+        "claude-opus-5-6",
+        &tutor_agent::provider::Usage {
+            input_tokens: 40_000,
+            output_tokens: 1,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let ran = |turn_usd: Option<f64>| {
+        let (url, server) = serve_chat(vec![reads, reads, reads, reads]);
+        let (proj, base) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let spec = StartSpec {
+            root: proj.path().display().to_string(),
+            sessions_base: Some(base.path().to_path_buf()),
+            provider: Some("ollama".into()),
+            model: Some("claude-opus-5-6".into()),
+            ollama_host: Some(url),
+            tuning: tutor_agent::session::Tuning {
+                turn_usd,
+                max_requests: Some(5),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let id = start(spec, &key("sk"), None).unwrap();
+        let mut notices = vec![];
+        let _ = send(
+            &id,
+            Some("procura".into()),
+            None,
+            &mut |e| {
+                if let AgentEvent::Notice { text } = e {
+                    notices.push(text);
+                }
+            },
+            &mut |_| {},
+        );
+        close(&id);
+        (notices, server)
+    };
+    let (notices, server) = ran(Some(price * 2.5));
+    assert!(
+        notices
+            .iter()
+            .any(|n| n.contains("stopped before") || n.contains("parei antes")),
+        "{notices:?}"
+    );
+    drop(server); // two requests were enough: the server still waits for the others
+    let (notices, server) = ran(None);
+    assert!(
+        !notices.iter().any(|n| n.contains("stopped before")),
+        "{notices:?}"
+    );
+    assert_eq!(
+        server.join().unwrap().len(),
+        4,
+        "without a limit it goes on"
+    );
 }
 
 /// One NDJSON answer of Ollama that calls `todo_write` with a task in `status`.
@@ -4571,9 +4666,7 @@ fn a_budget_that_cannot_be_kept_does_not_start() {
     );
     // a fallback without a price counts at the session's price, never as nothing
     let s = session("claude", "claude-opus-5-6");
-    let u = tutor_agent::provider::Usage {
-        output_tokens: 1_000_000,
-        ..Default::default()
-    };
-    assert_eq!(turn_cost(&s, Some("claude-novo"), &u), Some(20.0));
+    assert_eq!(priced_model(&s, Some("claude-novo")), "claude-opus-5-6");
+    assert_eq!(priced_model(&s, Some("claude-opus-4-8")), "claude-opus-4-8");
+    assert_eq!(priced_model(&s, None), "claude-opus-5-6");
 }

@@ -460,7 +460,7 @@ describe("the Project markup", () => {
     const snap = raw();
     const issues = snap.issues as Array<Record<string, unknown>>;
     issues[0].scope = ["src/**"];
-    issues[2].missing = ["âmbito de ficheiros", "aprovação humana (Ready)"];
+    issues[2].missing = [{ code: "scope", text: "âmbito de ficheiros" }, { code: "approval", text: "aprovação humana (Ready)" }];
     const prompt = { text: "# Papel\nÉs o Co-Dev deste projecto.", lang: "pt", source: "builtin", version: "abc123", tokens: 42 };
     const issuePrompt = vi.fn(async () => prompt);
     const workWith = vi.fn();

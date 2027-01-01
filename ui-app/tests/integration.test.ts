@@ -337,6 +337,10 @@ function harness(over: Partial<ReviewGateway> = {}, approved = true) {
     acceptRisk: vi.fn(async () => ({ id: 9, key: "k", label: "l", reason: "r", actor: "Rita", at: 1, expires: Date.UTC(2026, 11, 31) })),
     revokeRisk: vi.fn(async () => true),
     integrate: vi.fn(async () => ({ key: "DX-2", target: "main", commit: "c".repeat(40), snapshot: 5, state: "done", session: "S2", worktreeRemoved: false, worktreeKept: [] })),
+    sendBack: vi.fn(async () => ({ key: "DX-2", round: 1, limit: 2, blocked: false, session: "S2", message: "fix it" })),
+    setReviewer: vi.fn(async () => ({ on: false, project: null, sprint: null })),
+    personReview: vi.fn(async () => ({ by: "Ana", at: 1, approved: true, note: "" })),
+    openIssues: vi.fn(async () => [{ finding: "test src/pay.rs:1", key: "DX-9", created: true }]),
     onEvent: vi.fn(async (f) => {
       listeners.push(f);
       return () => undefined;
@@ -354,6 +358,8 @@ function harness(over: Partial<ReviewGateway> = {}, approved = true) {
     detectedTest: () => "cargo test",
     setChecks: vi.fn(async () => undefined),
     closeSession: vi.fn(() => true),
+    tellSession: vi.fn(async () => true),
+    workOn: vi.fn(async () => undefined),
     projectChanged: vi.fn(),
     notify: (m) => notes.push(m),
     copy: (k: IntegrationKey, p) => t(k, p),
@@ -562,5 +568,142 @@ describe("the Project's issue panel", () => {
     expect(withBranch).toContain('data-action="pj-integration"');
     expect(withBranch).toContain("Branch feature/sh-1-cart");
     expect(renderProject(st(project(null)), NOW)).not.toContain('data-action="pj-integration"');
+  });
+});
+
+describe("R2 (ADR-0021): where the findings go", () => {
+  const follow = (over: Record<string, unknown> = {}) => ({ rounds: 0, limit: 2, serious: 1, returned: false, others: [["test src/pay.rs:1", null], ["design src/pay.rs:9", "DX-7"]], ...over });
+  const show = (followUp: unknown): HTMLElement => {
+    document.body.innerHTML = renderPanel(t, { key: "DX-2", state: state({ followUp }), error: null, stage: null, busy: false, detected: null });
+    return document.body;
+  };
+
+  it("offers to return the serious ones, says the round, and to open only the issues that are missing", () => {
+    const el = show(follow());
+    const back = el.querySelector('[data-action="integration:return"]')!;
+    expect(back.getAttribute("title")).toContain("round 1 of 2");
+    expect(el.querySelector('[data-action="integration:issues"]')!.textContent).toBe("Open 1 issue(s)");
+    expect(el.textContent).toContain("Issues of the findings: DX-7");
+    // the last round is used: the button says that it blocks
+    expect(show(follow({ rounds: 2 })).querySelector('[data-action="integration:return"]')!.getAttribute("title")).toContain("blocked");
+  });
+
+  it("already returned, or an answer that does not say: no button", () => {
+    expect(show(follow({ returned: true, rounds: 1 })).querySelector('[data-action="integration:return"]')).toBeNull();
+    expect(show(follow({ returned: undefined })).querySelector('[data-action="integration:return"]')).toBeNull();
+    expect(show(null).querySelector(".ig-follow")).toBeNull();
+  });
+
+  it("the open session gets the findings; without one the issue starts again; blocked, neither", async () => {
+    const h = harness();
+    await h.svc.sendBack("DX-2");
+    expect(h.deps.tellSession).toHaveBeenCalledWith("S2", "fix it");
+    expect(h.deps.workOn).not.toHaveBeenCalled();
+    const none = harness({ sendBack: vi.fn(async () => ({ key: "DX-2", round: 1, limit: 2, blocked: false, session: null, message: "fix it" })) });
+    await none.svc.sendBack("DX-2");
+    expect(none.deps.workOn).toHaveBeenCalledWith("DX-2");
+    const stop = harness({ sendBack: vi.fn(async () => ({ key: "DX-2", round: 3, limit: 2, blocked: true, session: "S2", message: null })) });
+    await stop.svc.sendBack("DX-2");
+    expect(stop.deps.tellSession).not.toHaveBeenCalled();
+    expect(stop.deps.workOn).not.toHaveBeenCalled();
+    expect(stop.notes.join()).toContain("DX-2 is blocked");
+  });
+
+  it("says which issues it opened", async () => {
+    const h = harness();
+    await h.svc.openIssues("DX-2");
+    expect(h.notes).toContain("Opened DX-9.");
+    expect(h.deps.projectChanged).toHaveBeenCalled();
+  });
+});
+
+describe("ADR-0021 R3: the reviewer's switch, and a person's review", () => {
+  const off = { on: false, by: "Rita", at: Date.UTC(2026, 11, 31), reason: "small team" };
+  const waiting = (over: Record<string, unknown> = {}) =>
+    state({
+      reviewer: { on: false, project: off, sprint: { id: "S1", name: "Sprint 1", own: null } },
+      review: review({ state: "awaiting_person", verdict: null, reviewer: null }),
+      gate: { checks: ok(["tests"]), reviewer: no("awaiting_person"), functional: ok(["Rita"]), ok: false },
+      integrate: null,
+      ...over,
+    });
+  const paint = (s: ReviewState) => {
+    document.body.innerHTML = renderPanel(t, { key: "DX-2", state: s, error: null, stage: null, busy: false, detected: null });
+    return document.querySelector(".ig-cond[data-cond=reviewer]")!;
+  };
+  const buttons = (e: Element) => [...e.querySelectorAll("[data-action='integration:reviewer']")].map((b) => b.getAttribute("data-on"));
+
+  it("an answer without the switch is a reviewer that is on, and a person's review is read as it is", () => {
+    expect(state().reviewer).toEqual({ on: true, project: null, sprint: null });
+    expect(state({ review: review({ person: { by: "Rui", at: 3, approved: "yes", note: "" } }) }).review!.person!.approved).toBe(false);
+  });
+
+  it("says who turned it off and why, and offers the project's and the sprint's switches", () => {
+    const on = paint(state());
+    expect(on.querySelector("h3")!.textContent).toContain("The Co-Dev reviewer confirms");
+    expect(buttons(on)).toEqual(["DX-2|project:off"]);
+    expect(on.querySelector("[data-action='integration:person-approve']")).toBeNull();
+    const c = paint(waiting());
+    expect(c.querySelector("h3")!.textContent).toContain("A person reviews the change");
+    expect(c.textContent).toContain("turned off by Rita on 2026-12-31: small team");
+    expect(buttons(c)).toEqual(["DX-2|project:on", "DX-2|sprint:on"]);
+    const own = paint(waiting({ reviewer: { on: true, project: off, sprint: { id: "S1", name: "Sprint 1", own: { ...off, on: true } } } }));
+    expect(buttons(own)).toEqual(["DX-2|project:on", "DX-2|sprint:off", "DX-2|sprint:follow"]);
+  });
+
+  it("a person reviews the exact change against the criteria; the refusal says who and why", () => {
+    const c = paint(waiting());
+    expect(c.textContent).toContain("git diff bbbbbbbb cccccccc");
+    expect([...c.querySelectorAll(".ig-criteria li")]).toHaveLength(2);
+    expect(c.querySelector("[data-action='integration:person-approve']")).not.toBeNull();
+    const said = paint(waiting({ gate: { checks: ok(["tests"]), reviewer: no("person_refused", ["Rui", "no <test>"]), functional: ok(["Rita"]), ok: false } }));
+    expect(said.querySelector(".ig-why")!.textContent).toBe("Rui reviewed the change and did not approve it: no <test>. Fix it on the branch and review again.");
+    // failed checks, or a review that does not count any more: nothing to approve
+    const failed = paint(waiting({ gate: { checks: no("failed", ["tests"]), reviewer: no("awaiting_person"), functional: ok(["Rita"]), ok: false } }));
+    expect(failed.querySelector("[data-action='integration:person-approve']")).toBeNull();
+    expect(paint(waiting({ gate: { checks: ok(["tests"]), reviewer: no("turned_on"), functional: ok(["Rita"]), ok: false } })).querySelector("[data-action='integration:person-approve']")).toBeNull();
+  });
+
+  it("turning it off asks for a reason; refused in the dialog, nothing changes and it is audited", async () => {
+    const h = harness();
+    await h.svc.open("DX-2@apps/web");
+    await h.svc.setReviewer("DX-2@apps/web", "project", false);
+    expect(h.deps.approve).toHaveBeenCalledWith(expect.objectContaining({ title: "Turn the Co-Dev reviewer off: a person reviews in its place", reasonRequired: true }));
+    expect(h.gateway.setReviewer).toHaveBeenCalledWith("/p", "DX-2", "project", false, "offline CI, accepted", 42, "apps/web");
+    // the issue is in no sprint: there is nothing to switch
+    await h.svc.setReviewer("DX-2@apps/web", "sprint", false);
+    expect(h.gateway.setReviewer).toHaveBeenCalledTimes(1);
+    const r = harness({}, false);
+    r.set(waiting());
+    await r.svc.open("DX-2");
+    await r.svc.setReviewer("DX-2", "sprint", null);
+    expect(r.gateway.setReviewer).not.toHaveBeenCalled();
+    expect(r.deps.audit).toHaveBeenCalledWith("/p", expect.objectContaining({ action: "review.reviewer", approved: false }));
+  });
+
+  it("a person's review goes with the review the panel shows; with nothing waiting, nothing is asked", async () => {
+    const h = harness();
+    await h.svc.open("DX-2");
+    await h.svc.personReview("DX-2", true);
+    expect(h.deps.approve).not.toHaveBeenCalled();
+    h.set(waiting());
+    await h.svc.refresh("DX-2");
+    await h.svc.personReview("DX-2", false);
+    expect(h.deps.approve).toHaveBeenLastCalledWith(expect.objectContaining({ command: `git diff ${"b".repeat(40)} ${"c".repeat(40)}`, reasonRequired: true }));
+    expect(h.gateway.personReview).toHaveBeenLastCalledWith("/p", "DX-2", 7, false, "offline CI, accepted", 42);
+    await h.svc.personReview("DX-2", true);
+    expect(h.gateway.personReview).toHaveBeenLastCalledWith("/p", "DX-2", 7, true, "offline CI, accepted", 42);
+  });
+
+  it("with the reviewer off, asking for a review does not ask which model reviews", async () => {
+    const h = harness();
+    const ready = vi.fn(async () => false);
+    h.deps.reviewerReady = ready;
+    h.set(waiting());
+    await h.svc.open("DX-2");
+    await h.svc.request("DX-2");
+    expect(ready).not.toHaveBeenCalled();
+    expect(h.gateway.request).toHaveBeenCalled();
+    expect(h.deps.approve).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Review DX-2: merge onto main and run the checks, for a person to review" }));
   });
 });

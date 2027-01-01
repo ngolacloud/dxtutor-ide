@@ -86,7 +86,7 @@ export interface Services {
   infra: Pick<typeof Infra, "ENVS" | "needRt" | "infraDraw" | "projectContext" | "infraRunChanged">;
   /** o merge publicado (a porta desktop), o discard e as cores das faixas (features/scm.ts): a ponte do scm, que avalia antes (U7p3) */
   /** U7p16a: o `changes` junta-se-lhes — a ponte do Code review avalia ANTES do scm */
-  scm: Pick<typeof Scm, "gitMerge" | "discard" | "LANE" | "changes" | "checkout" | "gfFinish" | "openGraph">;
+  scm: Pick<typeof Scm, "gitMerge" | "discard" | "LANE" | "changes" | "checkout" | "gfFinish" | "finishFlow" | "openGraph">;
   /** os problemas (features/diagnostics.ts, com o painel real por cima no desktop): o editor, o workspace e os geradores (U7p6) */
   diagnostics: Pick<typeof Diagnostics, "diagnostics" | "drawProblems" | "has">;
   /** o atalho «a tecla é da shell» do terminal real (o painel, só no desktop): os atalhos globais (U7p6) */
@@ -153,7 +153,7 @@ export interface Services {
    *  modelo com que o revisor corre, e fechar a sessão de uma issue integrada (as reservas e a worktree saem pelas
    *  regras da fase 3) */
   /** `ready`: ADR-0010 C2, o Revisor escolhido está pronto ou a pessoa disse quem revê (`false`: nada começa) */
-  codevReview: { ready(): Promise<boolean>; reviewer(): { provider: string; model: string; account?: string }; closeSession(session: string): boolean };
+  codevReview: { ready(): Promise<boolean>; reviewer(): { provider: string; model: string; account?: string }; closeSession(session: string): boolean; tellSession(session: string, message: string): Promise<boolean> };
   /** Multi Co-Dev (fase 4): o painel «Rever e integrar» de uma issue (features/integration, que avalia depois da faixa
    *  «Co-Devs» e do Project, que o abrem no acto) */
   integration: {
@@ -163,6 +163,12 @@ export interface Services {
     clearStop(ref: string): void;
     onChange(f: () => void): () => unknown;
   };
+  /** a janela da app (features/titlebar, só na app desktop): fecha-a depois de o Auto Save gravar */
+  frame: { close(): Promise<void> };
+  /** o custo e a qualidade dos agentes (features/costs), das Definições */
+  costs: { open(): void };
+  /** o workflow que os agentes seguem (features/workflow) */
+  workflow: { open(): void };
   /** os agentes externos (features/agents): as CLIs de outros a correr em terminais do dxtutor */
   agents: {
     runs: () => import("../features/agents/domain/agents").AgentRun[];

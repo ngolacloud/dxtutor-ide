@@ -140,11 +140,7 @@ pub fn override_violation(id: &str, call: &str, adr: &str) -> Result<(), String>
         .cloned()
         .ok_or_else(|| text::no_violation_waiting(call))?;
     let root = s.project_root.clone();
-    crate::roles::require(
-        &root,
-        &["architect"],
-        "aprovar um desvio às regras do arquitecto",
-    )?;
+    crate::roles::require(&root, &["architect"], &crate::board::text::act_deviation())?;
     let adr = adr.trim();
     if adr.is_empty() || !tutor_agent::conformance::adr_accepted(&root, adr) {
         return Err(text::adr_not_accepted(adr));

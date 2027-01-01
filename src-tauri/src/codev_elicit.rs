@@ -93,7 +93,7 @@ pub fn reply(id: &str, action: &str, content: Option<&Value>) -> Result<Option<D
         "accept" => Answer::Accept(elicit::validate(&o.req, content.unwrap_or(&Value::Null))?),
         "decline" => Answer::Decline,
         "cancel" => Answer::Cancel,
-        other => return Err(format!("unknown action {other}")),
+        other => return Err(crate::agents::text::unknown_action(other)),
     };
     let fields = match &answer {
         Answer::Accept(c) => c.keys().cloned().collect(),

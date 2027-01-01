@@ -198,16 +198,16 @@ pub fn trace_python(code: &str) -> Result<ExecutionTrace> {
     let dir = tempfile::Builder::new()
         .prefix("dxtutor-trace-")
         .tempdir()
-        .context("criar directório temporário do traçado")?;
+        .context(crate::text::no_temp_folder())?;
     let root = dir.path();
 
     // O ficheiro do aluno: o harness compila-o com este caminho, logo os frames
     // do aluno ficam identificáveis por `co_filename`.
     let student_path = root.join("student.py");
-    std::fs::write(&student_path, code).context("escrever o código do aluno")?;
+    std::fs::write(&student_path, code).context(crate::text::student_code())?;
 
     let harness_path = root.join("trace_harness.py");
-    std::fs::write(&harness_path, HARNESS).context("escrever o harness de traçado")?;
+    std::fs::write(&harness_path, HARNESS).context(crate::text::trace_harness())?;
 
     let mut cmd = Command::new("python3");
     cmd.current_dir(root);
@@ -216,7 +216,7 @@ pub fn trace_python(code: &str) -> Result<ExecutionTrace> {
     configure_python_env(&mut cmd, root);
 
     let outcome = run_guarded(cmd, root, "trace", TRACE_TIMEOUT, Some(TRACE_LIMITS))
-        .context("correr o harness de traçado com python3")?;
+        .context(crate::text::trace_run())?;
 
     if outcome.timed_out {
         return Ok(ExecutionTrace {
@@ -246,11 +246,10 @@ fn trace_python_container(code: &str) -> Result<ExecutionTrace> {
     let dir = tempfile::Builder::new()
         .prefix("dxtutor-trace-")
         .tempdir()
-        .context("criar directório temporário do traçado")?;
+        .context(crate::text::no_temp_folder())?;
     let root = dir.path();
-    std::fs::write(root.join("student.py"), code).context("escrever o código do aluno")?;
-    std::fs::write(root.join("trace_harness.py"), HARNESS)
-        .context("escrever o harness de traçado")?;
+    std::fs::write(root.join("student.py"), code).context(crate::text::student_code())?;
+    std::fs::write(root.join("trace_harness.py"), HARNESS).context(crate::text::trace_harness())?;
 
     let image = image_for("python").expect("python tem imagem conhecida");
     let mut spec = ContainerSpec::new(

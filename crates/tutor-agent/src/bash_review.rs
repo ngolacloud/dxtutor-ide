@@ -72,13 +72,13 @@ pub enum Kept {
 }
 
 impl Kept {
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Kept::Deleted => "apagado",
-            Kept::Binary => "binário",
-            Kept::Large => "grande",
-            Kept::TooMany => "demasiados ficheiros para rever",
-            Kept::Existed => "movido, ou já existia",
+            Kept::Deleted => crate::text::kept_deleted(),
+            Kept::Binary => crate::text::kept_binary(),
+            Kept::Large => crate::text::kept_large(),
+            Kept::TooMany => crate::text::kept_too_many(),
+            Kept::Existed => crate::text::kept_existed(),
         }
     }
 }
@@ -415,35 +415,28 @@ impl Writer {
 /// The note that goes after the call's output: what went to the human and what stayed.
 pub fn note(writer: Writer, reviewed: &[String], kept: &[(String, Kept)]) -> String {
     let who = match writer {
-        Writer::Command => "Este comando mudou",
-        Writer::Mcp => "Esta ferramenta MCP mudou",
-        Writer::Hook => "Um hook do projecto mudou",
+        Writer::Command => crate::text::changed_command(),
+        Writer::Mcp => crate::text::changed_mcp(),
+        Writer::Hook => crate::text::changed_hook(),
     };
-    let mut s =
-        format!("\n\n[dxtutor] {who} ficheiros do projecto. No IDE o código só muda pelo editor: ");
+    let mut s = crate::text::changed_head(who);
     if !reviewed.is_empty() {
-        s.push_str(
-            "estas mudanças foram repostas e propostas ao humano como blocos de linhas, e ficou só \
-             o que ele aceitou:\n",
-        );
+        s.push_str(&crate::text::changed_reviewed());
         for r in reviewed {
             s.push_str(&format!("- {r}\n"));
         }
     }
     if !kept.is_empty() {
-        s.push_str(match writer {
-            Writer::Command => "ficaram como o comando as deixou (sem revisão):\n",
-            Writer::Mcp => "ficaram como a ferramenta as deixou (sem revisão):\n",
-            Writer::Hook => "ficaram como o hook as deixou (sem revisão):\n",
+        s.push_str(&match writer {
+            Writer::Command => crate::text::left_by_command(),
+            Writer::Mcp => crate::text::left_by_mcp(),
+            Writer::Hook => crate::text::left_by_hook(),
         });
         for (p, k) in kept {
             s.push_str(&format!("- {p} ({})\n", k.label()));
         }
     }
-    s.push_str(
-        "Para mudar código usa `edit`/`edit_lines` (e `write` só para ficheiros novos), nunca a \
-         shell.",
-    );
+    s.push_str(&crate::text::changed_advice());
     s
 }
 
@@ -468,19 +461,16 @@ pub fn put_back(before: &Before, root: &Path) -> Vec<String> {
 
 /// W1: the notice for the human when a `stop` hook (after the turn: the model is not told) changed files.
 pub fn hook_notice(event: &str, reviewed: &[String], kept: &[(String, Kept)]) -> String {
-    let mut s = format!("o hook {event} do projecto mudou ficheiros");
+    let mut s = crate::text::hook_changed(event);
     if !reviewed.is_empty() {
-        s.push_str(&format!(
-            "; propostos no editor e ficou só o aceite: {}",
-            reviewed.join("; ")
-        ));
+        s.push_str(&crate::text::hook_accepted(reviewed.join("; ")));
     }
     if !kept.is_empty() {
         let k: Vec<String> = kept
             .iter()
             .map(|(p, k)| format!("{p} ({})", k.label()))
             .collect();
-        s.push_str(&format!("; ficaram sem revisão: {}", k.join(", ")));
+        s.push_str(&crate::text::hook_kept(k.join(", ")));
     }
     s
 }
@@ -488,6 +478,31 @@ pub fn hook_notice(event: &str, reviewed: &[String], kept: &[(String, Kept)]) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ADR-0023: what a command, an MCP tool or a hook changed is said in the interface's language.
+    #[test]
+    fn what_changed_is_said_in_the_interfaces_language() {
+        use tutor_text::{looks_portuguese, with, Lang};
+        let kept = [
+            ("a.png".to_string(), Kept::Binary),
+            ("b.rs".to_string(), Kept::Deleted),
+            ("c.rs".to_string(), Kept::Large),
+            ("d.rs".to_string(), Kept::TooMany),
+            ("e.rs".to_string(), Kept::Existed),
+        ];
+        let all = |w| {
+            let done = ["x.rs".to_string()];
+            [note(w, &done, &kept), hook_notice("stop", &done, &kept)]
+        };
+        for w in [Writer::Command, Writer::Mcp, Writer::Hook] {
+            for s in with(Lang::En, || all(w)) {
+                assert!(!looks_portuguese(&s), "{s}");
+            }
+            for s in with(Lang::PtAo, || all(w)) {
+                assert!(looks_portuguese(&s) && s.contains("binário"), "{s}");
+            }
+        }
+    }
 
     #[test]
     fn a_file_stamped_a_tick_before_the_command_is_still_new() {

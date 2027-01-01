@@ -4,7 +4,7 @@
    das recusas, o secret scan que pede um motivo, o Co-Dev (o provedor/modelo do revisor e fechar a sessão
    da issue), o Project (gravar as verificações obrigatórias e reler) e os avisos. */
 
-import type { AcceptedRisk, Check, Integrated, ReviewEvent, ReviewState } from "../domain/types";
+import type { AcceptedRisk, Check, FindingIssue, Integrated, PersonReview, ReviewerScope, ReviewerSwitch, ReviewEvent, ReviewState, SentBack } from "../domain/types";
 import type { IntegrationKey } from "./messages";
 import type { Action, AutonomyNotice, Delegation, Opened, Overview, PrState, Switch } from "../domain/autonomy";
 import type { AutonomyKey } from "./autonomy-messages";
@@ -19,6 +19,12 @@ export interface ReviewGateway {
   /** S4a: aceita um achado de segurança da última revisão (o Rust verifica o papel, o motivo e audita). */
   acceptRisk(root: string, key: string, finding: string, reason: string, days: number, decidedAt: number, project?: string): Promise<AcceptedRisk>;
   revokeRisk(root: string, key: string, id: number, decidedAt: number, project?: string): Promise<boolean>;
+  /** R2: os achados graves voltam ao Co-Dev; os outros abrem uma issue cada (as regras e a auditoria são do Rust). */
+  sendBack(root: string, key: string, decidedAt: number, language?: string, project?: string): Promise<SentBack>;
+  openIssues(root: string, key: string, decidedAt: number, project?: string): Promise<FindingIssue[]>;
+  /** R3: o interruptor do revisor (`on: null`: a sprint segue o projecto) e a revisão de uma pessoa no lugar dele. */
+  setReviewer(root: string, key: string, scope: ReviewerScope, on: boolean | null, reason: string, decidedAt: number, project?: string): Promise<ReviewerSwitch>;
+  personReview(root: string, key: string, review: number, approved: boolean, note: string, decidedAt: number, project?: string): Promise<PersonReview>;
   /** Os passos das revisões a correr; devolve como deixar de ouvir. */
   onEvent(f: (e: ReviewEvent) => void): Promise<() => void>;
 }
@@ -53,6 +59,10 @@ export interface ReviewDeps {
   setChecks(checks: Check[], project: string): Promise<void>;
   /** Fecha a sessão Co-Dev aberta da issue (as reservas e a worktree saem pelas regras da fase 3). */
   closeSession(session: string): boolean;
+  /** R2: diz algo à sessão Co-Dev aberta (`false`: não está nesta janela, ou não o pode receber agora). */
+  tellSession(session: string, message: string): Promise<boolean>;
+  /** R2: começa a issue no Co-Dev, com o pedido do Project (que já leva os achados). */
+  workOn(key: string): Promise<void>;
   /** O Project relê-se (a issue mudou de estado). */
   projectChanged(): void;
   notify(message: string): void;
@@ -110,6 +120,7 @@ export interface AutonomyDeps {
   reviewChanged(ref: string): void;
   /** Fecha a sessão Co-Dev aberta da issue integrada (fase 3). */
   closeSession(session: string): boolean;
+  tellSession: ReviewDeps["tellSession"];
   projectChanged(): void;
   notify(message: string): void;
   copy(key: AutonomyKey, params?: Record<string, string | number>): string;

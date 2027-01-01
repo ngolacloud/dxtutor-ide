@@ -4,6 +4,7 @@
    (pasta real, provedor activo, flag do harness antigo) lê-se pelo `legacy-bridge`, o
    único sítio da feature que toca no window (regra A8). */
 
+import { sentTuning } from "../domain/tuning";
 import { translator } from "../../../app/i18n";
 import { CODEV_ENGINE_MESSAGES } from "../application/messages";
 import { parseTurnFile } from "../domain/turn-diff";
@@ -15,6 +16,11 @@ import { isDesktop } from "../../../platform/tauri/core";
 import type { AgentGateway } from "../application/ports";
 import { isAgentProvider, parseAgentError, parseAgentEvent, parseApproval, parseCheckpoints, parseExtensions, parseHistory, parsePermissions, parseSessions } from "../domain/agent-events";
 import * as bridge from "./legacy-bridge";
+
+const tuningArg = (): Pick<ipc.StartAgentArgs, "tuning"> => {
+  const tuning = sentTuning(bridge.tuning());
+  return tuning ? { tuning } : {};
+};
 
 export const agentGateway: AgentGateway = {
   available: () =>
@@ -46,6 +52,7 @@ export const agentGateway: AgentGateway = {
       project: o.project ?? null,
       ...(o.debug ? { debug: true } : {}),
       ...(o.pricing ? { pricing: true } : {}),
+      ...(o.workflow ? { workflow: true } : {}),
       ...(o.worktree ? { worktree: true } : {}),
       // H7: the person's choice when the conversation starts (the backend keeps it only with the Claude provider)
       ...(bridge.webSearch() ? { webSearch: true } : {}),
@@ -53,6 +60,8 @@ export const agentGateway: AgentGateway = {
       ...(o.provider === "claude" && bridge.longContext() ? { longContext: true } : {}),
       // the read-only sub-agents on the light model (the backend keeps it only when the provider has a lighter one)
       ...(bridge.lightSubagents() ? { lightSubagents: true } : {}),
+      // Settings › Cost and performance: only what the person chose
+      ...tuningArg(),
     }),
   review: (s, call, decisions) => ipc.reviewAgentHunks(s, call, decisions, pairState.driver()),
   override: (s, call, adr) => ipc.overrideAgentViolation(s, call, adr),

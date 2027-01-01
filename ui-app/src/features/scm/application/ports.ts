@@ -104,7 +104,11 @@ export interface ScmDeps {
 /** A superfície que o motor devolve (os casos de uso git/scm). */
 /** O resultado mínimo de um merge / fim de gitflow que os consumidores lêem (o merge real
  *  devolve um nó «pending» até o git terminar). */
-export interface MergeResult { h: string; m: string }
+export interface MergeResult {
+  h: string; m: string;
+  /** o fim de gitflow com git real: diz se todos os passos correram (false: parou, e já se disse porquê) */
+  done?: Promise<boolean>;
+}
 
 /** A parte desktop do scm (ADR-0004, U4h2), injectada pela app Tauri: com uma pasta que é um
  *  repositório git real, o commit / checkout / merge / fim de gitflow PUBLICADOS passam a git

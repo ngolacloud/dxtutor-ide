@@ -24,10 +24,10 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use super::integration::Review;
-use super::{audit_insert, err, AuditEntry, FunctionalApproval, ProjectError, ProjectStore};
+use super::{audit_insert, err, text, AuditEntry, FunctionalApproval, ProjectError, ProjectStore};
 
 /// What may be delegated.
-pub const ACTIONS: [&str; 3] = ["review", "integrate", "pr"];
+pub const ACTIONS: [&str; 4] = ["review", "follow", "integrate", "pr"];
 /// What a delegation covers.
 pub const SCOPES: [&str; 2] = ["issue", "sprint"];
 /// The longest a delegation may last (7 days).
@@ -170,41 +170,32 @@ pub enum Mode<'a> {
 pub fn validate_grant(g: &Grant) -> Result<Grant, ProjectError> {
     let scope = g.scope.trim().to_string();
     if !SCOPES.contains(&scope.as_str()) {
-        return Err(err(
-            "invalid",
-            "a delegação é de uma issue ou de uma sprint",
-        ));
+        return Err(err("invalid", text::delegation_scope()));
     }
     let target = g.target.trim().to_string();
     if target.is_empty() || target.len() > 64 {
-        return Err(err("invalid", "falta a issue ou a sprint da delegação"));
+        return Err(err("invalid", text::delegation_target()));
     }
     let mut actions = vec![];
     for a in &g.actions {
         let a = a.trim();
         if !ACTIONS.contains(&a) {
-            return Err(err("invalid", format!("acção desconhecida: {a:?}")));
+            return Err(err("invalid", text::unknown_action(format!("{a:?}"))));
         }
         if actions.iter().any(|x: &String| x == a) {
-            return Err(err("invalid", format!("a acção {a} está repetida")));
+            return Err(err("invalid", text::action_twice(a)));
         }
         actions.push(a.to_string());
     }
     if actions.is_empty() {
-        return Err(err("invalid", "escolhe pelo menos uma acção a delegar"));
+        return Err(err("invalid", text::no_action()));
     }
     if actions.iter().any(|a| a == "integrate") && actions.iter().any(|a| a == "pr") {
-        return Err(err(
-            "invalid",
-            "integrar localmente e abrir um pull request excluem-se: escolhe um",
-        ));
+        return Err(err("invalid", text::integrate_or_pr()));
     }
     actions.sort_by_key(|a| ACTIONS.iter().position(|x| x == a));
     if g.hours < 1 || g.hours > MAX_HOURS {
-        return Err(err(
-            "invalid",
-            format!("uma delegação dura de 1 a {MAX_HOURS} horas (7 dias)"),
-        ));
+        return Err(err("invalid", text::delegation_hours(MAX_HOURS)));
     }
     let clean = |v: &Option<String>| {
         v.as_deref()
@@ -214,10 +205,7 @@ pub fn validate_grant(g: &Grant) -> Result<Grant, ProjectError> {
     };
     let provider = clean(&g.provider);
     if actions.iter().any(|a| a == "review") && provider.is_none() {
-        return Err(err(
-            "invalid",
-            "pedir a revisão sozinho precisa do provedor do revisor (o do Co-Dev)",
-        ));
+        return Err(err("invalid", text::review_needs_provider()));
     }
     Ok(Grant {
         scope,
@@ -273,11 +261,16 @@ pub struct BodyInput<'a> {
 pub fn pr_body(i: &BodyInput) -> String {
     let r = i.review;
     let mut s = format!("## {}: {}\n\n", i.key, cell(i.title));
-    s.push_str(
+    // ADR-0021 R3: who reviewed is said as it was, never the Co-Dev reviewer when it was off
+    s.push_str(&format!(
         "Opened by dxtutor after its integration gate held for exactly these tips: the mandatory \
-         checks passed on the candidate, the Co-Dev reviewer confirmed every acceptance criterion \
-         with evidence, and the functional approval is recorded for these criteria.\n\n",
-    );
+         checks passed on the candidate, {}, and the functional approval is recorded for these criteria.\n\n",
+        if r.person.is_some() {
+            "a person reviewed the change (the Co-Dev reviewer was off)"
+        } else {
+            "the Co-Dev reviewer confirmed every acceptance criterion with evidence"
+        }
+    ));
     s.push_str(&format!(
         "- Branch `{}` at `{}`, onto `{}` at `{}`\n- Candidate (the merge that was checked): `{}`, tree `{}`\n\n",
         r.tips.branch, r.tips.head, r.tips.target, r.tips.base, r.candidate, r.tree
@@ -300,6 +293,19 @@ pub fn pr_body(i: &BodyInput) -> String {
     } else {
         "\nArchitect's rules: the project defines none.\n\n"
     });
+    if let Some(p) = &r.person {
+        s.push_str(&format!(
+            "### 2. Review by a person — {}\n\n{} on {} UTC, for this candidate and the criteria above.{}\n\n",
+            cell(&p.by),
+            if p.approved { "Approved" } else { "Not approved" },
+            super::evidence::when(p.at),
+            if p.note.trim().is_empty() {
+                String::new()
+            } else {
+                format!(" Note: {}", cell(&p.note))
+            }
+        ));
+    }
     match &r.verdict {
         Some(v) => {
             s.push_str(&format!(
@@ -350,6 +356,7 @@ pub fn pr_body(i: &BodyInput) -> String {
                 s.push('\n');
             }
         }
+        None if r.person.is_some() => {}
         None => s.push_str("### 2. Co-Dev reviewer — no verdict\n\n"),
     }
     match i.functional {
@@ -500,15 +507,11 @@ impl ProjectStore {
         if !exists {
             return Err(err(
                 "not_found",
-                format!(
-                    "{} {} não existe",
-                    if g.scope == "issue" {
-                        "a issue"
-                    } else {
-                        "a sprint"
-                    },
-                    g.target
-                ),
+                if g.scope == "issue" {
+                    text::no_issue(&g.target)
+                } else {
+                    text::no_sprint(&g.target)
+                },
             ));
         }
         let expires = now + g.hours * HOUR_MS;
@@ -536,7 +539,7 @@ impl ProjectStore {
             audit.issue_key = Some(d.target.clone());
         }
         audit.reason = Some(format!(
-            "delegação #{id}: {} de {} {} até {}{}",
+            "delegation #{id}: {} of {} {} until {}{}",
             d.actions.join(", "),
             d.scope,
             d.target,
@@ -568,13 +571,10 @@ impl ProjectStore {
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        let d = delegation(&tx, root, id)?
-            .ok_or_else(|| err("not_found", format!("a delegação #{id} não existe")))?;
+        let d =
+            delegation(&tx, root, id)?.ok_or_else(|| err("not_found", text::no_delegation(id)))?;
         if !d.active(now) {
-            return Err(err(
-                "invalid",
-                format!("a delegação #{id} já não está activa"),
-            ));
+            return Err(err("invalid", text::delegation_over(id)));
         }
         let reason = reason.trim().chars().take(500).collect::<String>();
         tx.execute(
@@ -586,9 +586,9 @@ impl ProjectStore {
             audit.issue_key = Some(d.target.clone());
         }
         audit.reason = Some(if reason.is_empty() {
-            format!("delegação #{id} revogada")
+            format!("delegation #{id} revoked")
         } else {
-            format!("delegação #{id} revogada: {reason}")
+            format!("delegation #{id} revoked: {reason}")
         });
         let audit_id = audit_insert(&tx, root, &audit)?;
         tx.commit()?;
@@ -677,9 +677,9 @@ impl ProjectStore {
         )?;
         audit.reason = Some(if reason.is_empty() {
             if paused {
-                "autonomia em pausa".to_string()
+                "autonomy paused".to_string()
             } else {
-                "autonomia retomada".to_string()
+                "autonomy resumed".to_string()
             }
         } else {
             reason.clone()
@@ -759,6 +759,7 @@ impl ProjectStore {
         Ok(self.conn.query_row(
             "SELECT COUNT(*) FROM autonomy_events WHERE root = ?1 AND at >= ?2 AND (
                  (action = 'review' AND (outcome = 'started' OR code = 'request_failed'))
+              OR (action = 'follow' AND code = 'returned')
               OR (action IN ('integrate', 'pr') AND outcome IN ('ok', 'failed')))",
             params![root, since],
             |r| r.get::<_, i64>(0),
@@ -821,7 +822,7 @@ impl ProjectStore {
         let id = tx.last_insert_rowid();
         tx.execute(
             "INSERT OR IGNORE INTO issue_links (root, key, kind, ref, title, at) VALUES (?1, ?2, 'pr', ?3, ?4, ?5)",
-            params![root, p.key, p.pr_url, format!("pull request #{} para {}", p.number, p.target), p.at],
+            params![root, p.key, p.pr_url, format!("pull request #{} → {}", p.number, p.target), p.at],
         )?;
         super::log(
             &tx,
@@ -832,10 +833,12 @@ impl ProjectStore {
             "pull_request",
             None,
             None,
-            &format!(
-                "pull request #{} aberto: {} → {} ({})",
-                p.number, p.branch, p.target, p.pr_url
-            ),
+            super::Said::PullRequest {
+                number: p.number,
+                branch: p.branch.clone(),
+                target: p.target.clone(),
+                url: p.pr_url.clone(),
+            },
         )?;
         tx.commit()?;
         Ok(id)

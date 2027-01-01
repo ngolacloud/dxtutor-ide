@@ -71,16 +71,13 @@ pub(super) fn budget_refusal(s: &Session, b: &Budget) -> Option<String> {
         .then(|| text::budget_unpriced(&b.label, format!("{:.2}", b.limit), model))
 }
 
-/// What `u` cost for the budget: the price of the model that answered or, when it has none here (a server fallback), of
-/// the session's.
-pub(super) fn turn_cost(
-    s: &Session,
-    served: Option<&str>,
-    u: &tutor_agent::provider::Usage,
-) -> Option<f64> {
+/// The model whose price counts for a request: the one that answered or, when it has no price here (a server fallback),
+/// the session's — a fallback never counts as nothing.
+pub(super) fn priced_model(s: &Session, served: Option<&str>) -> String {
     served
-        .and_then(|m| tutor_agent::cost::cost_usd(m, u))
-        .or_else(|| tutor_agent::cost::cost_usd(&s.agent.cfg.model, u))
+        .filter(|m| tutor_agent::cost::cost_usd(m, &Default::default()).is_some())
+        .unwrap_or(&s.agent.cfg.model)
+        .to_string()
 }
 
 /// RF-T03 after each request: at 80% the human is told; when the next request (as costly as

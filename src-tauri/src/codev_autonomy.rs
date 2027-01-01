@@ -17,9 +17,12 @@
 //! - `committed` — the human committed the session's work in its worktree, after the autonomy stopped
 //!   only because there was nothing committed to review;
 //! - `review_done` — a review ended with every criterion met;
+//!   (R2, ADR-0021: with `follow` delegated, a review that found something first opens an issue for each
+//!   finding that does not block and sends the serious ones back to the Co-Dev, [`follow_now`]);
 //! - `functional_approved` — the human recorded the functional approval;
+//! - `person_reviewed` — with the reviewer off, a person approved the change (R3, ADR-0021);
 //!
-//! the last two, with `integrate` (or `pr`) delegated, integrate by the human's path
+//! the last three, with `integrate` (or `pr`) delegated, integrate by the human's path
 //! ([`crate::codev_review::integrate_as`]: undo snapshot, the strict secret scan — a finding stops it and
 //! the human integrates by hand —, audit before and with the result, the Project's move rules without
 //! overrides) or open the pull request ([`crate::codev_pr::open_as`]). Before every action the backend
@@ -169,7 +172,7 @@ pub fn grant(db: &Path, at: &Place, g: &Grant, who: &Identity) -> Result<Delegat
     let assignee = if g.scope == "issue" {
         st.issue_assignment(&at.board, &g.target)
             .map_err(|e| e.message)?
-            .ok_or_else(|| format!("a issue {} não existe", g.target))?
+            .ok_or_else(|| tutor_board::project::text::no_issue(&g.target))?
             .0
     } else {
         String::new()
@@ -203,7 +206,7 @@ pub fn revoke(
     let d = st
         .delegation(&at.board, id)
         .map_err(|e| e.message)?
-        .ok_or_else(|| format!("a delegação #{id} não existe"))?;
+        .ok_or_else(|| tutor_board::project::text::no_delegation(id))?;
     let scope = format!("autonomy · {} {}", d.scope, d.target);
     let key = (d.scope == "issue").then_some(d.target.as_str());
     let audit = audit_row(
@@ -328,6 +331,7 @@ pub enum Trigger {
     Committed,
     ReviewDone,
     FunctionalApproved,
+    PersonReviewed,
 }
 
 impl Trigger {
@@ -337,6 +341,7 @@ impl Trigger {
             Trigger::Committed => "committed",
             Trigger::ReviewDone => "review_done",
             Trigger::FunctionalApproved => "functional_approved",
+            Trigger::PersonReviewed => "person_reviewed",
         }
     }
 }
@@ -493,6 +498,10 @@ fn gate_code(g: &Gate) -> &'static str {
         "unclear" => return "unclear",
         "security" => return "security",
         "defects" => return "defects",
+        // ADR-0021 R3: with the reviewer off a person reviews; switched since, the review is asked again
+        "awaiting_person" => return "awaiting_person",
+        "person_refused" => return "person_refused",
+        "turned_on" | "turned_off" => return "stale",
         _ => {}
     }
     if !g.reviewer.ok {
@@ -534,7 +543,7 @@ pub fn review_now(rt: &Runtime, at: &Place, key: &str, trigger: Trigger) -> Step
             Some(&d),
             "not_in_review",
             format!(
-                "{key} is in «{}», not in Review: the session did not finish it",
+                "{key} is in \"{}\", not in Review: the session did not finish it",
                 state.unwrap_or_default()
             ),
         );
@@ -557,8 +566,10 @@ pub fn review_now(rt: &Runtime, at: &Place, key: &str, trigger: Trigger) -> Step
         );
     }
     if let (Some(r), Some(t)) = (&s.review, &s.tips) {
-        // the same tips give the same answer; only an interrupted, failed or cancelled review goes again
+        // the same tips give the same answer; only an interrupted, failed or cancelled review goes again, and one
+        // made before the reviewer was turned on or off (ADR-0021 R3)
         if &r.tips == t
+            && !matches!(s.gate.reviewer.code.as_str(), "turned_on" | "turned_off")
             && !matches!(
                 r.state.as_str(),
                 "failed" | "cancelled" | "checking" | "reviewing"
@@ -690,6 +701,12 @@ pub fn review_now(rt: &Runtime, at: &Place, key: &str, trigger: Trigger) -> Step
                     .join(", "),
             )
         }
+        // ADR-0021 R3: the reviewer is off — the autonomy never reviews in a person's place
+        ("awaiting_person", _) => (
+            "stopped",
+            "awaiting_person",
+            "the reviewer is off: a person reviews the change".into(),
+        ),
         ("cancelled", _) => ("stopped", "cancelled", "the review was cancelled".into()),
         (st, _) => (
             "failed",
@@ -706,8 +723,99 @@ pub fn review_now(rt: &Runtime, at: &Place, key: &str, trigger: Trigger) -> Step
         taken(&sink),
         Value::Null,
     );
+    if r.state == "reviewed" {
+        follow_now(rt, at, key, Trigger::ReviewDone);
+    }
     if code == "reviewed" {
         integrate_now(rt, at, key, Trigger::ReviewDone);
+    }
+    step
+}
+
+/// R2, with `follow` delegated: what the newest review of `key` found goes somewhere — an issue for each finding
+/// that does not block, and the serious ones back to the Co-Dev (past the rounds, the issue waits for a person).
+/// The last step it took. Synchronous.
+pub fn follow_now(rt: &Runtime, at: &Place, key: &str, trigger: Trigger) -> Step {
+    let cx = Ctx {
+        rt,
+        at,
+        key,
+        action: "follow",
+        trigger,
+    };
+    let st = store(&rt.db).ok()?;
+    let ds = st.delegations_for(&at.board, key).ok()?;
+    let d = au::effective(&ds, "follow", now_ms())?.clone();
+    let r = st.review_latest(&at.board, key).ok()??;
+    let todo = st
+        .follow_up(&at.board, key, r.id, &rv::clean_findings(at, &r))
+        .ok()?;
+    let open = todo.others.iter().any(|(_, issue)| issue.is_none());
+    if !open && todo.serious == 0 {
+        return None;
+    }
+    if let Some(step) = cx.prelude(&st, &d) {
+        return step;
+    }
+    let mut step = None;
+    if open {
+        let (by, sink) = by_of(&d);
+        step = match rv::open_issues(&rt.db, at, key, &by) {
+            Ok(v) => {
+                let new: Vec<String> = v.into_iter().filter(|x| x.created).map(|x| x.key).collect();
+                cx.record(
+                    Some(&d),
+                    "ok",
+                    "issues_opened",
+                    new.join(", "),
+                    Some(r.id),
+                    taken(&sink),
+                    json!({"opened": new}),
+                )
+            }
+            Err(e) => cx.record(
+                Some(&d),
+                "failed",
+                "issues_failed",
+                e,
+                Some(r.id),
+                taken(&sink),
+                Value::Null,
+            ),
+        };
+    }
+    if todo.serious > 0 {
+        let (by, sink) = by_of(&d);
+        let lang = ReplyLang::from_ui(d.language.as_deref());
+        step = match rv::send_back(&rt.db, at, key, &by, lang) {
+            Ok(b) if b.returned.blocked => cx.record(
+                Some(&d),
+                "stopped",
+                "needs_person",
+                format!("{} rounds", b.returned.limit),
+                Some(r.id),
+                taken(&sink),
+                json!({"returned": b}),
+            ),
+            Ok(b) => cx.record(
+                Some(&d),
+                "ok",
+                "returned",
+                format!("{}/{}", b.returned.round, b.returned.limit),
+                Some(r.id),
+                taken(&sink),
+                json!({"returned": b}),
+            ),
+            Err(e) => cx.record(
+                Some(&d),
+                "failed",
+                "return_failed",
+                e,
+                Some(r.id),
+                taken(&sink),
+                Value::Null,
+            ),
+        };
     }
     step
 }
@@ -733,7 +841,7 @@ pub fn integrate_now(rt: &Runtime, at: &Place, key: &str, trigger: Trigger) -> S
             return cx.stop(
                 None,
                 "ambiguous",
-                "both «integrate» and «open a pull request» are delegated for this issue: revoke one",
+                "both \"integrate\" and \"open a pull request\" are delegated for this issue: revoke one",
             );
         }
     };
@@ -911,11 +1019,12 @@ pub fn committed(at: &Place, key: &str) {
     });
 }
 
-/// A review of the issue ended (a human's or the autonomy's): when every criterion was met, the
+/// A review a human asked for ended: what it found goes somewhere, and when every criterion was met, the
 /// integration step.
 pub fn review_done(at: &Place, key: &str) {
     let (at, key) = (at.clone(), key.to_string());
     spawn(move |rt| {
+        follow_now(rt, &at, &key, Trigger::ReviewDone);
         let met = store(&rt.db)
             .ok()
             .and_then(|s| s.review_latest(&at.board, &key).ok().flatten())
@@ -936,6 +1045,14 @@ pub fn functional_approved(at: &Place, key: &str) {
     let (at, key) = (at.clone(), key.to_string());
     spawn(move |rt| {
         integrate_now(rt, &at, &key, Trigger::FunctionalApproved);
+    });
+}
+
+/// A person approved the change in the reviewer's place (ADR-0021 R3).
+pub fn person_reviewed(at: &Place, key: &str) {
+    let (at, key) = (at.clone(), key.to_string());
+    spawn(move |rt| {
+        integrate_now(rt, &at, &key, Trigger::PersonReviewed);
     });
 }
 

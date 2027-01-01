@@ -1,33 +1,42 @@
 /* ═════════ feature `panel` — adaptadores Tauri ═════════
    Implementam as portas do painel sobre o cliente IPC tipado (`platform/tauri/core`):
-   pty_spawn/pty_write/pty_resize/pty_kill/pty_shells/pty_info + eventos pty://data e
-   pty://exit; problems_scan + problems://check + lsp://diagnostics; ports_list.
+   pty_* (a saída e o fim de cada terminal vêm pelo canal dele); open_system_terminal; problems_scan + problems://check + lsp://diagnostics; ports_list.
    Não tocam em `window` (o cliente tipado é que o faz, fora da subárvore). */
 
-import { invoke, listen } from "../../../platform/tauri/core";
+import { channel, invoke, listen } from "../../../platform/tauri/core";
 import type { CheckEvent, LspPublish, PortsPort, ProblemsPort, PtyPort } from "../application/ports";
 import type { PortInfo, PtyInfo, ScanResult, ShellProfile } from "../domain/types";
 import { fromRuleViolations, type RuleViolation } from "../domain/problems";
 import type { LspLogLine } from "../domain/lsp-log";
 
+/* A saída de cada terminal vem pelo canal dele (criado no `spawn`, em lotes de poucos milissegundos), com o código de saída
+   no fim, pela mesma ordem: uma mensagem é o texto, e a última `{exit: código}`. */
+const output = new Set<(id: string, data: string) => void>();
+const ends = new Set<(id: string, code: number) => void>();
+function deliver(id: string, m: unknown): void {
+  if (typeof m === "string") { output.forEach((f) => f(id, m)); return; }
+  const code = (m as { exit?: unknown } | null)?.exit;
+  if (typeof code === "number") ends.forEach((f) => f(id, code));
+}
+
 export const tauriPty: PtyPort = {
-  spawn: (r) => invoke<void>("pty_spawn", { id: r.id, rows: r.rows, cols: r.cols, cwd: r.cwd ?? null, shell: r.shell ?? null, command: r.command ?? null, env: r.env ?? null, vault: r.vault ?? null }),
+  spawn: (r) => {
+    const onData = channel<unknown>((m) => deliver(r.id, m));
+    if (!onData) return Promise.reject(new Error("IPC without channels: pty_spawn"));
+    return invoke<void>("pty_spawn", { id: r.id, rows: r.rows, cols: r.cols, cwd: r.cwd ?? null, shell: r.shell ?? null, command: r.command ?? null, env: r.env ?? null, vault: r.vault ?? null, onData });
+  },
   write: (id, data) => invoke<void>("pty_write", { id, data }),
   resize: (id, rows, cols) => invoke<void>("pty_resize", { id, rows, cols }),
   kill: (id) => invoke<boolean>("pty_kill", { id }),
   shells: () => invoke<ShellProfile[]>("pty_shells"),
   info: (id) => invoke<PtyInfo>("pty_info", { id }),
-  onData: (cb) =>
-    listen("pty://data", (p) => {
-      const e = p as { id?: string; data?: string };
-      if (e && typeof e.id === "string") cb(e.id, String(e.data ?? ""));
-    }),
-  onExit: (cb) =>
-    listen("pty://exit", (p) => {
-      const e = p as { id?: string; code?: number };
-      if (e && typeof e.id === "string") cb(e.id, typeof e.code === "number" ? e.code : -1);
-    }),
+  ack: (id, units) => invoke<void>("pty_ack", { id, units }),
+  onData: async (cb) => { output.add(cb); return () => void output.delete(cb); },
+  onExit: async (cb) => { ends.add(cb); return () => void ends.delete(cb); },
 };
+
+/** Abre a pasta `dir` (dentro de `root`, a aberta) no terminal do sistema; dá o nome do que abriu. */
+export const openSystemTerminal = (root: string, dir: string): Promise<string> => invoke<string>("open_system_terminal", { root, dir });
 
 export const tauriProblems: ProblemsPort = {
   // RF-A05: the compilers' and linters' problems, and the drift of the architect's rules

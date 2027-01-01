@@ -14,6 +14,10 @@ No fim, **Rever e integrar** só deixa juntar o trabalho ao ramo principal quand
 2. o revisor confirmou cada critério de aceitação e não encontrou nenhum defeito grave;
 3. alguém aprovou o resultado.
 
+Quando o revisor encontra defeitos graves, **Devolver ao Co-Dev** manda-os corrigir. Depois de duas voltas, a issue fica bloqueada e espera por ti. **Abrir issues** põe os outros achados no backlog, sem duplicados.
+
+Podes desligar o revisor no projecto ou numa sprint, com um motivo. Nesse caso, uma pessoa lê cada alteração e aprova-a, e o nome dela fica na porta. Numa equipa, nunca é o responsável da issue.
+
 Vê [Rever e integrar](/pt/reference/actions/integration).
 
 ## Outras CLIs de agentes

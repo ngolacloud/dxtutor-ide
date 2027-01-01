@@ -95,6 +95,7 @@ tutor_text::texts! {
         pt: "{key} não passou a Em curso ({why}): as acções deste pedido ficam bloqueadas. Move-a no quadro — com um motivo, se for uma excepção — e pede de novo.",
     }
     budget_spent(of, spent, limit) { en: "The budget of {of} is spent (${spent} of ${limit}): raise it for Co-Dev to go on.", pt: "O orçamento de {of} está esgotado (${spent} de ${limit}): aumenta-o para o Co-Dev continuar." }
+    this_turn() { en: "each turn", pt: "cada volta" }
     budget_reached(of, spent, limit) {
         en: "Budget of {of} reached (${spent} of ${limit}): Co-Dev stopped before going over it. To go on, raise the budget and ask again.",
         pt: "Orçamento de {of} atingido (${spent} de ${limit}): o Co-Dev parou antes de o ultrapassar. Para continuar, aumenta o orçamento e pede de novo.",
@@ -152,6 +153,8 @@ tutor_text::texts! {
 
     // ── the issue ──
     block_failed(key, why) { en: "{key} could not be marked as blocked: {why}", pt: "não foi possível marcar {key} como bloqueada: {why}" }
+    /// Why the issue is blocked: Co-Dev asked and waits.
+    question(q) { en: "question: {q}", pt: "dúvida: {q}" }
     stays_in(state) { en: "it stays in \"{state}\"", pt: "fica em «{state}»" }
     not_in_review(why) {
         en: "the issue did not move to Review ({why}); move it on the board, with a reason if it is an exception",
@@ -231,4 +234,16 @@ tutor_text::texts! {
         pt: "REASON_REQUIRED: {key} tem {high} achado(s) alto(s) na análise de integridade: confiar pede um motivo",
     }
     trust_unaudited(why) { en: "not trusted: the audit log did not record it ({why})", pt: "não confiado: o registo de auditoria não o gravou ({why})" }
+    door_requirement(id, title, criteria) {
+        en: "guided gate: this conversation implements {id} — {title}. Criteria:\n{criteria}",
+        pt: "porta guiada: esta conversa implementa {id} — {title}. Critérios:\n{criteria}",
+    }
+    door_trivial(reason) {
+        en: "guided gate: a trivial change, with no requirement, only in this request — the Co-Dev's reason: {reason}",
+        pt: "porta guiada: mudança trivial, sem requisito, só neste pedido — motivo do Co-Dev: {reason}",
+    }
+    door_issue(key, summary) {
+        en: "The Co-Dev proposes to work on {key} now. Do you accept?\n{summary}",
+        pt: "O Co-Dev propõe trabalhar agora em {key}. Aceitas?\n{summary}",
+    }
 }

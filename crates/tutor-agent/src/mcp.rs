@@ -102,10 +102,9 @@ pub fn url_allowed(url: &str) -> Result<(), String> {
         .map(|(_, r)| r.split(['/', '?', '#']).next().unwrap_or(""))
         .unwrap_or("");
     if authority.contains('@') {
-        return Err("an MCP server's URL never carries credentials: put them in `headers` (with ${env:NAME}) or sign in".into());
+        return Err(crate::text::mcp_url_credentials());
     }
-    let host =
-        crate::tools::web::host_of(url).ok_or_else(|| format!("«{url}» is not an http(s) URL"))?;
+    let host = crate::tools::web::host_of(url).ok_or_else(|| crate::text::not_http(url))?;
     if url.trim().starts_with("https://") {
         return Ok(());
     }
@@ -116,9 +115,7 @@ pub fn url_allowed(url: &str) -> Result<(), String> {
     if loopback {
         return Ok(());
     }
-    Err(format!(
-        "«{url}»: a remote MCP server needs https (http only for this machine)"
-    ))
+    Err(crate::text::mcp_needs_https(url))
 }
 
 /// H5e: `${env:NAME}` in a header, from the IDE's environment (a missing variable is an error, never empty).
@@ -133,7 +130,7 @@ pub fn expand_env(value: &str) -> Result<String, String> {
         }
     });
     match missing {
-        Some(n) => Err(format!("${{env:{n}}} is not set in the IDE's environment")),
+        Some(n) => Err(crate::text::mcp_env_unset(&n)),
         None => Ok(out.into_owned()),
     }
 }
@@ -155,26 +152,13 @@ pub fn load_config(path: &Path) -> Result<BTreeMap<String, ServerConfig>, String
     // H5e: a server is local (`command`) or remote (`url`), never both or neither
     for (name, s) in &servers {
         match (s.command.trim().is_empty(), &s.url) {
-            (true, None) => {
-                return Err(format!(
-                    "{}: {name}: needs `command` or `url`",
-                    path.display()
-                ))
-            }
-            (false, Some(_)) => {
-                return Err(format!(
-                    "{}: {name}: `command` or `url`, not both",
-                    path.display()
-                ))
-            }
+            (true, None) => return Err(crate::text::mcp_needs_command(path.display(), name)),
+            (false, Some(_)) => return Err(crate::text::mcp_one_of(path.display(), name)),
             (true, Some(u)) => {
                 url_allowed(u).map_err(|e| format!("{}: {name}: {e}", path.display()))?
             }
             (false, None) if s.oauth.is_some() => {
-                return Err(format!(
-                    "{}: {name}: `oauth` is only for a remote server (`url`)",
-                    path.display()
-                ))
+                return Err(crate::text::mcp_oauth_local(path.display(), name))
             }
             _ => {}
         }
@@ -303,12 +287,13 @@ pub fn reset_auth_state(url: &str) {
         .remove(&oauth::resource_of(url));
 }
 
-/// The text a server that needs sign-in fails with (the UI and the notes look for it).
-pub const NEEDS_SIGN_IN: &str = "needs sign-in";
-
-/// Whether a connection error is a server asking the human to sign in.
-pub fn needs_sign_in(err: &str) -> bool {
-    err.contains(NEEDS_SIGN_IN)
+/// Whether the last answer of the server at `url` was that the person has to sign in.
+fn refused_sign_in(url: &str) -> bool {
+    auth_seen()
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .get(&oauth::resource_of(url))
+        == Some(&AuthState::NeedsSignIn)
 }
 
 /// Uma ligação a um servidor MCP (o processo morre com ela; a sessão remota fecha-se).
@@ -455,9 +440,9 @@ impl McpClient {
             .stderr(Stdio::null());
         let mut child = cmd
             .spawn()
-            .map_err(|e| format!("MCP {name}: não arrancou «{}»: {e}", cfg.command))?;
-        let stdin = child.stdin.take().ok_or("sem stdin")?;
-        let stdout = child.stdout.take().ok_or("sem stdout")?;
+            .map_err(|e| crate::text::mcp_not_started(name, &cfg.command, &e))?;
+        let stdin = child.stdin.take().ok_or("no stdin")?;
+        let stdout = child.stdout.take().ok_or("no stdout")?;
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines() {
@@ -624,9 +609,7 @@ impl McpClient {
                             }
                             *tokens = None;
                             note_auth(url, AuthState::NeedsSignIn);
-                            return Err(format!(
-                                "MCP {name}: {NEEDS_SIGN_IN} — the server refused the request (HTTP 401); sign in from /commands (the «Co-Dev run» tab)"
-                            ));
+                            return Err(crate::text::mcp_needs_sign_in(name));
                         }
                         other => break other,
                     }
@@ -638,9 +621,9 @@ impl McpClient {
                             "MCP {name}: HTTP {code} {}{}",
                             resp.status().canonical_reason().unwrap_or(""),
                             if code == 404 && session.is_some() {
-                                " (the server ended the session)"
+                                crate::text::mcp_session_ended()
                             } else {
-                                ""
+                                String::new()
                             }
                         ));
                     }
@@ -701,7 +684,7 @@ impl McpClient {
                 match serde_json::from_str::<Value>(&body) {
                     Ok(Value::Array(a)) => Ok(a),
                     Ok(v) => Ok(vec![v]),
-                    Err(e) => Err(format!("MCP {name}: the response is not JSON ({e})")),
+                    Err(e) => Err(crate::text::mcp_not_json(&name, &e)),
                 }
             }
         }
@@ -715,7 +698,7 @@ impl McpClient {
                 elicit::respond(el, &self.name, &m["id"], &m["params"])
             }
             _ => {
-                json!({ "jsonrpc": "2.0", "id": m["id"], "error": { "code": -32601, "message": "não suportado" } })
+                json!({ "jsonrpc": "2.0", "id": m["id"], "error": { "code": -32601, "message": "not supported" } })
             }
         }
     }
@@ -758,13 +741,12 @@ impl McpClient {
                     let _ = self.send_timed(&r, INIT_TIMEOUT);
                 }
             }
-            let m = answer
-                .ok_or_else(|| format!("MCP {} {method}: no answer in the response", self.name))?;
+            let m = answer.ok_or_else(|| crate::text::mcp_no_answer(&self.name, method))?;
             if let Some(e) = m.get("error") {
                 return Err(format!(
                     "MCP {} {method}: {}",
                     self.name,
-                    e["message"].as_str().unwrap_or("erro")
+                    e["message"].as_str().unwrap_or(&crate::text::mcp_error())
                 ));
             }
             return Ok(m.get("result").cloned().unwrap_or(Value::Null));
@@ -782,7 +764,7 @@ impl McpClient {
                         return Err(format!(
                             "MCP {} {method}: {}",
                             self.name,
-                            e["message"].as_str().unwrap_or("erro")
+                            e["message"].as_str().unwrap_or(&crate::text::mcp_error())
                         ));
                     }
                     return Ok(m.get("result").cloned().unwrap_or(Value::Null));
@@ -797,14 +779,14 @@ impl McpClient {
                 }
                 Ok(_) => {}
                 Err(mpsc::RecvTimeoutError::Timeout) => {
-                    return Err(format!(
-                        "MCP {} {method}: sem resposta em {}s",
-                        self.name,
-                        timeout.as_secs()
+                    return Err(crate::text::mcp_timeout(
+                        &self.name,
+                        method,
+                        timeout.as_secs(),
                     ))
                 }
                 Err(mpsc::RecvTimeoutError::Disconnected) => {
-                    return Err(format!("MCP {}: o servidor terminou", self.name))
+                    return Err(crate::text::mcp_ended(&self.name))
                 }
             }
         }
@@ -861,7 +843,7 @@ impl McpClient {
                 a.iter()
                     .map(|c| match c["type"].as_str() {
                         Some("text") => c["text"].as_str().unwrap_or("").to_string(),
-                        Some(other) => format!("[conteúdo {other} não mostrado]"),
+                        Some(other) => crate::text::mcp_not_shown(other),
                         None => c.to_string(),
                     })
                     .collect()
@@ -903,10 +885,7 @@ impl Tool for McpTool {
     }
     fn run(&self, input: &Value, _ctx: &ToolCtx) -> ToolOutput {
         let Some(c) = &self.client else {
-            return ToolOutput::err(format!(
-                "o servidor MCP «{}» não está ligado nesta sessão",
-                self.def.server
-            ));
+            return ToolOutput::err(crate::text::mcp_not_connected(&self.def.server));
         };
         match c.lock().unwrap().call(&self.def.tool, input) {
             Ok((text, is_error)) => ToolOutput {
@@ -1019,10 +998,10 @@ pub fn connect_all_with(
                     Some(p) => match pins::check(p, &pins::server_key(name, cfg), defs) {
                         Ok((offered, held)) => {
                             if !held.is_empty() {
-                                notes.push(format!(
-                                    "MCP {name}: {} ferramenta(s) com uma definição nova ficam de fora até as aprovares em /comandos: {}",
+                                notes.push(crate::text::mcp_held(
+                                    name,
                                     held.len(),
-                                    held.join(", ")
+                                    held.join(", "),
                                 ));
                             }
                             report.held = held;
@@ -1030,8 +1009,7 @@ pub fn connect_all_with(
                         }
                         Err(e) => {
                             // without the pins nothing can be checked: nothing is offered
-                            notes
-                                .push(format!("MCP {name}: the tool pins could not be kept ({e})"));
+                            notes.push(crate::text::mcp_pins_failed(name, &e));
                             report.error = Some(e);
                             vec![]
                         }
@@ -1045,7 +1023,7 @@ pub fn connect_all_with(
                 tools.extend(defs.into_iter().map(|d| (d, client.clone())));
             }
             Err(e) => {
-                if needs_sign_in(&e) {
+                if cfg.url.as_deref().is_some_and(refused_sign_in) {
                     report.auth = AuthState::NeedsSignIn;
                 } else {
                     report.auth = auth_state(cfg, opts.tokens.as_deref());
@@ -1111,12 +1089,19 @@ for line in sys.stdin:
         );
         assert_eq!(
             c.call("echo", &json!({"text": "olá"})).unwrap(),
-            ("eco: olá\n[conteúdo image não mostrado]".into(), false)
+            ("eco: olá\n[image content not shown]".into(), false)
         );
         assert_eq!(
             c.call("falha", &json!({})).unwrap(),
             ("correu mal".into(), true)
         );
+        // ADR-0023: in Portuguese the server's error is still read by its key, and what is said is Portuguese
+        tutor_text::with(tutor_text::Lang::PtAo, || {
+            let e = c.request("nada", json!({}), Duration::from_secs(5));
+            assert_eq!(e.unwrap_err(), "MCP fake srv nada: ?");
+            let r = c.call("echo", &json!({"text": "x"})).unwrap();
+            assert_eq!(r.0, "eco: x\n[conteúdo image não mostrado]");
+        });
         assert!(c
             .request("nada", json!({}), Duration::from_secs(5))
             .unwrap_err()
@@ -1352,7 +1337,7 @@ for line in sys.stdin:
         };
         assert_eq!(
             t.run(&json!({"text": "x"}), &ctx).content,
-            "eco: x\n[conteúdo image não mostrado]"
+            "eco: x\n[image content not shown]"
         );
         assert!(!t.read_only());
         let orphan = McpTool {

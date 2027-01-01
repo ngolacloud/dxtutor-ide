@@ -35,6 +35,7 @@ pub mod publish;
 pub mod resources;
 /// Worktrees ready to use: what a new worktree gets from the main tree (links, copies).
 pub mod setup;
+pub mod text;
 
 // ───── refs: the sidebar ─────
 
@@ -382,7 +383,7 @@ fn apply_cached(root: &Path, patch: &str, reverse: bool) -> Result<(), String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("could not start git: {e}"))?;
+        .map_err(|e| crate::gitwork::text::git_not_started(&e))?;
     child
         .stdin
         .take()
@@ -408,15 +409,15 @@ pub fn stage_hunks(
     unstage: bool,
 ) -> Result<FileHunks, String> {
     if ids.is_empty() {
-        return Err("no hunk chosen".into());
+        return Err(crate::gitwork::text::no_hunk());
     }
     let (header, all, binary) = parse_hunks(&diff_of(root, path, unstage)?);
     if binary {
-        return Err(format!("{path} is binary: stage the whole file"));
+        return Err(crate::gitwork::text::binary_whole(path));
     }
     let chosen: Vec<&Hunk> = all.iter().filter(|h| ids.contains(&h.id)).collect();
     if chosen.len() != ids.len() {
-        return Err("the file changed since the hunks were read: read them again".into());
+        return Err(crate::gitwork::text::hunks_old());
     }
     let mut patch = header;
     for h in chosen {
@@ -721,11 +722,11 @@ pub fn undo_plan(root: &Path, id: u32) -> Result<UndoPlan, String> {
     let entry = undo_list(root)?
         .into_iter()
         .find(|e| e.id == id)
-        .ok_or_else(|| format!("no undo snapshot {id}"))?;
+        .ok_or_else(|| crate::gitwork::text::no_snapshot(id))?;
     let sha = entry
         .head_sha
         .clone()
-        .ok_or("the snapshot was taken before the first commit: nothing to restore")?;
+        .ok_or_else(crate::gitwork::text::snapshot_before_first)?;
     let mut cmds: Vec<Vec<String>> = Vec::new();
     for r in &entry.refs {
         cmds.push(vec!["update-ref".into(), r.name.clone(), r.sha.clone()]);
@@ -793,13 +794,7 @@ pub fn undo_restore(root: &Path, id: u32) -> Result<UndoEntry, String> {
     let before = undo_snapshot(root, &format!("before undo of #{id}: {}", plan.entry.label))?;
     for c in &plan.commands {
         let a: Vec<&str> = c.iter().map(String::as_str).collect();
-        git(root, &a).map_err(|e| {
-            format!(
-                "git {}: {e} (the state before the undo is snapshot #{})",
-                c.join(" "),
-                before.id
-            )
-        })?;
+        git(root, &a).map_err(|e| crate::gitwork::text::undo_failed(c.join(" "), &e, before.id))?;
     }
     Ok(before)
 }
@@ -832,7 +827,7 @@ pub fn parse_merge_tree(text: &str) -> Vec<String> {
 /// touching the working tree, the index or any ref (`git merge-tree --write-tree`, git ≥ 2.38).
 pub fn predict_conflicts(root: &Path, branches: &[String]) -> Result<Vec<Prediction>, String> {
     if branches.len() > 100 {
-        return Err("too many branches (100 at most)".into());
+        return Err(crate::gitwork::text::too_many_branches());
     }
     let mut out = Vec::new();
     for b in branches {
@@ -851,7 +846,7 @@ pub fn predict_conflicts(root: &Path, branches: &[String]) -> Result<Vec<Predict
             .env("LC_ALL", "C")
             .stdin(Stdio::null())
             .output()
-            .map_err(|e| format!("could not start git: {e}"))?;
+            .map_err(|e| crate::gitwork::text::git_not_started(&e))?;
         let text = String::from_utf8_lossy(&o.stdout).to_string();
         out.push(match o.status.code() {
             Some(0) => Prediction {
@@ -1042,7 +1037,7 @@ fn inside(root: &Path, path: &str) -> Result<std::path::PathBuf, String> {
             .components()
             .any(|c| matches!(c, std::path::Component::ParentDir))
     {
-        return Err(format!("not a path inside the project: {path}"));
+        return Err(crate::gitwork::text::not_inside(path));
     }
     Ok(root.join(rel))
 }
@@ -1052,10 +1047,11 @@ pub fn merge(root: &Path, op: &MergeOp) -> Result<MergeState, String> {
         MergeOp::Status => merge_state(root, String::new()),
         MergeOp::Resolve { path, content } => {
             if paused_op(root).is_empty() {
-                return Err("no merge in progress".into());
+                return Err(crate::gitwork::text::no_merge());
             }
             let file = inside(root, path)?;
-            std::fs::write(&file, content).map_err(|e| format!("could not write {path}: {e}"))?;
+            std::fs::write(&file, content)
+                .map_err(|e| crate::gitwork::text::not_written(path, &e))?;
             let p = gitx::check_path(path)?;
             git(root, &["add", "--", p])?;
             merge_state(root, format!("resolved {path}"))
@@ -1063,10 +1059,12 @@ pub fn merge(root: &Path, op: &MergeOp) -> Result<MergeState, String> {
         MergeOp::Commit { message } => {
             let st = merge_state(root, String::new())?;
             if !st.merging {
-                return Err("no merge in progress".into());
+                return Err(crate::gitwork::text::no_merge());
             }
             if !st.conflicts.is_empty() {
-                return Err(format!("still unmerged: {}", st.conflicts.join(", ")));
+                return Err(crate::gitwork::text::still_unmerged(
+                    st.conflicts.join(", "),
+                ));
             }
             // r23 F4a (X03): the secret scan before every commit the app makes
             tutor_protect::scan::guard_commit(root, &tutor_protect::scan::Scope::Staged)?;
@@ -1082,7 +1080,7 @@ pub fn merge(root: &Path, op: &MergeOp) -> Result<MergeState, String> {
         MergeOp::Abort => {
             let kind = paused_op(root);
             if kind.is_empty() {
-                return Err("no merge in progress".into());
+                return Err(crate::gitwork::text::no_merge());
             }
             let o = git(root, &[kind, "--abort"])?;
             merge_state(root, o.trim().to_string())
@@ -1144,7 +1142,7 @@ pub fn sync_plan(root: &Path, op: SyncOp) -> Result<SyncPlan, String> {
         .map(str::to_string)
         .collect();
     if remotes.is_empty() {
-        return Err("this repository has no remote".into());
+        return Err(crate::gitwork::text::no_remote());
     }
     let branch = current_branch(root);
     let upstream = out(
@@ -1182,9 +1180,9 @@ pub fn sync_plan(root: &Path, op: SyncOp) -> Result<SyncPlan, String> {
         SyncOp::Pull => {
             let b = branch
                 .clone()
-                .ok_or("HEAD is detached: check out a branch to pull")?;
+                .ok_or_else(crate::gitwork::text::detached_pull)?;
             if upstream.is_none() {
-                return Err(format!("{b} has no upstream to pull from: push it first"));
+                return Err(crate::gitwork::text::no_upstream(&b));
             }
             (
                 vec!["pull".into(), "--rebase".into(), "--autostash".into()],
@@ -1194,7 +1192,7 @@ pub fn sync_plan(root: &Path, op: SyncOp) -> Result<SyncPlan, String> {
         SyncOp::Push => {
             let b = branch
                 .clone()
-                .ok_or("HEAD is detached: check out a branch to push")?;
+                .ok_or_else(crate::gitwork::text::detached_push)?;
             let r = remote.clone().ok_or("no remote")?;
             match &upstream {
                 Some(u) => {
@@ -1227,10 +1225,7 @@ pub fn sync_plan(root: &Path, op: SyncOp) -> Result<SyncPlan, String> {
 pub fn sync(root: &Path, op: SyncOp, expected: &str) -> Result<String, String> {
     let plan = sync_plan(root, op)?;
     if plan.display != expected {
-        return Err(format!(
-            "the command changed since it was approved: now `{}`",
-            plan.display
-        ));
+        return Err(crate::gitwork::text::command_changed(&plan.display));
     }
     let a: Vec<&str> = plan.argv.iter().map(String::as_str).collect();
     let ssh = std::env::var("GIT_SSH_COMMAND").unwrap_or_else(|_| "ssh -o BatchMode=yes".into());
@@ -1242,7 +1237,7 @@ pub fn sync(root: &Path, op: SyncOp, expected: &str) -> Result<String, String> {
 
 fn check_paths(paths: &[String]) -> Result<Vec<&str>, String> {
     if paths.is_empty() {
-        return Err("no file to commit".into());
+        return Err(crate::gitwork::text::no_file());
     }
     paths
         .iter()
@@ -1253,7 +1248,7 @@ fn check_paths(paths: &[String]) -> Result<Vec<&str>, String> {
                     .components()
                     .any(|x| matches!(x, std::path::Component::ParentDir))
             {
-                return Err(format!("not a path inside the project: {p}"));
+                return Err(crate::gitwork::text::not_inside(p));
             }
             Ok(c)
         })
@@ -1264,7 +1259,7 @@ fn check_paths(paths: &[String]) -> Result<Vec<&str>, String> {
 pub fn commit_paths(root: &Path, paths: &[String], message: &str) -> Result<String, String> {
     let m = message.trim();
     if m.is_empty() {
-        return Err("empty commit message".into());
+        return Err(crate::gitwork::text::empty_message());
     }
     let ps = check_paths(paths)?;
     tutor_protect::scan::guard_commit(root, &tutor_protect::scan::Scope::Paths(paths))?;
@@ -1274,8 +1269,7 @@ pub fn commit_paths(root: &Path, paths: &[String], message: &str) -> Result<Stri
     let mut c = vec!["commit", "-m", m, "--only", "--"];
     c.extend(ps.iter().copied());
     git(root, &c)?;
-    out(root, &["rev-parse", "--short", "HEAD"])
-        .ok_or_else(|| "commit made but HEAD unreadable".into())
+    out(root, &["rev-parse", "--short", "HEAD"]).ok_or_else(crate::gitwork::text::commit_unread)
 }
 
 /// UI-SCM-11 (lanes, experimental): commits the changes of `paths` to `branch` WITHOUT a checkout — a temporary
@@ -1291,17 +1285,17 @@ pub fn lane_commit(
 ) -> Result<String, String> {
     let m = message.trim();
     if m.is_empty() {
-        return Err("empty commit message".into());
+        return Err(crate::gitwork::text::empty_message());
     }
     let b = gitx::check_rev(branch)?;
     let ps = check_paths(paths)?;
     tutor_protect::scan::guard_commit(root, &tutor_protect::scan::Scope::Paths(paths))?;
     if out(root, &["symbolic-ref", "--quiet", "--short", "HEAD"]).as_deref() == Some(b) {
-        return Err(format!("{b} is the current branch: commit normally"));
+        return Err(crate::gitwork::text::is_current(b));
     }
     let refname = format!("refs/heads/{b}");
     let tip = out(root, &["rev-parse", "--verify", "--quiet", &refname])
-        .ok_or_else(|| format!("no branch {b}"))?;
+        .ok_or_else(|| crate::gitwork::text::no_branch(b))?;
     let tmp = tempfile::NamedTempFile::new().map_err(|e| e.to_string())?;
     let idx = tmp.path().display().to_string();
     let env = [("GIT_INDEX_FILE", idx.as_str())];
@@ -1353,9 +1347,9 @@ pub fn lane_commit(
                 .map_err(|e| e.to_string())?;
             let o = child.wait_with_output().map_err(|e| e.to_string())?;
             if !o.status.success() {
-                return Err(format!(
-                    "the changes do not apply on {b}: {}",
-                    String::from_utf8_lossy(&o.stderr).trim()
+                return Err(crate::gitwork::text::not_applied(
+                    b,
+                    String::from_utf8_lossy(&o.stderr).trim(),
                 ));
             }
         }
@@ -1363,7 +1357,7 @@ pub fn lane_commit(
     for p in &untracked {
         let file = root.join(p);
         if !file.is_file() {
-            return Err(format!("{p} is neither tracked nor a file"));
+            return Err(crate::gitwork::text::neither(p));
         }
         let blob = git(root, &["hash-object", "-w", "--", p])?
             .trim()
@@ -1395,7 +1389,7 @@ pub fn lane_commit(
     }
     let tree = gitx::run(root, &["write-tree"], &env)?.trim().to_string();
     if out(root, &["rev-parse", &format!("{tip}^{{tree}}")]).as_deref() == Some(tree.as_str()) {
-        return Err(format!("nothing changes on {b}"));
+        return Err(crate::gitwork::text::nothing_changes(b));
     }
     let commit = git(root, &["commit-tree", &tree, "-p", &tip, "-m", m])?
         .trim()

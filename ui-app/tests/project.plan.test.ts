@@ -43,7 +43,7 @@ const plan = {
   ],
   waves: 2,
   leftOut: [
-    { key: "SH-3", title: "Invite", reason: "not_ready", missing: ["critérios de aceitação"], keys: [] },
+    { key: "SH-3", title: "Invite", reason: "not_ready", missing: [{ code: "criteria", what: "", text: "acceptance criteria" }], keys: [] },
     { key: "SH-5", title: "Ship", reason: "in_flow", missing: [], keys: ["review"] },
     { key: "SH-6", title: "Later", reason: "blocked_by_deps", missing: [], keys: ["SH-9"] },
     { key: "SH-7", title: "Odd", reason: "something_else", missing: [], keys: [] },
@@ -209,7 +209,7 @@ describe("the parallel plan markup", () => {
     expect(html).toContain("serialised after <code>SH-1</code>");
     expect(html).toContain("branch conflicts with HEAD: <code>src/lib.rs</code>");
     expect(html).toContain("Docs &lt;b&gt;");
-    expect(html).toContain("Not Ready — missing: critérios de aceitação");
+    expect(html).toContain("Not Ready — missing: acceptance criteria");
     expect(html).toContain("Already in the flow (In Review)");
     expect(html).toContain("Waits for <code>SH-9</code>");
     expect(html).toContain("<code>src/cart/**</code> ∩ <code>src/**/total.rs</code>");

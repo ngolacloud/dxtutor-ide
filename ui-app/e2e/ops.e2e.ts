@@ -75,7 +75,7 @@ function fakeBackend(): void {
     }
   };
   const w = window as unknown as Record<string, unknown>;
-  w.__TAURI__ = { core: { invoke }, event: { listen: async (event: string, h: Handler) => { (listeners[event] ||= []).push(h); return () => undefined; } } };
+  w.__TAURI__ = { core: { invoke, Channel: class { onmessage: unknown = null; } }, event: { listen: async (event: string, h: Handler) => { (listeners[event] ||= []).push(h); return () => undefined; } } };
   w.__fake = { calls };
 }
 

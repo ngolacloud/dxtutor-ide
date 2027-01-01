@@ -215,7 +215,7 @@ pub(super) fn issue_asked(
         )),
         Some(i) if i.state == "todo" && !missing_but_the_yes(i).is_empty() => Err(format!(
             "{key} is not Ready: {} — tell the person (they complete it on the board)",
-            missing_but_the_yes(i).join("; ")
+            tutor_board::project::lack::listed(missing_but_the_yes(i))
         )),
         Some(i) => binding(i),
     })

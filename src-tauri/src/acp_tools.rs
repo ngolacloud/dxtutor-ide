@@ -29,7 +29,7 @@ use tutor_agent::{Tool, ToolCtx};
 use crate::acp_host::RunHost;
 
 /// What a conversation may be for, beyond a plain one: the names the page and the saved conversations use.
-pub const SCOPES: [&str; 4] = ["architecture", "backlog", "debug", "pricing"];
+pub const SCOPES: [&str; 5] = ["architecture", "backlog", "debug", "pricing", "workflow"];
 
 /// The environment variable the MCP server finds the gate by: `<port>:<token>`.
 pub const ENV: &str = "DXTUTOR_ACP_TOOLS";
@@ -98,6 +98,16 @@ fn tools_of(
             folder.to_path_buf(),
             Some(db.to_path_buf()),
         )));
+    }
+    if has("workflow") {
+        let (show, session) = (show.clone(), session.clone());
+        v.push(Arc::new(crate::workflows::WorkflowProposeTool {
+            emit: Some(Arc::new(move |mut p| {
+                p["session"] = json!(session.get());
+                show(crate::workflows::EVENT, p);
+            })),
+            db: Some(db.to_path_buf()),
+        }));
     }
     v
 }
@@ -399,6 +409,7 @@ pub fn recipe(folder: &Path, scopes: &[String], theirs: &[String], text: &str) -
         extensions::BACKLOG_COMMAND | extensions::PROJECT_COMMAND => "backlog",
         extensions::DEBUG_COMMAND => "debug",
         extensions::PRICING_COMMAND => "pricing",
+        extensions::WORKFLOW_COMMAND => "workflow",
         _ => "",
     };
     let opened_for = scopes.iter().any(|s| s == ours);
@@ -415,7 +426,7 @@ pub fn recipe(folder: &Path, scopes: &[String], theirs: &[String], text: &str) -
     }
     Some(format!(
         "The person typed `/{name}`, a command of dxtutor. Follow the instructions below. They name the tools of \
-         dxtutor's own agent: `ide`, `backlog_propose`, `project_propose`, `arch_propose`, `debugger` and `pricing` are \
+         dxtutor's own agent: `ide`, `backlog_propose`, `project_propose`, `arch_propose`, `workflow_propose`, `debugger` and `pricing` are \
          on the MCP server `dxtutor`, when this conversation has them; for the others use your own — `read`, `glob`, \
          `grep` and `outline`: read and search; `write`, `edit` and `edit_lines`: your file edit tool, never the shell; \
          `run_tests` and `bash`: your shell; `web_fetch`: your web access, and without it say the number is an \
@@ -752,6 +763,8 @@ mod tests {
         // the agent may have a command with that name: this conversation was opened for dxtutor's
         assert!(of(&["debug"], &["debug"], "/debug it crashes").is_some());
         assert!(of(&["pricing"], &[], "/pricing").is_some());
+        let w = of(&["workflow"], &["workflow"], "/workflow for bugs").unwrap();
+        assert!(w.contains("for bugs") && w.contains("`workflow_propose`"));
         // without the tools, or for the agent's own commands, the text goes as it is
         assert!(of(&[], &[], "/backlog a shop").is_none());
         assert!(of(&[], &["spec"], "/spec a shop").is_none());

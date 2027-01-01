@@ -143,7 +143,7 @@ fn moves_go_one_step_and_respect_wip() {
     assert_eq!(d.activity[0].kind, "override");
     assert_eq!(
         d.activity[0].note,
-        "excepção (wip): expedite: production down"
+        "override (wip): expedite: production down"
     );
     // an empty reason is no reason
     let k = create(&mut s, "e", T0);
@@ -184,7 +184,7 @@ fn scrum_needs_ready_to_start_and_done_needs_the_dod() {
     let e = ready(&mut s).unwrap_err();
     assert_eq!(e.code, "dor");
     assert!(
-        e.message.contains("âmbito") && e.message.contains("Dado/Quando/Então"),
+        e.message.contains("file scope") && e.message.contains("Given/When/Then"),
         "{}",
         e.message
     );
@@ -198,7 +198,7 @@ fn scrum_needs_ready_to_start_and_done_needs_the_dod() {
     }
     let e = mv(&mut s, &k, "done", T0 + 2 * H).unwrap_err();
     assert_eq!(e.code, "dod");
-    assert!(e.message.contains("1 critério(s)") && e.message.contains("1 item(ns)"));
+    assert!(e.message.contains("not met: 1") && e.message.contains("not ticked: 1"));
     s.apply(ROOT, "W", T0, op(serde_json::json!({"op": "set_acceptance", "key": k, "items": [{"text": "Dado X, quando Y, então works", "done": true}]}))).unwrap();
     s.apply(
         ROOT,
@@ -804,19 +804,14 @@ fn readiness_lists_what_is_missing_and_dependencies_must_be_done() {
     let p = s.load(ROOT, T0).unwrap();
     let ib = p.issues.iter().find(|i| i.key == b).unwrap();
     assert!(
-        ib.missing
-            .iter()
-            .any(|m| m == &format!("dependência {a} em Done")),
+        ib.missing.contains(&Lack::Dep(a.clone())),
         "{:?}",
         ib.missing
     );
-    assert!(ib.missing.iter().any(|m| m.contains("PRJ-404 não existe")));
-    assert!(ib.missing.iter().any(|m| m == "critérios de aceitação"));
-    assert!(!ib.missing.iter().any(|m| m.contains("âmbito")));
-    assert_eq!(
-        ib.missing.last().map(String::as_str),
-        Some("aprovação humana (Ready)")
-    );
+    assert!(ib.missing.contains(&Lack::DepGone("PRJ-404".into())));
+    assert!(ib.missing.contains(&Lack::Criteria));
+    assert!(!ib.missing.contains(&Lack::Scope));
+    assert_eq!(ib.missing.last(), Some(&Lack::Approval));
     assert!(is_gwt(
         "Given a user, When she logs in, Then she sees the board"
     ));
@@ -848,11 +843,7 @@ fn codev_answers_the_criteria_then_tests_send_it_back_and_twice_block_it() {
     let p = fail(&mut s);
     let i = p.issues.iter().find(|i| i.key == k).unwrap();
     assert_eq!(i.attempts, 2);
-    assert!(i
-        .blocked
-        .as_deref()
-        .unwrap()
-        .starts_with("precisa de ajuda"));
+    assert!(i.blocked.as_deref().unwrap().starts_with("needs help"));
     let p = s
         .apply(
             ROOT,
@@ -1657,7 +1648,7 @@ fn scrum_and_xp_enforce_the_sprint_capacity_with_an_override() {
     );
     assert_eq!((e.code.as_str(), e.overridable), ("capacity", true));
     assert!(
-        e.message.contains("5 pontos e ficaria com 6"),
+        e.message.contains("5 points and it would have 6"),
         "{}",
         e.message
     );
@@ -1675,7 +1666,7 @@ fn scrum_and_xp_enforce_the_sprint_capacity_with_an_override() {
     let d = s.detail(ROOT, &b).unwrap();
     assert_eq!(
         (d.activity[0].kind.as_str(), d.activity[0].note.as_str()),
-        ("override", "excepção (capacity): the PO asked")
+        ("override", "override (capacity): the PO asked")
     );
     assert_eq!(
         d.activity[1].kind, "planned",
@@ -1754,7 +1745,7 @@ fn kanban_lets_one_expedite_pass_the_wip_limit() {
     assert_eq!(d.activity[0].kind, "moved");
     assert_eq!(
         d.activity[0].note,
-        "expedite acima do limite de WIP de «progress» (4/3)"
+        "expedite over the WIP limit of \"progress\" (4/3)"
     );
     // at most one over the limit per column
     assert_eq!(mv(&mut s, &y, "progress", T0).unwrap_err().code, "wip");
@@ -1796,9 +1787,9 @@ fn the_projects_own_dor_is_part_of_readiness_and_ticked_per_issue() {
     assert_eq!(
         i.missing,
         [
-            "DoR: «Estimated»",
-            "DoR: «UX approved»",
-            "aprovação humana (Ready)"
+            Lack::DorItem("Estimated".into()),
+            Lack::DorItem("UX approved".into()),
+            Lack::Approval
         ]
     );
     // Ready waits for the items
@@ -1806,7 +1797,7 @@ fn the_projects_own_dor_is_part_of_readiness_and_ticked_per_issue() {
         &mut s,
         serde_json::json!({"op": "update_issue", "key": k, "ready": true}),
     );
-    assert!(e.message.contains("DoR: «UX approved»"), "{}", e.message);
+    assert!(e.message.contains("DoR: \"UX approved\""), "{}", e.message);
     // ticking them and approving in one change works
     let p = apply_ok(
         &mut s,
@@ -1822,7 +1813,7 @@ fn the_projects_own_dor_is_part_of_readiness_and_ticked_per_issue() {
     let e = mv(&mut s, &k, "progress", T0).unwrap_err();
     assert_eq!(e.code, "dor");
     assert!(
-        e.message.contains("falta: DoR: «Security reviewed»"),
+        e.message.contains("missing: DoR: \"Security reviewed\""),
         "{}",
         e.message
     );
@@ -1845,7 +1836,7 @@ fn the_projects_own_dor_is_part_of_readiness_and_ticked_per_issue() {
     assert!(mv(&mut s, &k, "progress", T0).is_ok());
     assert!(issue_of(&s.load(ROOT, T0).unwrap(), &k)
         .missing
-        .contains(&"DoR: «Estimated»".to_string()));
+        .contains(&Lack::DorItem("Estimated".into())));
 }
 
 #[test]
@@ -1876,7 +1867,7 @@ fn codev_finished_goes_to_review_only_by_the_normal_move() {
     assert!(
         d.activity[0]
             .note
-            .contains("o limite de WIP de «review» é 2"),
+            .contains("the WIP limit of \"review\" is 2"),
         "{}",
         d.activity[0].note
     );
@@ -1893,7 +1884,7 @@ fn codev_finished_goes_to_review_only_by_the_normal_move() {
     assert_eq!(issue_of(&p, &t).state, "todo");
     assert!(s.detail(ROOT, &t).unwrap().activity[0]
         .note
-        .contains("só anda um passo"));
+        .contains("only moves one step"));
     // with room in Review it moves, with the RF-B06 note
     apply_ok(&mut s, serde_json::json!({"op": "settings", "wip": {}}));
     let p = s
@@ -1908,7 +1899,7 @@ fn codev_finished_goes_to_review_only_by_the_normal_move() {
     let d = s.detail(ROOT, &k).unwrap();
     assert_eq!(
         (d.activity[0].kind.as_str(), d.activity[0].note.as_str()),
-        ("moved", "critérios respondidos (RF-B06)")
+        ("moved", "criteria answered (RF-B06)")
     );
 }
 
@@ -1937,7 +1928,7 @@ fn codev_finished_checks_the_dod_answers_of_toolset_10() {
     assert_eq!(fin(&mut s, &k, r), "progress");
     let note = s.detail(ROOT, &k).unwrap().activity[0].note.clone();
     assert!(
-        note.contains("a DoD ficou por responder: 2 «Reviewed»"),
+        note.contains("the DoD was left unanswered: 2 \"Reviewed\""),
         "{note}"
     );
     let r = serde_json::json!({"criteria": [], "dod": [{"index": 1, "item": "Docs updated", "met": true, "evidence": "README.md:12"}, {"index": 2, "item": "Reviewed", "met": false, "evidence": "needs a human"}]});
@@ -1985,7 +1976,7 @@ fn xp_needs_the_test_first_proof_to_reach_review() {
         assert_eq!(issue_of(&p, &k).state, "progress");
         assert!(s.detail(ROOT, &k).unwrap().activity[0]
             .note
-            .contains("sem prova de test-first"));
+            .contains("no proof of test-first"));
         let e = mv(&mut s, &k, "review", T0).unwrap_err();
         assert_eq!((e.code.as_str(), e.overridable), ("tdd", true));
         // a red run whose tests are not in the accepted changes proves nothing
@@ -1993,7 +1984,7 @@ fn xp_needs_the_test_first_proof_to_reach_review() {
         assert!(mv(&mut s, &k, "review", T0)
             .unwrap_err()
             .message
-            .contains("não estão nas alterações aceites"));
+            .contains("are not in the accepted changes"));
         // the red run of tests that are in the changes: proven
         change_set(&mut s, &k, "tests/pages.rs");
         red_run(&mut s, &k, "tests/pages.rs\nsrc/lib.rs");
@@ -2016,7 +2007,7 @@ fn xp_needs_the_test_first_proof_to_reach_review() {
             .unwrap();
         assert_eq!(
             s.detail(ROOT, &o).unwrap().activity[0].note,
-            "excepção (tdd): a refactor with the tests unchanged"
+            "override (tdd): a refactor with the tests unchanged"
         );
     }
     // Scrum does not ask for it
@@ -2184,7 +2175,7 @@ fn sprint_scope_estimates_and_commitments_are_recorded_by_the_ops() {
     assert_eq!(ch, vec![(a.clone(), Some(3), Some(8), Some("S1".into()))]);
     let act = s.detail(ROOT, &a).unwrap().activity;
     assert!(
-        act.iter().any(|x| x.note == "estimativa 3 → 8"),
+        act.iter().any(|x| x.note == "estimate 3 → 8"),
         "the activity says old and new: {act:?}"
     );
     let snap = |kind: &str| -> Vec<(String, Option<u32>, String)> {
@@ -2669,7 +2660,7 @@ fn the_functional_approval_is_recorded_audited_and_falls_with_the_criteria() {
     )
     .unwrap_err();
     assert_eq!(e.code, "invalid");
-    assert!(e.message.contains("critérios"), "{}", e.message);
+    assert!(e.message.contains("acceptance criteria"), "{}", e.message);
     let crit = |t: &str| serde_json::json!({"op": "set_acceptance", "key": k, "items": [{"text": t, "done": true}]});
     ap(
         &mut s,
@@ -2858,4 +2849,107 @@ fn reading_the_project_of_a_folder_never_creates_it() {
         "the same Project `load` gives"
     );
     assert_eq!(s.read("/elsewhere").unwrap(), None);
+}
+
+/// ADR-0023 T4: the activity is kept as codes, and read in the interface's language.
+#[test]
+fn the_activity_is_read_in_the_language_of_the_interface() {
+    use tutor_text::{looks_portuguese, with, Lang};
+    let mut s = store();
+    let k = create(&mut s, "x", T0);
+    // written with the interface in Portuguese
+    with(Lang::PtAo, || {
+        for o in [
+            serde_json::json!({"op": "update_issue", "key": k, "points": 5, "assignee": "Ana"}),
+            serde_json::json!({"op": "plan_issue", "key": k, "sprint": null}),
+            serde_json::json!({"op": "move", "key": k, "to": "progress", "reason": "urgent"}),
+            serde_json::json!({"op": "tests_run", "key": k, "passed": false, "summary": "exit 1"}),
+            serde_json::json!({"op": "comment", "key": k, "text": "olá, está bom"}),
+        ] {
+            apply_ok(&mut s, o);
+        }
+    });
+    let notes = |s: &ProjectStore| -> Vec<(String, String)> {
+        let d = s.detail(ROOT, &k).unwrap();
+        d.activity.into_iter().map(|a| (a.kind, a.note)).collect()
+    };
+    let en = notes(&s);
+    let pt = with(Lang::PtAo, || notes(&s));
+    for (kind, note) in &en {
+        assert!(
+            kind == "comment" || !looks_portuguese(note),
+            "{kind}: {note}"
+        );
+    }
+    let has = |v: &[(String, String)], n: &str| v.iter().any(|(_, x)| x == n);
+    assert!(has(&en, "the tests failed: exit 1") && has(&pt, "os testes falharam: exit 1"));
+    assert!(has(&en, "estimate 3 → 5, assignee"), "{en:?}");
+    assert!(has(&pt, "estimativa 3 → 5, responsável"), "{pt:?}");
+    assert!(
+        has(&en, "olá, está bom"),
+        "what a person wrote is not touched"
+    );
+    // a row of before the codes: shown as it was written, and still a failed run
+    s.conn()
+        .execute(
+            "INSERT INTO activity (root, key, at, actor, kind, note) VALUES (?1, ?2, ?3, 'Co-Dev', 'tests', 'os testes falharam: antes')",
+            params![ROOT, k, T0 + H],
+        )
+        .unwrap();
+    let d = s.detail(ROOT, &k).unwrap();
+    assert_eq!(d.activity[0].note, "os testes falharam: antes");
+    let failed: Vec<String> = d.activity.iter().filter_map(|a| a.failed_tests()).collect();
+    assert_eq!(failed, ["antes", "exit 1"]);
+}
+
+/// The rework of the reports counts the failed runs by code, and those of before the codes.
+#[test]
+fn the_reports_count_the_failed_runs_by_code_and_in_the_old_notes() {
+    let mut s = store();
+    let k = create(&mut s, "x", T0);
+    for passed in [false, true, true] {
+        apply_ok(
+            &mut s,
+            serde_json::json!({"op": "tests_run", "key": k, "passed": passed, "summary": "exit 1"}),
+        );
+    }
+    for note in ["os testes falharam: antes", "os testes passaram"] {
+        s.conn()
+            .execute(
+                "INSERT INTO activity (root, key, at, actor, kind, note) VALUES (?1, ?2, ?3, 'Co-Dev', 'tests', ?4)",
+                params![ROOT, k, T0, note],
+            )
+            .unwrap();
+    }
+    let r = s.reports(ROOT, T0 + H).unwrap();
+    let rework = r.insights.iter().find(|i| i.code == "rework").unwrap();
+    assert_eq!(rework.params["failed"], serde_json::json!(2));
+    assert_eq!(rework.params["runs"], serde_json::json!(5));
+}
+
+#[test]
+fn what_the_store_refuses_is_said_in_the_interfaces_language() {
+    use tutor_text::{looks_portuguese, with, Lang};
+    let mut s = store();
+    let k = create(&mut s, "a", T0);
+    let ops = [
+        serde_json::json!({"op": "create_issue", "title": " "}),
+        serde_json::json!({"op": "create_issue", "title": "x", "kind": "nope"}),
+        serde_json::json!({"op": "update_issue", "key": k, "ready": true}),
+        serde_json::json!({"op": "update_issue", "key": k, "deps": [k]}),
+        serde_json::json!({"op": "update_issue", "key": k, "budget_usd": -1.0}),
+        serde_json::json!({"op": "update_issue", "key": k, "requirements": ["x"]}),
+        serde_json::json!({"op": "comment", "key": "PRJ-404", "text": "x"}),
+        serde_json::json!({"op": "comment", "key": k, "text": " "}),
+        serde_json::json!({"op": "approve_functional", "key": k}),
+        serde_json::json!({"op": "start_sprint", "id": "S9"}),
+        serde_json::json!({"op": "settings", "iter_days": 0}),
+        serde_json::json!({"op": "settings", "key_prefix": "--"}),
+    ];
+    for o in ops {
+        let mut say = |lang| with(lang, || apply_err(&mut s, o.clone())).message;
+        let (en, pt) = (say(Lang::En), say(Lang::PtAo));
+        assert!(!looks_portuguese(&en), "{o}: {en}");
+        assert_ne!(en, pt, "{o}");
+    }
 }

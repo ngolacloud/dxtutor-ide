@@ -82,6 +82,9 @@ chmod +x "$G/gh"
 mkdir -p "$G/dxtutor-fake-agent"
 printf '#!/bin/sh\necho "fake agent ready in $(pwd)"\nread line\necho "agent got: $line"\nexit 3\n' > "$G/dxtutor-fake-agent/claude"
 chmod +x "$G/dxtutor-fake-agent/claude"
+# macOS checks a new executable the first time it starts (measured: up to 40 s with XProtect busy, 0.01 s after): that
+# wait happens here, not in the 10 s the «agents» step gives the agent
+[ "$(uname -s)" = Darwin ] && { "$G/dxtutor-fake-agent/claude" </dev/null >/dev/null 2>&1 || true; }
 # ADR-0010 A1: a FAKE `gemini` that speaks ACP (`--acp`) and refuses the session until it is «signed in»; with no
 # arguments (the catalogue's sign-in for the Gemini CLI) it signs in. It logs every ACP method it gets: the «acpAuth»
 # step checks dxtutor never called `authenticate`. Never the real one (the step runs only with this one first)

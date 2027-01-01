@@ -3,7 +3,7 @@
 //! What is said in the moment (an error, a notice, the reason of an approval) is written here in Rust, in a catalogue
 //! per area made with [`texts!`]: each text is a function with its parameters, in English and in Portuguese side by
 //! side. The language is one per process — the interface's, English until the page says otherwise ([`set`]). What is
-//! kept (the activity of a Project) is not said this way: it is stored as a code and rendered by the page.
+//! kept (the activity of a Project) is stored as a code and its parameters, and said when it is read.
 
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,6 +16,14 @@ pub enum Lang {
 }
 
 impl Lang {
+    /// The code [`Lang::from_ui`] reads back.
+    pub fn code(self) -> &'static str {
+        match self {
+            Lang::En => "en",
+            Lang::PtAo => "ptAO",
+        }
+    }
+
     /// The page's code (`en`, `ptAO`); an unknown one is English, the default.
     pub fn from_ui(code: &str) -> Self {
         if code.trim().to_ascii_lowercase().starts_with("pt") {
@@ -44,6 +52,9 @@ pub fn current() -> Lang {
 pub fn set(lang: Lang) {
     PORTUGUESE.store(lang == Lang::PtAo, Ordering::Relaxed);
 }
+
+/// The variable that tells a program of ours, started in a container, which language to speak.
+pub const LANG_ENV: &str = "DXTUTOR_LANG";
 
 /// Runs `f` in `lang`, on this thread only (the tests run in parallel: they never touch the process's language).
 pub fn with<T>(lang: Lang, f: impl FnOnce() -> T) -> T {

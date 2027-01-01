@@ -19,7 +19,7 @@ pub fn sprint_plan_from(
     if codevs.is_some_and(|n| n == 0 || n > MAX_CODEVS) {
         return Err(ProjectError {
             code: "invalid".into(),
-            message: format!("uma sprint tem de 1 a {MAX_CODEVS} Co-Devs"),
+            message: tutor_board::project::text::bad_codevs(MAX_CODEVS),
             overridable: false,
         });
     }
@@ -119,7 +119,7 @@ pub fn scope_overlap_from(
     let Some(mine) = mine else {
         return Err(ProjectError {
             code: "not_found".into(),
-            message: format!("a issue {} não existe", me.1),
+            message: tutor_board::project::text::no_issue(&me.1),
             overridable: false,
         });
     };

@@ -7,7 +7,7 @@ import * as ipc from "../../../platform/tauri/codev-review";
 import * as auto from "../../../platform/tauri/codev-autonomy";
 import { projectClient } from "../../../platform/tauri/project";
 import type { AuditRow, AutonomyGateway, ReviewGateway } from "../application/ports";
-import { parseAcceptedRisk, parseEvent, parseIntegrated, parseState } from "../domain/types";
+import { parseAcceptedRisk, parseEvent, parseFindingIssues, parseIntegrated, parsePersonReview, parseReviewerSwitch, parseSentBack, parseState } from "../domain/types";
 import { parseDelegation, parseNotice, parseOpened, parseOverview, parsePrState } from "../domain/autonomy";
 
 function must<T>(v: T | null, what: string): T {
@@ -23,6 +23,12 @@ export const reviewGateway: ReviewGateway = {
   acceptRisk: async (root, key, finding, reason, days, decidedAt, project) =>
     must(parseAcceptedRisk(await ipc.reviewAcceptRisk(root, key, finding, reason, days, decidedAt, project)), "codev_review_accept_risk"),
   revokeRisk: (root, key, id, decidedAt, project) => ipc.reviewRevokeRisk(root, key, id, decidedAt, project),
+  sendBack: async (root, key, decidedAt, language, project) => must(parseSentBack(await ipc.reviewReturn(root, key, decidedAt, language, project)), "codev_review_return"),
+  openIssues: async (root, key, decidedAt, project) => parseFindingIssues(await ipc.reviewOpenIssues(root, key, decidedAt, project)),
+  setReviewer: async (root, key, scope, on, reason, decidedAt, project) =>
+    must(parseReviewerSwitch(await ipc.reviewerSet(root, key, scope, on, reason, decidedAt, project)), "codev_reviewer_set"),
+  personReview: async (root, key, review, approved, note, decidedAt, project) =>
+    must(parsePersonReview(await ipc.reviewPerson(root, key, review, approved, note, decidedAt, project)), "codev_review_person"),
   onEvent: (f) =>
     ipc.onReviewEvent((p) => {
       const e = parseEvent(p);

@@ -300,7 +300,9 @@ pub fn project_claims(
     let issue = issue.to_string();
     let db = data.map(|d| d.join("board.sqlite3"));
     Arc::new(move |run, rel| {
-        let db = db.as_ref().ok_or("sem base do Project")?;
+        let db = db
+            .as_ref()
+            .ok_or_else(crate::agents::text::no_project_base)?;
         let who = tutor_board::project::claims::Claimant {
             session: &crate::acp_host::claimant(run),
             issue: Some(&issue),
@@ -320,12 +322,10 @@ pub fn project_claims(
             tutor_board::project::claims::Outcome::Claimed { .. } => Ok(()),
             tutor_board::project::claims::Outcome::Held(c) => {
                 let by = match &c.issue {
-                    Some(k) => format!("pelo Co-Dev da issue {k} (sessão {})", c.session),
-                    None => format!("pela sessão Co-Dev {}", c.session),
+                    Some(k) => crate::agents::text::claimed_by_issue(k, &c.session),
+                    None => crate::agents::text::claimed_by_session(&c.session),
                 };
-                Err(format!(
-                    "{rel} está reservado {by}: outro Co-Dev não o muda enquanto essa sessão estiver aberta"
-                ))
+                Err(crate::agents::text::claimed(rel, &by))
             }
         }
     })
@@ -364,7 +364,7 @@ pub fn project_close(
             (
                 "kept",
                 None,
-                Some("outra sessão aberta trabalha nesta worktree".to_string()),
+                Some("another open session works in this worktree".to_string()),
             )
         } else {
             let top = crate::place::git_top(&root).unwrap_or_else(|| root.clone());
@@ -373,7 +373,7 @@ pub fn project_close(
                 Ok(r) => (
                     "kept",
                     Some(r.command),
-                    Some(format!("alterações por commitar: {}", r.dirty.join(", "))),
+                    Some(format!("uncommitted changes: {}", r.dirty.join(", "))),
                 ),
                 Err(e) => ("failed", None, Some(e)),
             }

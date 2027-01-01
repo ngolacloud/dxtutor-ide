@@ -6,12 +6,13 @@ export const INTEGRATION_NOTES: FeatureNotes = {
   id: "integration",
   title: "Rever e integrar (a porta de integração do Multi Co-Dev)",
   summary:
-    "O trabalho de um Co-Dev só entra no ramo por omissão quando três condições valem ao mesmo tempo, para o código tal como está agora: as verificações obrigatórias do projecto passaram exactamente na árvore que ia entrar, o revisor Co-Dev confirmou cada critério de aceitação com evidência, e o responsável registou a aprovação funcional para os critérios actuais. O painel mostra as três com a sua evidência e só deixa integrar quando todas valem — e quem decide é o backend, outra vez, no momento do clique.",
+    "O trabalho de um Co-Dev só entra no ramo por omissão quando três condições valem ao mesmo tempo, para o código tal como está agora: as verificações obrigatórias do projecto passaram exactamente na árvore que ia entrar, o revisor Co-Dev confirmou cada critério de aceitação com evidência (ou, com o revisor desligado, uma pessoa reviu a alteração), e o responsável registou a aprovação funcional para os critérios actuais. O painel mostra as três com a sua evidência e só deixa integrar quando todas valem — e quem decide é o backend, outra vez, no momento do clique.",
   code: [
     "ui-app/src/features/integration/",
     "src-tauri/src/codev_review.rs",
     "src-tauri/src/commands/codev_review.rs",
     "crates/tutor-board/src/project/integration.rs",
+    "crates/tutor-board/src/project/reviewer.rs",
     "crates/tutor-eval/src/gitwork/integrate.rs",
     "crates/tutor-eval/src/secscan.rs",
     "src-tauri/src/codev_autonomy.rs",
@@ -73,6 +74,55 @@ export const INTEGRATION_NOTES: FeatureNotes = {
         "O revisor nunca age sozinho: só corre quando pedes a revisão.",
       ],
       covers: ["integration:request", "integration:cancel", "integration:detected"],
+    },
+    {
+      title: "Devolver os achados ao Co-Dev, ou abrir issues para eles",
+      where: ["Painel «Rever e integrar» › condição 2 › «Return to the Co-Dev» e «Open N issue(s)»"],
+      what:
+        "Dá destino ao que o revisor encontrou. Os achados graves voltam ao Co-Dev da issue com o texto deles, no máximo 2 voltas; depois a issue fica bloqueada e espera por uma pessoa. Cada um dos outros vira uma issue no backlog, ligada a esta, e o mesmo achado nunca abre duas.",
+      howTo: [
+        "Clica «Return to the Co-Dev»: a issue volta a «Em curso». A sessão Co-Dev aberta dela recebe os achados; sem sessão, a issue começa outra vez com eles no pedido.",
+        "Quando o Co-Dev acabar a issue outra vez, commita o trabalho e pede outra revisão.",
+        "Clica «Open N issue(s)» para os achados que não bloqueiam. O painel passa a mostrar a chave de cada uma.",
+        "Se a issue ficar bloqueada depois das 2 voltas, lê os achados, desbloqueia-a no Project e decide: as voltas recomeçam.",
+      ],
+      flow: [
+        "`codev_review_return` só aceita a revisão mais recente, com o ramo onde foi revisto, uma vez por revisão; regista `review.return` no registo de auditoria antes e com o resultado. As voltas ficam em `review_returns` (migração 28).",
+        "`project_issue_prompt` junta ao pedido da issue os achados da revisão mais recente, marcados como dados.",
+        "`codev_review_open_issues` reconhece um achado pelo tipo, pelo ficheiro e pelas palavras, mesmo dito de outra forma (`finding_issues`, migração 28), e liga a issue nova a esta (`found_in`); regista `review.issues`.",
+      ],
+      limits: [
+        "As issues novas não estão Ready e não têm critérios de aceitação: decide-as uma pessoa.",
+        "Um achado cuja issue apagaste não abre outra.",
+        "Dois achados do mesmo tipo no mesmo ficheiro, ditos quase com as mesmas palavras, contam como um.",
+      ],
+      covers: ["integration:return", "integration:issues"],
+    },
+    {
+      title: "Desligar o revisor e rever no lugar dele",
+      where: ["Painel «Rever e integrar» › condição 2 › «Turn off…», «Approve the change…» e «Do not approve…»"],
+      what:
+        "Liga ou desliga o revisor Co-Dev, no projecto inteiro ou só na sprint da issue. Desligado, nenhum modelo revê: depois das verificações, uma pessoa lê a alteração e aprova-a, ou diz o que está mal, e o nome dela fica na porta. A porta nunca fica sem revisão.",
+      howTo: [
+        "Clica «Turn off…» na linha do projecto ou na da sprint e escreve o motivo. O painel passa a dizer quem o desligou, quando e porquê.",
+        "Pede a revisão: correm as verificações, as regras e a análise de segurança, e a condição 2 fica à espera de uma pessoa.",
+        "Lê a alteração com o `git diff` que o painel mostra, à luz dos critérios listados por baixo.",
+        "Clica «Approve the change…», ou «Do not approve…» com o que está mal. Podes mudar de ideias até a alteração ser integrada.",
+        "Para o ligar outra vez, clica «Turn on». Na sprint, «As the project» volta a seguir a escolha do projecto.",
+      ],
+      flow: [
+        "`codev_reviewer_set` grava a escolha (`reviewer_switch`, migração 29) e regista `review.reviewer` no registo de auditoria antes e com o resultado. A escolha da sprint ganha à do projecto.",
+        "`codev_review_person` pergunta primeiro a porta: só aceita a revisão mais recente, com as verificações a valer para as pontas e os critérios de agora. Grava quem, quando e a nota (`integration_reviews.person`) e regista `review.person`.",
+        "Com a autonomia delegada, ela pára e espera por essa pessoa; aprovada a alteração, segue pela porta.",
+      ],
+      tips: ["O pull request diz que foi uma pessoa a rever, e quem, em vez do revisor."],
+      limits: [
+        "Com pessoas no `team.json`, só um Product Owner ou um Tech Lead liga e desliga o revisor, e quem revê é um Developer, Tech Lead ou Arquitecto que não seja o responsável da issue. Sem pessoas, é quem está ao teclado.",
+        "Uma revisão só conta para o modo em que foi pedida: ligar ou desligar o revisor depois obriga a pedi-la outra vez.",
+        "A escolha fica nesta máquina: não vai no ficheiro do Project partilhado.",
+        "«Do not approve…» não devolve a issue ao Co-Dev: corrige-a no ramo e pede outra revisão.",
+      ],
+      covers: ["integration:reviewer", "integration:person-approve", "integration:person-refuse"],
     },
     {
       title: "Ler a análise de segurança e aceitar um risco",
@@ -146,7 +196,7 @@ export const INTEGRATION_NOTES: FeatureNotes = {
       title: "Delegar no Co-Dev (autonomia)",
       where: ["Painel «Rever e integrar» › secção «Autonomy and pull request» › «Delegations» › «Delegate»"],
       what:
-        "Deixa o Co-Dev fazer sozinho, numa issue ou em toda a sprint dela e por um tempo (no máximo 7 dias), uma ou mais destas acções: pedir a revisão quando a sessão Co-Dev acaba a issue; integrar localmente quando a porta está aberta; ou enviar o ramo e abrir um pull request quando a porta está aberta (estas duas excluem-se). A autonomia nunca salta a porta e nunca dá a aprovação funcional: essa é sempre de uma pessoa.",
+        "Deixa o Co-Dev fazer sozinho, numa issue ou em toda a sprint dela e por um tempo (no máximo 7 dias), uma ou mais destas acções: pedir a revisão quando a sessão Co-Dev acaba a issue; devolver ao Co-Dev os achados graves e abrir issues para os outros; integrar localmente quando a porta está aberta; ou enviar o ramo e abrir um pull request quando a porta está aberta (estas duas excluem-se). A autonomia nunca salta a porta e nunca dá a aprovação funcional: essa é sempre de uma pessoa.",
       howTo: [
         "Escolhe as acções, o âmbito (esta issue, ou a sprint dela) e a validade (8 h, 24 h, 3 dias ou 7 dias) e carrega em «Delegate».",
         "O diálogo de aprovação mostra o que fica delegado; aprova. A delegação aparece na lista, com quem a deu e quando expira.",
@@ -162,6 +212,7 @@ export const INTEGRATION_NOTES: FeatureNotes = {
       ],
       tips: [
         "Se a sessão acabou mas o trabalho não está commitado na worktree, a autonomia pára («commita-o»); quando o commitares na faixa «Co-Devs», ela pede a revisão.",
+        "Devolver os achados sozinho precisa da sessão Co-Dev da issue aberta nesta janela; sem ela, a autonomia pára e avisa-te. A correcção também precisa do teu commit antes da revisão seguinte.",
         "Um achado do secret scan nunca é ultrapassado pela autonomia: integra tu, à mão, e dá o motivo.",
       ],
       covers: ["integration:delegate", "integration:revoke", "integration:audit"],

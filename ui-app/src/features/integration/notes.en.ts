@@ -6,7 +6,7 @@ export const INTEGRATION_NOTES_EN: FeatureText = {
   id: "integration",
   title: "Review and integrate (the Multi Co-Dev integration gate)",
   summary:
-    "A Co-Dev's work enters the default branch only when three conditions hold at the same time, for the code as it is now: the project's mandatory checks passed on exactly the tree that would go in, the Co-Dev reviewer confirmed each acceptance criterion with evidence, and the assignee recorded the functional approval for the current criteria. The panel shows the three with their evidence and lets you integrate only when all hold; the backend decides, once again, at the moment of the click.",
+    "A Co-Dev's work enters the default branch only when three conditions hold at the same time, for the code as it is now: the project's mandatory checks passed on exactly the tree that would go in, the Co-Dev reviewer confirmed each acceptance criterion with evidence (or, with the reviewer off, a person reviewed the change), and the assignee recorded the functional approval for the current criteria. The panel shows the three with their evidence and lets you integrate only when all hold; the backend decides, once again, at the moment of the click.",
   updated: "2026-12-31",
   actions: [
     {
@@ -59,6 +59,55 @@ export const INTEGRATION_NOTES_EN: FeatureText = {
         "A review made before the reviewer looked for defects says so in the panel: it does not mean there are none.",
         "The specification is read at the time of the review: turning on the guided gate afterwards does not make a finished review stale.",
         "The reviewer never acts on its own: it runs only when you request the review.",
+      ],
+    },
+    {
+      key: "integration:return",
+      title: "Return the findings to the Co-Dev, or open issues for them",
+      where: ["\"Review & integrate\" panel › condition 2 › \"Return to the Co-Dev\" and \"Open N issue(s)\""],
+      what:
+        "Gives what the reviewer found somewhere to go. The serious findings go back to the issue's Co-Dev with their text, 2 rounds at most; after that the issue is blocked and waits for a person. Each of the others becomes an issue in the backlog, linked to this one, and the same finding never opens two.",
+      howTo: [
+        "Click \"Return to the Co-Dev\": the issue goes back to In progress. Its open Co-Dev session receives the findings; without a session, the issue starts again with them in its request.",
+        "When the Co-Dev finishes the issue again, commit the work and request another review.",
+        "Click \"Open N issue(s)\" for the findings that do not block. The panel then shows the key of each one.",
+        "If the issue is blocked after the 2 rounds, read the findings, unblock it in Project and decide: the rounds start again.",
+      ],
+      flow: [
+        "`codev_review_return` only accepts the newest review, with the branch where it was reviewed, once per review; it records `review.return` in the audit log before and with the result. The rounds are in `review_returns` (migration 28).",
+        "`project_issue_prompt` adds the findings of the newest review to the issue's request, marked as data.",
+        "`codev_review_open_issues` recognizes a finding by its kind, its file and its words, even reworded (`finding_issues`, migration 28), and links the new issue to this one (`found_in`); it records `review.issues`.",
+      ],
+      limits: [
+        "The new issues are not Ready and have no acceptance criteria: a person decides them.",
+        "A finding whose issue you deleted does not open another.",
+        "Two findings of the same kind in the same file, said with almost the same words, count as one.",
+      ],
+    },
+    {
+      key: "integration:reviewer",
+      title: "Turn the reviewer off and review in its place",
+      where: ["\"Review & integrate\" panel › condition 2 › \"Turn off…\", \"Approve the change…\" and \"Do not approve…\""],
+      what:
+        "Turns the Co-Dev reviewer on or off, for the whole project or only for the issue's sprint. With it off, no model reviews: after the checks, a person reads the change and approves it, or says what is wrong, and their name stays in the gate. The gate never goes without a review.",
+      howTo: [
+        "Click \"Turn off…\" on the project's row or on the sprint's and write the reason. The panel then says who turned it off, when and why.",
+        "Request the review: the checks, the rules and the security analysis run, and condition 2 waits for a person.",
+        "Read the change with the `git diff` the panel shows, against the criteria listed below it.",
+        "Click \"Approve the change…\", or \"Do not approve…\" with what is wrong. You can change your mind until the change is integrated.",
+        "To turn it on again, click \"Turn on\". In the sprint, \"As the project\" follows the project's choice again.",
+      ],
+      flow: [
+        "`codev_reviewer_set` keeps the choice (`reviewer_switch`, migration 29) and records `review.reviewer` in the audit log before and with the result. The sprint's choice wins over the project's.",
+        "`codev_review_person` asks the gate first: it only accepts the newest review, with the checks holding for the current tips and criteria. It keeps who, when and the note (`integration_reviews.person`) and records `review.person`.",
+        "With autonomy delegated, it stops and waits for that person; once the change is approved, it goes on through the gate.",
+      ],
+      tips: ["The pull request says that a person reviewed, and who, instead of the reviewer."],
+      limits: [
+        "With people in `team.json`, only a Product Owner or a Tech Lead turns the reviewer on or off, and the person who reviews is a Developer, Tech Lead or Architect who is not the issue's assignee. Without people, it is whoever is at the keyboard.",
+        "A review only counts for the mode it was requested in: turning the reviewer on or off afterwards means requesting it again.",
+        "The choice stays on this machine: it does not go in the shared Project file.",
+        "\"Do not approve…\" does not return the issue to the Co-Dev: fix it on the branch and request another review.",
       ],
     },
     {
@@ -134,7 +183,7 @@ export const INTEGRATION_NOTES_EN: FeatureText = {
       title: "Delegate to Co-Dev (autonomy)",
       where: ["\"Review & integrate\" panel › \"Autonomy and pull request\" section › \"Delegations\" › \"Delegate\""],
       what:
-        "Lets Co-Dev do one or more of these actions on its own, on one issue or on its whole sprint and for a limited time (7 days at most): request the review when the Co-Dev session finishes the issue; integrate locally when the gate is open; or push the branch and open a pull request when the gate is open (these last two exclude each other). Autonomy never skips the gate and never gives the functional approval: that is always a person's.",
+        "Lets Co-Dev do one or more of these actions on its own, on one issue or on its whole sprint and for a limited time (7 days at most): request the review when the Co-Dev session finishes the issue; return the serious findings to the Co-Dev and open issues for the others; integrate locally when the gate is open; or push the branch and open a pull request when the gate is open (these last two exclude each other). Autonomy never skips the gate and never gives the functional approval: that is always a person's.",
       howTo: [
         "Choose the actions, the scope (this issue, or its sprint) and the validity (8 h, 24 h, 3 days or 7 days) and click \"Delegate\".",
         "The approval dialog shows what is delegated; approve. The delegation appears in the list, with who gave it and when it expires.",
@@ -150,6 +199,7 @@ export const INTEGRATION_NOTES_EN: FeatureText = {
       ],
       tips: [
         "If the session finished but the work is not committed in the worktree, autonomy stops and tells you to commit it; when you commit it in the \"Co-Devs\" strip, it requests the review.",
+        "Returning the findings on its own needs the issue's Co-Dev session open in this window; without it, autonomy stops and tells you. The fix also needs your commit before the next review.",
         "Autonomy never overrides a secret scan finding: integrate yourself, by hand, and give the reason.",
       ],
     },

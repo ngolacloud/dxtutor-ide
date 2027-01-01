@@ -31,9 +31,12 @@ fn a_write_with_a_weakness_gets_a_note_and_a_safe_one_none() {
     std::fs::create_dir_all(d.path().join("app")).unwrap();
     let bad = json!({"path": "app/db.py", "content": "def find(cur, uid):\n    cur.execute(f\"SELECT * FROM u WHERE id={uid}\")\n"});
     let note = advise(d.path(), "write", &bad).unwrap();
-    assert!(note.contains("app/db.py: 1 achado(s)"), "{note}");
-    assert!(note.contains("linha 2 · A05 · alto · py-sql"), "{note}");
-    assert!(note.contains("retém o finish_issue"), "{note}");
+    assert!(note.contains("app/db.py: 1 finding(s)"), "{note}");
+    assert!(note.contains("line 2 · A05 · high · py-sql"), "{note}");
+    assert!(note.contains("holds finish_issue"), "{note}");
+    assert!(!tutor_text::looks_portuguese(&note), "{note}");
+    let pt = tutor_text::with(tutor_text::Lang::PtAo, || advise(d.path(), "write", &bad)).unwrap();
+    assert!(pt.contains("linha 2 · A05 · alto · py-sql"), "{pt}");
     let safe = json!({"path": "app/db.py", "content": "def find(cur, uid):\n    cur.execute(\"SELECT * FROM u WHERE id=?\", (uid,))\n"});
     assert!(advise(d.path(), "write", &safe).is_none());
     // a test file and a call that is not a write: nothing
@@ -82,8 +85,8 @@ fn the_end_of_an_issue_is_held_on_a_high_finding_until_it_is_fixed_or_accepted()
     )
     .unwrap();
     let e = check_work(&w, p, &[], None).unwrap_err();
-    assert!(e.starts_with("Retido"), "{e}");
-    assert!(e.contains("db.py:2 · A05 · alto · py-sql"), "{e}");
+    assert!(e.starts_with("Held"), "{e}");
+    assert!(e.contains("db.py:2 · A05 · high · py-sql"), "{e}");
     assert!(!e.contains("pickle"), "a medium one does not hold: {e}");
     // a person accepted it (in the integration review): it ends, and the medium one is said
     let key = secscan::check_lines(
@@ -97,7 +100,7 @@ fn the_end_of_an_issue_is_held_on_a_high_finding_until_it_is_fixed_or_accepted()
     .clone();
     let note = check_work(&w, p, &[key], None).unwrap();
     assert!(
-        note.contains("médio") && note.contains("py-pickle"),
+        note.contains("medium") && note.contains("py-pickle"),
         "{note}"
     );
     // fixed: it ends with nothing to say about it
@@ -108,12 +111,12 @@ fn the_end_of_an_issue_is_held_on_a_high_finding_until_it_is_fixed_or_accepted()
     .unwrap();
     std::fs::remove_file(w.join("load.py")).unwrap();
     let note = check_work(&w, p, &[], None).unwrap();
-    assert!(!note.contains("achado"), "{note}");
+    assert!(!note.contains("finding"), "{note}");
     // outside a repository the analysis does not run, and that is said (the integration review runs it)
     let none = tempfile::tempdir().unwrap();
     assert!(check_work(none.path(), none.path(), &[], None)
         .unwrap()
-        .contains("não correu"));
+        .contains("did not run"));
 }
 
 /// ADR-0013 S6.2b: the real clippy on a real candidate — its `build.rs` runs, but only inside the sandbox.

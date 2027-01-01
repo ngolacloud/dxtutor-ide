@@ -18,22 +18,22 @@ pub fn accept_risk(
     days: i64,
     decided_at: Option<i64>,
 ) -> Result<AcceptedRisk, String> {
-    crate::roles::require_on_issue(at, &RISK_ROLES, "aceitar um risco de segurança")?;
+    crate::roles::require_on_issue(at, &RISK_ROLES, &crate::board::text::act_accept_risk())?;
     let reason = reason.trim();
     if reason.chars().count() < 3 {
-        return Err("accepting a security risk needs a reason".into());
+        return Err(crate::codev_review::text::risk_needs_reason());
     }
     let mut st = store(db)?;
     let review = st
         .review_latest(&at.board, key)
         .map_err(|e| e.message)?
-        .ok_or_else(|| format!("{key} has no review"))?;
+        .ok_or_else(|| crate::codev_review::text::no_review(key))?;
     let f = review
         .security
         .as_ref()
         .and_then(|s| s.findings.iter().find(|f| f.key == finding))
         .cloned()
-        .ok_or_else(|| format!("the newest review of {key} has no security finding {finding}"))?;
+        .ok_or_else(|| crate::codev_review::text::no_such_finding(key, finding))?;
     let label = format!("{} — {}", f.label(), f.message);
     let days = days.clamp(1, tutor_board::project::risks::MAX_DAYS);
     let by = By::human(decided_at);

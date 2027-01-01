@@ -1,0 +1,30 @@
+/* o separador Ajuda (features/help); prefixo hp- */
+.hp{font-family:var(--font-ui);display:grid;grid-template-columns:240px minmax(0,1fr);gap:32px;max-width:1080px}
+.hp-side{display:flex;flex-direction:column;align-items:stretch;gap:2px;min-width:0}
+/* a pesquisa fica à vista com a página a correr */
+.hp-side .inp{position:sticky;top:8px;z-index:1;width:100%;max-width:none;box-sizing:border-box;margin:0 0 8px}
+.hp-side h3{font-size:var(--fs-sm);font-weight:600;color:var(--fg-muted);margin:12px 8px 4px}
+.hp-nav{background:none;border:0;text-align:left;padding:5px 8px;border-radius:var(--r-ctl);color:var(--fg);font-size:var(--fs-base);line-height:1.4;cursor:pointer}
+.hp-nav:hover{background:var(--bg-hover);color:var(--fg-bright)}
+.hp-nav.on{background:var(--bg-hover);color:var(--fg-bright);font-weight:500}
+.hp-main{min-width:0;line-height:1.6;user-select:text}
+.hp-main h2{font-size:var(--fs-xl);font-weight:600;color:var(--fg-bright);margin:0 0 8px;padding:0;border:0;text-transform:none;letter-spacing:0}
+.hp-main h3{font-size:var(--fs-base);font-weight:600;color:var(--fg-bright);margin:20px 0 6px}
+.hp-main h4{font-size:var(--fs-md);font-weight:600;color:var(--fg-muted);margin:12px 0 2px}
+.hp-main ul,.hp-main ol{margin:0;padding-left:20px}
+.hp-main li{margin:3px 0}
+.hp-lede{color:var(--fg-dim);margin:0 0 14px}
+.hp-acts{margin-top:16px;border-top:1px solid var(--border)}
+.hp-act{scroll-margin-top:8px;border-bottom:1px solid var(--border)}
+.hp-act summary{cursor:pointer;padding:9px 4px;color:var(--fg);font-weight:500}
+.hp-act summary:hover,.hp-act[open] summary{color:var(--fg-bright)}
+.hp-body{padding:0 4px 14px 18px}.hp-body p{margin:0}
+.hp-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.hp-tip{border:1px solid var(--border);border-radius:var(--r-card);padding:14px 16px;margin-bottom:16px}
+.hp-tip h3{margin-top:0}.hp-tip p{margin:0}
+.hp-hit{display:block;width:100%;text-align:left;background:none;border:0;border-radius:var(--r-ctl);padding:8px 10px;margin-left:-10px;color:var(--fg-dim);font-size:var(--fs-base);line-height:1.5;cursor:pointer}
+.hp-hit:hover{background:var(--bg-hover)}
+.hp-hit b{display:block;font-weight:500;color:var(--fg-bright)}.hp-hit small{display:block;color:var(--fg-muted);font-size:var(--fs-md)}
+.hp-row .hp-hit{width:auto;flex:1;margin-left:0;padding-left:0}
+/* o que conta é a largura do editor, não a da janela */
+@container ebody (max-width:680px){.hp{grid-template-columns:minmax(0,1fr);gap:18px}}

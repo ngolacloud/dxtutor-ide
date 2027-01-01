@@ -24,6 +24,7 @@ mod audit;
 mod commits;
 mod plan;
 mod prompt;
+pub(crate) mod text;
 
 use audit::audit_iac;
 pub(crate) use audit::record_ide_audit_in;
@@ -35,8 +36,8 @@ pub use prompt::issue_prompt_from;
 
 /// Caminho do ficheiro SQLite do projecto, criando o directório se preciso.
 pub fn db_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = crate::local_data_dir(app).map_err(|e| format!("sem directório de dados: {e}"))?;
-    std::fs::create_dir_all(&dir).map_err(|e| format!("não consegui criar {dir:?}: {e}"))?;
+    let dir = crate::local_data_dir(app).map_err(text::no_data_folder)?;
+    std::fs::create_dir_all(&dir).map_err(|e| text::cannot_create(dir.display(), e))?;
     Ok(dir.join("board.sqlite3"))
 }
 
@@ -64,7 +65,7 @@ pub(crate) fn root_of(root: &str) -> Result<String, ProjectError> {
     if r.is_empty() {
         return Err(ProjectError {
             code: "invalid".into(),
-            message: "o Project precisa de uma pasta aberta".into(),
+            message: text::needs_folder(),
             overridable: false,
         });
     }
@@ -78,7 +79,7 @@ fn files_dir(root: &str, workspace: Option<&str>) -> Result<PathBuf, ProjectErro
         Some(w) if Path::new(root).starts_with(w) => Ok(PathBuf::from(w)),
         Some(w) => Err(ProjectError {
             code: "invalid".into(),
-            message: format!("o projecto ({root}) não é deste workspace ({w})"),
+            message: text::not_in_workspace(root, w),
             overridable: false,
         }),
         None => Ok(PathBuf::from(root)),
@@ -103,7 +104,7 @@ pub fn actor(root: &str) -> String {
     let a = git
         .or_else(|| std::env::var("USER").ok())
         .or_else(|| std::env::var("USERNAME").ok())
-        .unwrap_or_else(|| "eu".into());
+        .unwrap_or_else(|| "me".into());
     cache.lock().unwrap().insert(root.to_string(), a.clone());
     a
 }
@@ -150,15 +151,15 @@ pub async fn project_apply(
     // RF-A06: the Ready (DoR) approval and Done are the Product Owner's or the Tech Lead's
     let need_role = match op.get("op").and_then(|v| v.as_str()) {
         Some("update_issue") if op.get("ready").and_then(|v| v.as_bool()) == Some(true) => {
-            Some("aprovar o Ready (a Definition of Ready)")
+            Some(text::act_ready())
         }
         Some("move") if op.get("to").and_then(|v| v.as_str()) == Some("done") => {
-            Some("marcar uma issue como Done")
+            Some(text::act_done())
         }
         _ => None,
     };
     if let Some(what) = need_role {
-        crate::roles::require_on_issue(&at, &["product_owner", "tech_lead"], what).map_err(
+        crate::roles::require_on_issue(&at, &["product_owner", "tech_lead"], &what).map_err(
             |message| ProjectError {
                 code: "role".into(),
                 message,
@@ -179,7 +180,7 @@ pub async fn project_apply(
             .find(|i| i.key == key)
             .ok_or_else(|| ProjectError {
                 code: "not_found".into(),
-                message: format!("a issue {key} não existe"),
+                message: tutor_board::project::text::no_issue(key),
                 overridable: false,
             })?;
         let also = (k == "revoke_functional")
@@ -212,7 +213,7 @@ pub async fn project_apply(
     };
     let op: Op = serde_json::from_value(op).map_err(|e| ProjectError {
         code: "invalid".into(),
-        message: format!("operação inválida: {e}"),
+        message: text::invalid_operation(e),
         overridable: false,
     })?;
     let p = open(&app)?.apply(&root, &actor(&root), now_ms(), op)?;
@@ -254,7 +255,7 @@ pub async fn project_test_issue(
         crate::issue_tests::test_issue(&db, &at, key.trim(), &actor(&root), Some(env))
     })
     .await
-    .map_err(|e| refused(format!("tests task failed: {e}")))?
+    .map_err(|e| refused(text::tests_task_failed(e)))?
     .map_err(refused)
 }
 
@@ -458,35 +459,27 @@ pub async fn project_create_from_backlog(
         .filter(|d| !d.is_empty())
     {
         Some(d) if Path::new(&root).starts_with(d) => d.to_string(),
-        Some(d) => {
-            return Err(invalid(format!(
-                "o rascunho ({d}) não é do workspace deste projecto ({root})"
-            )))
-        }
+        Some(d) => return Err(invalid(text::draft_elsewhere(d, &root))),
         None => root.clone(),
     };
     let (draft, now_hash) = crate::backlog::read_draft(Path::new(&draft_dir)).map_err(invalid)?;
     if now_hash != hash.trim() {
         return Err(ProjectError {
             code: "stale".into(),
-            message: format!("{DRAFT_PATH} mudou depois deste plano: corre /project outra vez"),
+            message: text::draft_changed(DRAFT_PATH),
             overridable: false,
         });
     }
-    let plan: Plan =
-        serde_json::from_value(plan).map_err(|e| invalid(format!("o plano não é válido: {e}")))?;
+    let plan: Plan = serde_json::from_value(plan).map_err(|e| invalid(text::invalid_plan(e)))?;
     // what is already built goes to Done only when the person confirmed it (the evidence was checked
     // again in the folder by `read_draft`); Done, like Ready, is a PO's or a Tech Lead's (RF-A06)
     let import_done = done.unwrap_or(false) && draft.issues.iter().any(|i| i.done.is_some());
-    for (needed, what) in [
-        (ready, "aprovar o Ready (a Definition of Ready)"),
-        (import_done, "marcar uma issue como Done"),
-    ] {
+    for (needed, what) in [(ready, text::act_ready()), (import_done, text::act_done())] {
         if !needed {
             continue;
         }
         let at = crate::place::Place::within(&draft_dir, &root).map_err(invalid)?;
-        crate::roles::require_on_issue(&at, &["product_owner", "tech_lead"], what).map_err(
+        crate::roles::require_on_issue(&at, &["product_owner", "tech_lead"], &what).map_err(
             |message| ProjectError {
                 code: "role".into(),
                 message,
@@ -668,7 +661,7 @@ pub async fn project_sprint_plan(
         sprint_plan_from(&st, &root, &dir, sprint.as_deref(), codevs, now_ms())
     })
     .await
-    .map_err(|e| db_err(format!("o plano da sprint falhou: {e}")))?
+    .map_err(|e| db_err(text::plan_failed(e)))?
 }
 
 // ── A verificação de âmbito antes de outro Co-Dev (Multi Co-Dev, fase 2) ─────────────────────
@@ -710,7 +703,7 @@ pub async fn project_scope_overlap(
         scope_overlap_from(&st, Path::new(&root), &me, &others, now_ms())
     })
     .await
-    .map_err(|e| db_err(format!("a verificação de âmbito falhou: {e}")))?
+    .map_err(|e| db_err(text::scope_failed(e)))?
 }
 
 // ── O quadro Tasks antigo (ADR-0014 P4b3 e P4b4) ───────────────────────────────────────────
@@ -784,7 +777,7 @@ pub async fn iac_risk_accept(
 ) -> Result<tutor_board::project::risks::AcceptedRisk, ProjectError> {
     let root = root_of(&root)?;
     if reason.trim().chars().count() < 3 {
-        return Err(invalid("an accepted risk needs a reason".into()));
+        return Err(invalid(tutor_board::project::text::risk_needs_reason()));
     }
     let action = if kind == "drift" {
         "drift.ignore"
@@ -936,7 +929,7 @@ pub async fn audit_export_evidence(
         days_from_civil(y, m) * 86_400_000
     });
     if from >= to {
-        return Err(invalid("the period is empty".into()));
+        return Err(invalid(text::empty_period()));
     }
     let store = open(&app)?;
     let audit = store.audit_of(&root, &workspace_roots(&store, &root)?)?;

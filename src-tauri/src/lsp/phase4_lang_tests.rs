@@ -169,7 +169,11 @@ fn newest_glob_picks_the_highest_version_numerically() {
 #[test]
 fn a_missing_server_is_a_readable_error_and_a_known_one_resolves() {
     let err = native_server("dxtutor-no-such-language-server", &[]).unwrap_err();
-    assert!(err.contains("não encontrado"), "{err}");
+    assert!(err.contains("not found"), "{err}");
+    let pt = tutor_text::with(tutor_text::Lang::PtAo, || {
+        native_server("dxtutor-no-such-language-server", &[]).unwrap_err()
+    });
+    assert!(pt.contains("não encontrado"), "{pt}");
     // A shell existe em qualquer máquina: prova o caminho do PATH.
     assert!(native_server("sh", &[]).is_ok());
 }

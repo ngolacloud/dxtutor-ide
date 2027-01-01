@@ -79,7 +79,7 @@ export function nextMode(current: ComposerMode): ComposerMode {
 export type SlashId =
   | "attach" | "mention" | "clear" | "rewind" | "resume" | "export" | "dictlang" | "model"
   | "effort" | "pace" | "mode" | "plan" | "persona" | "commands" | "test" | "lint"
-  | "spec" | "reverse" | "debug" | "pricing" | "backlog" | "project";
+  | "spec" | "reverse" | "debug" | "pricing" | "workflow" | "backlog" | "project";
 
 export interface SlashAction {
   id: SlashId;
@@ -136,6 +136,7 @@ export const SLASH_ACTIONS: SlashAction[] = [
   { id: "reverse", group: "agent", hint: "/reverse" },
   { id: "debug", group: "agent", hint: "/debug" },
   { id: "pricing", group: "agent", hint: "/pricing" },
+  { id: "workflow", group: "agent", hint: "/workflow" },
   { id: "backlog", group: "agent", hint: "/backlog" },
   { id: "project", group: "agent", hint: "/project" },
 ];
