@@ -110,11 +110,7 @@ pub(super) fn resumed_issue(
     });
     let Some(now) = found else {
         return Ok(Work {
-            note: Some(format!(
-                "[harness] A issue {} desta conversa já não existe no Project: a conversa deixou de trabalhar nela. \
-                 Outra issue com a mesma chave não é a mesma.",
-                saved.key
-            )),
+            note: Some(crate::board::issue_gone_note(&saved.key)),
             ..Work::default()
         });
     };

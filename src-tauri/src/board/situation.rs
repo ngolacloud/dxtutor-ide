@@ -177,6 +177,14 @@ pub fn situation(st: &ProjectStore, root: &str, key: &str) -> Option<String> {
     Some(out.join("\n"))
 }
 
+/// What the model is told when the issue of a resumed conversation is not in the Project any more.
+pub fn issue_gone_note(key: &str) -> String {
+    format!(
+        "[harness] A issue {key} desta conversa já não existe no Project: a conversa deixou de trabalhar nela. \
+         Outra issue com a mesma chave não é a mesma."
+    )
+}
+
 /// The issue `key` of the Project of `root` as a saved session keeps it. Without a store or a Project only the key
 /// is known; reading never creates a Project.
 pub fn saved_issue(db: Option<&Path>, root: &str, key: &str) -> tutor_agent::session::SessionIssue {

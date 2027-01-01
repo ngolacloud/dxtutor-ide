@@ -34,7 +34,9 @@ pub use commits::link_commit;
 use commits::{git_config, head_commit_ms, link_head};
 pub use plan::{scope_overlap_from, sprint_plan_from, ScopeCheck};
 pub use prompt::issue_prompt_from;
-pub use situation::{find_saved, saved_issue, situation, with_issue_line, PLAN_HEAD};
+pub use situation::{
+    find_saved, issue_gone_note, saved_issue, situation, with_issue_line, PLAN_HEAD,
+};
 
 /// Caminho do ficheiro SQLite do projecto, criando o directório se preciso.
 pub fn db_path(app: &AppHandle) -> Result<PathBuf, String> {

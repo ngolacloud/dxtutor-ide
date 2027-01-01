@@ -25,8 +25,8 @@ as W são do [0022](ADR-0022-workflow-visual-de-agentes.md), o workflow que os a
 
 A W9 a W11 (a execução, os pares, o fecho do projecto) esperam pela R4 e pela R5 do ADR-0021.
 
-À parte desta ordem, já em curso: o [0023](ADR-0023-lingua-do-backend.md), a língua do texto que nasce no Rust, só falta a T8 (a T7 em PR;
-a tabela está no ADR).
+À parte desta ordem, já em curso: o [0023](ADR-0023-lingua-do-backend.md), a língua do texto que nasce no Rust, só falta juntar a T8, em PR
+(a tabela está no ADR).
 
 Tudo o resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
 fatia dela para aqui.
