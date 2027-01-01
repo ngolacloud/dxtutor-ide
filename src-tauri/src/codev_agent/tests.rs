@@ -1390,7 +1390,7 @@ fn toolset_26_starts_the_issue_codev_picked_only_with_the_persons_yes_and_works_
     match gate(&start_call(&k)) {
         Verdict::Ask { reason, .. } => assert!(
             reason.contains(&format!("{k} — Ping a host"))
-                && reason.contains("Aceitas?")
+                && reason.contains("Do you accept?")
                 && reason.contains("Dado um host"),
             "{reason}"
         ),
@@ -1404,7 +1404,7 @@ fn toolset_26_starts_the_issue_codev_picked_only_with_the_persons_yes_and_works_
     };
     match gate(&next_call) {
         Verdict::Ask { reason, .. } => assert!(
-            reason.contains(&format!("{k} — Ping a host")) && reason.contains("Aceitas?"),
+            reason.contains(&format!("{k} — Ping a host")) && reason.contains("Do you accept?"),
             "{reason}"
         ),
         v => panic!("{v:?}"),

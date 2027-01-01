@@ -448,7 +448,7 @@ fn ensure_image(engine: SandboxEngine, bin: &Path, image: &str) -> Result<()> {
         .map_err(|e| start_error(engine, bin, e))?
         .success();
     if !have {
-        let err = tempfile::NamedTempFile::new().context("criar ficheiro de captura do pull")?;
+        let err = tempfile::NamedTempFile::new().context(crate::text::no_capture())?;
         let mut child = engine_command(bin)
             .args(["pull", image])
             .stdin(Stdio::null())
@@ -458,7 +458,7 @@ fn ensure_image(engine: SandboxEngine, bin: &Path, image: &str) -> Result<()> {
             .map_err(|e| start_error(engine, bin, e))?;
         let deadline = Instant::now() + PULL_TIMEOUT;
         let status = loop {
-            if let Some(s) = child.try_wait().context("sondar o pull da imagem")? {
+            if let Some(s) = child.try_wait().context(crate::text::pull_wait())? {
                 break s;
             }
             if Instant::now() >= deadline {
@@ -518,7 +518,7 @@ fn start_error(engine: SandboxEngine, bin: &Path, e: std::io::Error) -> anyhow::
             bin.display()
         );
     }
-    anyhow::Error::new(e).context(format!("arrancar `{name} run` ({})", bin.display()))
+    anyhow::Error::new(e).context(crate::text::not_started_engine(name, bin.display()))
 }
 
 /// Constrói uma imagem a partir de um `dockerfile` (com `context` como contexto de build)
@@ -535,13 +535,13 @@ pub fn build_image(context: &Path, dockerfile: &Path, tag: &str) -> Result<Strin
         .arg(dockerfile)
         .arg(context)
         .output()
-        .with_context(|| format!("falha a lançar `{} build`", bin.display()))?;
+        .with_context(|| crate::text::not_started_build(bin.display()))?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     if out.status.success() {
         Ok(format!("{stdout}{stderr}"))
     } else {
-        anyhow::bail!("build falhou:\n{stderr}{stdout}")
+        anyhow::bail!(crate::text::build_failed(&stderr, &stdout))
     }
 }
 
@@ -587,14 +587,13 @@ pub fn session_up_with_ports(root: &Path, image: &str, ports: &[u16]) -> Result<
     let out = engine_command(&bin)
         .args(&args)
         .output()
-        .with_context(|| format!("falha a lançar `{} run`", bin.display()))?;
+        .with_context(|| crate::text::not_started_run(bin.display()))?;
     if out.status.success() {
         Ok(name)
     } else {
-        anyhow::bail!(
-            "arranque da sessão falhou:\n{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
+        anyhow::bail!(crate::text::session_not_started(String::from_utf8_lossy(
+            &out.stderr
+        )));
     }
 }
 
@@ -617,7 +616,7 @@ pub fn session_exec(name: &str, cmd: &str) -> Result<RunOutput> {
     let out = engine_command(&bin)
         .args(["exec", name, "sh", "-lc", cmd])
         .output()
-        .with_context(|| format!("falha a lançar `{} exec`", bin.display()))?;
+        .with_context(|| crate::text::not_started_exec(bin.display()))?;
     Ok(RunOutput {
         ok: out.status.success(),
         stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
@@ -726,14 +725,13 @@ pub fn session_down(name: &str) -> Result<()> {
     let out = engine_command(&bin)
         .args(["rm", "-f", name])
         .output()
-        .with_context(|| format!("falha a lançar `{} rm`", bin.display()))?;
+        .with_context(|| crate::text::not_started_rm(bin.display()))?;
     if out.status.success() {
         Ok(())
     } else {
-        anyhow::bail!(
-            "paragem da sessão falhou:\n{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
+        anyhow::bail!(crate::text::session_not_stopped(String::from_utf8_lossy(
+            &out.stderr
+        )));
     }
 }
 
@@ -852,11 +850,11 @@ pub fn run_in_container(spec: ContainerSpec) -> Result<RunOutput> {
     let cap = tempfile::Builder::new()
         .prefix("dxtutor-cap-")
         .tempdir()
-        .context("criar tempdir de captura do container")?;
+        .context(crate::text::no_temp_folder())?;
     let out_path = cap.path().join("out");
     let err_path = cap.path().join("err");
-    let out_file = File::create(&out_path).context("criar ficheiro de stdout do container")?;
-    let err_file = File::create(&err_path).context("criar ficheiro de stderr do container")?;
+    let out_file = File::create(&out_path).context(crate::text::no_capture())?;
+    let err_file = File::create(&err_path).context(crate::text::no_capture())?;
 
     let mut cmd = engine_command(&bin);
     cmd.arg("run");
@@ -897,7 +895,7 @@ pub fn run_in_container(spec: ContainerSpec) -> Result<RunOutput> {
     let deadline = Instant::now() + spec.timeout;
 
     let (timed_out, status) = loop {
-        match child.try_wait().context("sondar o processo do container")? {
+        match child.try_wait().context(crate::text::container_wait())? {
             Some(status) => break (false, Some(status)),
             None => {
                 if Instant::now() >= deadline {
@@ -919,9 +917,9 @@ pub fn run_in_container(spec: ContainerSpec) -> Result<RunOutput> {
         if !stderr.is_empty() && !stderr.ends_with('\n') {
             stderr.push('\n');
         }
-        stderr.push_str(&format!(
-            "[dxtutor] excedeu o tempo limite ({}s) — container {name} abatido",
-            spec.timeout.as_secs()
+        stderr.push_str(&crate::text::container_time_limit(
+            spec.timeout.as_secs(),
+            &name,
         ));
         return Ok(RunOutput {
             ok: false,
@@ -970,10 +968,10 @@ fn run_python_host(code: &str) -> Result<RunOutput> {
     let dir = tempfile::Builder::new()
         .prefix("dxtutor-pysbx-")
         .tempdir()
-        .context("criar tempdir do snippet python")?;
+        .context(crate::text::no_temp_folder())?;
     let root = dir.path();
     let script = root.join("student.py");
-    std::fs::write(&script, code).context("escrever o snippet python")?;
+    std::fs::write(&script, code).context(crate::text::student_code())?;
 
     let mut cmd = Command::new("python3");
     cmd.current_dir(root);
@@ -987,13 +985,13 @@ fn run_python_host(code: &str) -> Result<RunOutput> {
     cmd.env("PYTHONIOENCODING", "utf-8");
 
     let outcome = run_guarded(cmd, root, "pysbx", PY_SNIPPET_TIMEOUT, Some(PY_LIMITS))
-        .context("correr `python3` (host)")?;
+        .context(crate::text::python_run())?;
 
     if outcome.timed_out {
         return Ok(RunOutput {
             ok: false,
             stdout: outcome.stdout,
-            stderr: format!("excedeu o tempo limite ({}s)", PY_SNIPPET_TIMEOUT.as_secs()),
+            stderr: crate::text::time_limit(PY_SNIPPET_TIMEOUT.as_secs()),
         });
     }
     let ok = outcome.status.map(|s| s.success()).unwrap_or(false);
@@ -1010,9 +1008,9 @@ fn run_python_container(code: &str) -> Result<RunOutput> {
     let dir = tempfile::Builder::new()
         .prefix("dxtutor-pysbx-")
         .tempdir()
-        .context("criar tempdir do snippet python")?;
+        .context(crate::text::no_temp_folder())?;
     let root = dir.path();
-    std::fs::write(root.join("student.py"), code).context("escrever o snippet python")?;
+    std::fs::write(root.join("student.py"), code).context(crate::text::student_code())?;
 
     let image = image_for("python").expect("python tem imagem conhecida");
     let mut spec = ContainerSpec::new(image, root, vec!["python3".into(), "student.py".into()]);
@@ -1062,7 +1060,7 @@ pub(crate) fn rust_snippet_spec_deps(
     let dir = tempfile::Builder::new()
         .prefix("dxtutor-rustsbx-")
         .tempdir()
-        .context("criar tempdir do snippet rust")?;
+        .context(crate::text::no_temp_folder())?;
     crate::runner::scaffold_bin_deps(dir.path(), code, deps)?;
 
     let image = image_for("rust").expect("rust tem imagem conhecida");

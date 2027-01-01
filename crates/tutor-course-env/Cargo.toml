@@ -8,6 +8,7 @@ description = "O ambiente de contentor de um curso (ADR-0008): construir a image
 
 [dependencies]
 tutor-core = { path = "../tutor-core" }
+tutor-text = { path = "../tutor-text" }
 tutor-eval = { path = "../tutor-eval" }
 tutor-plugins = { path = "../tutor-plugins" }
 serde.workspace = true

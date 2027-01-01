@@ -72,6 +72,7 @@ pub mod terragrunt;
 pub mod testbins;
 pub mod testnav;
 pub mod testrun;
+pub mod text;
 pub mod textdiff;
 pub mod timeline;
 pub mod tool_runner;

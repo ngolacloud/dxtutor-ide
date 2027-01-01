@@ -1,6 +1,6 @@
 # ADR-0023 — O texto que nasce no Rust sai na língua da interface
 
-- **Estado:** aceite (2026-12-31); T1 a T5 feitas, T6 em PR
+- **Estado:** aceite (2026-12-31); T1 a T6 feitas, T7 em PR
 - **Data:** 2026-12-31
 - **Decisor:** responsável do projecto
 - **Relacionado:** ADR-0011 (os textos da página em catálogos), `docs/areas/ui-shell.md` («Textos por chave»),
@@ -78,9 +78,14 @@ o fluxo em inglês e não encontra português.
 | T3 | Os avisos e os erros da sessão e do turno (`codev_agent*`, `agent.rs`, `checkpoint.rs`), com os do provedor e do ficheiro da sessão | **feita** (#708) |
 | T4 | A actividade do Project em código e parâmetros, os relatórios a lerem o código, e as recusas das regras do fluxo (WIP, um passo, DoR, DoD, teste primeiro, capacidade), que são as mesmas frases | **feita** (#712) |
 | T5 | Os outros erros do Project (`tutor-board`, `board*.rs`, os testes de uma issue), o que falta para Ready em código (`project/lack.rs`), as recusas por papel (`roles.rs`) e as regras do arquitecto (`conformance.rs`, `arch_rules.rs`) | **feita** (#715) |
-| T6 | Worktrees (com as regras em `gitwork/codev.rs`, `setup.rs` e `resources.rs`), autonomia, revisão, pull request, análise de segurança, MCP, plugins, hooks, agentes da conta e agendados | em PR |
-| T7 | Git, correr, testes, cursos, LSP e PairCode | por fazer |
+| T6 | Worktrees (com as regras em `gitwork/codev.rs`, `setup.rs` e `resources.rs`), autonomia, revisão, pull request, análise de segurança, MCP, plugins, hooks, agentes da conta e agendados | **feita** (#716) |
+| T7 | O que estava em português no git, em correr e medir código, nos cursos (com a língua dada ao avaliador no contentor), nas dicas, nos servidores de linguagem, no PairCode e na porta guiada; o git, a integração, o push e o `gh` também em português | em PR |
 | T8 | Uma porta no `arch:check`: um literal português novo no Rust fora dos catálogos e da lista do modelo reprova; a lista só encolhe | por fazer |
+
+*Na T7:* o avaliador dos cursos corre num contentor e recebe a língua em `DXTUTOR_LANG`; as imagens já publicadas ignoram-na e
+continuam a dar o resumo em português até levarem um avaliador novo. A dica do tutor é texto para o ecrã, por isso o pedido ao modelo
+diz a língua da resposta. O código `published:` fica antes dos dois pontos, porque a página decide por ele. O que só existia em
+inglês noutras áreas (o RUN, a preparação dos cursos, o registo dos servidores de linguagem, o Ops) continua em inglês nas duas línguas.
 
 ## Âmbito
 

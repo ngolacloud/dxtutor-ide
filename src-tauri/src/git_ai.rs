@@ -101,7 +101,7 @@ fn safe_path(p: &str) -> Result<&str, String> {
             .components()
             .any(|c| matches!(c, std::path::Component::ParentDir))
     {
-        return Err(format!("not a path inside the project: {p}"));
+        return Err(tutor_eval::gitwork::text::not_inside(p));
     }
     Ok(p)
 }
@@ -403,7 +403,7 @@ pub fn draft_with(
     c: &CommitContext,
 ) -> Result<Draft, String> {
     let (text, used, usage) = ask(provider, model, SYSTEM, build_prompt(c), ANSWER_TOKENS)?;
-    let message = clean_message(&text).ok_or("the model gave no message")?;
+    let message = clean_message(&text).ok_or_else(tutor_eval::gitwork::text::no_ai_message)?;
     Ok(Draft {
         message,
         provider: provider_id.into(),
@@ -532,10 +532,12 @@ fn pr_template(root: &Path) -> Option<String> {
 pub fn pr_context(root: &Path, base: &str) -> Result<PrContext, String> {
     let branch = git(root, &["symbolic-ref", "--short", "-q", "HEAD"])
         .map(|s| s.trim().to_string())
-        .map_err(|_| "HEAD is detached: check out a branch to propose it".to_string())?;
+        .map_err(|_| tutor_eval::gitwork::text::detached_propose())?;
     let base = base.trim();
     if base.is_empty() || base.starts_with('-') || base.contains(':') {
-        return Err(format!("not a branch name: {base:?}"));
+        return Err(tutor_eval::gitwork::text::bad_branch(format_args!(
+            "{base:?}"
+        )));
     }
     let remote = tutor_eval::gitwork::publish::remote_for(root, &branch)?;
     let rbase = format!("{remote}/{base}");
@@ -548,7 +550,7 @@ pub fn pr_context(root: &Path, base: &str) -> Result<PrContext, String> {
             &format!("refs/remotes/{rbase}"),
         ],
     )
-    .map_err(|_| format!("{remote} has no branch {base} here: fetch first"))?;
+    .map_err(|_| tutor_eval::gitwork::text::no_such_base(&remote, base))?;
     let range = format!("{rbase}..HEAD");
     let log = git(
         root,
@@ -561,9 +563,7 @@ pub fn pr_context(root: &Path, base: &str) -> Result<PrContext, String> {
         .map(str::to_string)
         .collect();
     if all.is_empty() {
-        return Err(format!(
-            "{branch} has no commit that {base} does not have: commit the work first"
-        ));
+        return Err(tutor_eval::gitwork::text::nothing_new(&branch, base));
     }
     let total = all.len();
     let commits: Vec<String> = all.into_iter().take(PR_COMMITS_MAX).collect();
@@ -691,7 +691,7 @@ pub fn pr_draft_with(
         build_pr_prompt(c),
         PR_ANSWER_TOKENS,
     )?;
-    let (title, body) = clean_pr(&text).ok_or("the model gave no title")?;
+    let (title, body) = clean_pr(&text).ok_or_else(tutor_eval::gitwork::text::no_ai_title)?;
     Ok(PrDraft {
         title,
         body,

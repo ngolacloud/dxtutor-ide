@@ -375,7 +375,9 @@ mostra o texto como vem.
   como código: `docs/areas/project.md`), os outros erros dele (`tutor_board::project::text`) e os comandos do quadro, os papéis e as regras do
   arquitecto (`board/text.rs`, `tutor_agent::text`). As worktrees têm o seu (`tutor_eval::gitwork::text`); a revisão, a autonomia, o
   pull request e a análise de segurança estão no `codev_review/text.rs`; os agentes da conta, o MCP, os plugins e os agendados no
-  `agents/text.rs`; os hooks e o cliente MCP no `tutor_agent::text`. As notas que só o modelo lê ficam de fora.
+  `agents/text.rs`; os hooks e o cliente MCP no `tutor_agent::text`. Correr, medir e avaliar código fica no `tutor_eval::text` (o avaliador no
+  contentor recebe a língua em `DXTUTOR_LANG`), o resto do git no `gitwork::text`, as dicas no `tutor_llm::text`, e os servidores de
+  linguagem e o PairCode no `text.rs` de cada um. As notas que só o modelo lê ficam de fora.
 - Nenhum código decide pelo texto: compara um código (o «bloqueada» do registo usa `permissions::text::is_no_request`; a
   medição pergunta `codev_agent::unsandboxed`). A excepção é o cartão «sem chave» (`provider-errors.ts`), que ainda reconhece a frase:
   muda-se dos dois lados.
