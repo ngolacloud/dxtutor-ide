@@ -17,6 +17,7 @@ crates/tutor-agent/src/tools/git.rs *
 crates/tutor-agent/src/tools/memory.rs *
 crates/tutor-agent/src/tools/search.rs *
 crates/tutor-llm/src/lib.rs *
+src-tauri/src/board/situation.rs *
 src-tauri/src/codev_agent/turn_report.rs *
 src-tauri/src/codev_agent/verify.rs *
 

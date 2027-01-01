@@ -530,3 +530,14 @@ arrancar a imagem com as restrições do manifesto. E outra vez com o `.env` ger
 um teste do Laravel só falhava com ele. As dependências mudam sem commits nossos: repete-se a cada sincronização.
 
 **Verifica-se:** os passos de `templates/golden/<template>/check.yml` num projecto gerado, e `docker build -f Dockerfile.prod`.
+
+## L41 — No macOS, os testes do Co-Dev param à espera do keychain depois de recompilar
+
+**Aconteceu:** em 2026-12-31, na W1, o `cargo test -p dxtutor-ide --lib` ficou 10 minutos parado em 18 testes do
+`codev_agent`, com a máquina livre. O `start` lê a configuração dos modelos, que lê o keychain; o binário recompilado é
+outro para o macOS, que pede à pessoa autorização para ler as chaves dela, e ninguém respondia.
+
+**Regra:** os testes também correm com o serviço da corrida, como o auto-teste: `DXTUTOR_KEYCHAIN_SERVICE=dxtutor-selftest
+cargo test -p dxtutor-ide --lib`. Não pedem nada e não tocam nas chaves da pessoa.
+
+**Verifica-se:** a corrida acaba em menos de um minuto; numa parada, `sample <pid>` mostra o `OsStore::get`.

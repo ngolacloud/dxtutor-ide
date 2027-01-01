@@ -102,6 +102,19 @@ describe("several Co-Dev sessions", () => {
     expect(t.s.slots()).toHaveLength(1);
   });
 
+  it("a resumed conversation takes the place it had: its project and its worktree (ADR-0022 W1)", () => {
+    const t = fakes();
+    let ctx!: Parameters<CodevSessionsDeps["make"]>[0];
+    const ended = vi.fn();
+    const s = makeCodevSessions({ ...t.deps, make: (c) => ((ctx = c), t.deps.make(c)), worktree: { prepare: vi.fn(), sessionClosed: ended } });
+    const ref = { key: "DX-9", branch: "feature/dx-9", path: "/wt/DX-9", dir: "/wt/DX-9" };
+    ctx.resumed({ project: "apps/web", worktree: ref });
+    expect(s.slots()[0]).toMatchObject({ project: "apps/web", worktree: ref });
+    expect(ctx.worktree()).toEqual(ref);
+    ctx.resumed({ project: null, worktree: null });
+    expect(s.slots()[0]).toMatchObject({ project: "", worktree: null });
+  });
+
   it("another issue opens another session (the first keeps running) when the scopes do not overlap", async () => {
     const t = fakes();
     await t.s.issue(t.run("DX-1"));

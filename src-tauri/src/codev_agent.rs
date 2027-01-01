@@ -696,11 +696,26 @@ pub fn start(
                 scopes,
                 worktree: worktree.map(|w| w.display().to_string()),
                 project,
+                issue: None, // below, with the Project of the session's folder
                 tuning: spec.tuning.clone().within_limits(),
             };
             (meta, Transcript::new(), None)
         }
     };
+    // ADR-0022 W1: the issue the session works on — the request's, or, on a resume, the one it was saved with
+    let mut meta = meta;
+    let mut log = log;
+    let work = resumed_issue(&spec, &meta, log.is_some())?;
+    if let (Some(l), Some(i)) = (log.as_mut(), &work.issue) {
+        // its key may be another one today (an issue that is not in the Project stays written: it may come back)
+        if let Err(e) = l.set_issue(Some(i.clone())) {
+            eprintln!(
+                "[codev] the issue of session {} was not saved: {e}",
+                meta.id
+            );
+        }
+    }
+    meta.issue = work.issue.clone();
     // Multi Co-Dev (phase 3): the tools work in the session's worktree, when it has one; the
     // project (database, audit log, roles, permissions, claims) stays `root`
     let work_root = match meta.worktree.as_deref() {
@@ -737,7 +752,6 @@ pub fn start(
     let mut web_domains = vec![];
     let (sandbox, net_proxy) =
         session_sandbox(&root, &work_root, &spec, &mut notes, &mut web_domains);
-    let mut meta = meta;
     let new_session = log.is_none();
     let mcp_clients = Mutex::new(mcp::catalog::Clients::new());
     let connected = if meta.toolset >= 3 {
@@ -780,7 +794,7 @@ pub fn start(
         })
         .collect();
     // sem registo em disco a sessão funciona na mesma (só não se retoma)
-    let log = match log {
+    let mut log = match log {
         Some(l) => Some(l),
         None => dir.as_ref().and_then(|d| SessionLog::create(d, &meta).ok()),
     };
@@ -860,7 +874,6 @@ pub fn start(
     };
     place.learn();
     let redactor = place.redactor();
-    let mut log = log;
     if let Some(l) = log.as_mut() {
         l.set_redactor(redactor.clone());
     }
@@ -975,6 +988,8 @@ pub fn start(
             first_notes.push(format!("[hook session_start do projecto]\n{c}"));
         }
     }
+    // ADR-0022 W1: whoever takes up an issue goes on from what is recorded, not from what the model remembers
+    first_notes.extend(work.note);
     let id = meta.id.clone();
     let board_dir = board_root(&root, meta.project.as_deref())?;
     let s = Session {
@@ -1005,7 +1020,7 @@ pub fn start(
         sandbox: sandbox.clone(),
         review: Mutex::new(HashMap::new()),
         change_log: spec.change_log.clone(),
-        issue_key: Mutex::new(spec.issue_key.clone().filter(|k| !k.trim().is_empty())),
+        issue_key: Mutex::new(work.issue.map(|i| i.key)),
         cp_marks: Mutex::new(HashMap::new()),
         origin: Mutex::new(None),
         redactor,
@@ -1032,7 +1047,7 @@ pub fn start(
         toolset: meta.toolset,
         lang: meta.lang(),
         unguided: spec.unguided,
-        bound: Mutex::new(None),
+        bound: Mutex::new(work.bound),
     };
     sessions().lock().unwrap().insert(id.clone(), Arc::new(s));
     Ok(id)
@@ -1116,7 +1131,9 @@ pub fn turn_file(
 
 mod issue_flow;
 pub use issue_flow::is_red_run;
-use issue_flow::{adopt_issue, project_of, settle_flow, start_work, tdd_observe, TddTrace};
+use issue_flow::{
+    adopt_issue, project_of, resumed_issue, settle_flow, start_work, tdd_observe, work_on, TddTrace,
+};
 
 /// A new audit row with the session, the current request and the mode filled in.
 fn audit_entry(s: &Session, event: &str) -> tutor_board::project::AuditEntry {

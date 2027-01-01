@@ -109,6 +109,8 @@ tutor_text::texts! {
     file_active_sprints() { en: "it has more than one active sprint", pt: "tem mais do que uma sprint activa" }
     file_bad_key(key) { en: "invalid issue key: {key}", pt: "chave de issue inválida: {key}" }
     file_bad_branch(key) { en: "{key}: invalid branch", pt: "{key}: ramo inválido" }
+    file_bad_id(key) { en: "{key}: invalid id", pt: "{key}: id inválido" }
+    file_id_twice(key, id) { en: "{key}: the id {id} belongs to another issue", pt: "{key}: o id {id} é o de outra issue" }
     file_bad_requirements(key) { en: "{key}: requirements not well written", pt: "{key}: requisitos mal escritos" }
     file_key_twice(key) { en: "{key} appears twice", pt: "{key} aparece duas vezes" }
     file_no_such_key(table, key) { en: "{table} mentions {key}, which does not exist", pt: "{table} fala de {key}, que não existe" }

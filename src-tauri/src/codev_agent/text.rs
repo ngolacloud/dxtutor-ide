@@ -64,6 +64,10 @@ tutor_text::texts! {
     worktree_needs_issue() { en: "a worktree only serves a session that works on an issue", pt: "uma worktree só serve uma sessão que trabalha numa issue" }
     no_worktree(path) { en: "the worktree does not exist: {path}", pt: "a worktree não existe: {path}" }
     no_issue_worktree(key) { en: "the worktree of {key} does not exist: start the issue again to create it", pt: "a worktree de {key} não existe: começa a issue de novo para a criar" }
+    worktree_of_another_issue(key, id) {
+        en: "the worktree of {key} was made for another issue that had this key (id {id}): integrate or clean it up before starting this one",
+        pt: "a worktree de {key} foi feita para outra issue que tinha esta chave (id {id}): integra-a ou limpa-a antes de começar esta",
+    }
     not_a_worktree(path, repo) { en: "{path} is not a worktree of the repository of {repo}", pt: "{path} não é uma worktree do repositório de {repo}" }
 
     // ── the provider ──

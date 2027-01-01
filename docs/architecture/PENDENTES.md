@@ -11,13 +11,12 @@ as W são do [0022](ADR-0022-workflow-visual-de-agentes.md), o workflow que os a
 
 | Fatia | O quê | Ainda por fazer se |
 |---|---|---|
-| W1 | O id estável da issue e a retoma que não a perde | o `SessionMeta` não guarda a issue |
 | R4 | O orquestrador da sprint, com o commit delegado e um orçamento | `ACTIONS` do `autonomy.rs` não tem `commit` |
 | R5 | Mensagens entre Co-Devs e sub-agentes que correm testes | o papel `implementer` só tem ferramentas de ficheiros |
 | R6 | O CI e os comentários do PR que o Co-Dev abriu | o `codev_pr` só lê o estado do PR |
 | W6a | A regra que confere que nenhum merge perdeu código | a porta não compara o candidato com as linhas dos dois lados |
 | W3 | Sem issue não há código, também nos agentes da conta | os `acp_*.rs` não passam pela porta guiada |
-| W2 | As ligações entre issues (depois da W1) | o `issue_links` só tem `commit` e `pr` |
+| W2 | As ligações entre issues | o `issue_links` só tem `commit` e `pr` |
 | W4 | TDD em qualquer método | a regra `tdd` só corre com `methods::test_first` |
 | W12 | O mutation testing das linhas mudadas, só a mostrar (depois da W4) | nenhum código o corre |
 | W13 | As cinco barreiras à vista, por issue | o painel da issue não as mostra em sequência |
