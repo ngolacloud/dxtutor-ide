@@ -7,7 +7,8 @@
 import { refresh } from "../../features/workspace";
 import type { CommitNode } from "./types";
 import type { ScmDesktop } from "../../features/scm/application/ports";
-import { slug } from "../../features/scm/domain/gitflow";
+import { slug, finishPlan } from "../../features/scm/domain/gitflow";
+import { SCM_ENGINE_MESSAGES } from "../../features/scm/application/messages";
 import { desktopPorts } from "../../app/desktop";
 import { agentStore } from "../../app/store/agent";
 import { assistTrailers } from "../../features/scm/domain/trailers";
@@ -16,7 +17,7 @@ import { rerender } from "../../features/tabs";
 import { translator } from "../../app/i18n";
 import { SHELL_MESSAGES } from "../../features/shell.messages";
 import { INIT_COMMAND, repoBusy, repoDone, repoFailed, repoRunning } from "./repo-card";
-import { gitMerge, isFlow, commitMsg, setCommitMsg, changes, checkout, stOf } from "../../features/scm";
+import { isFlow, commitMsg, setCommitMsg, changes, checkout, stOf } from "../../features/scm";
 import { undo, merge3, gitAi } from "../../features/scm/extras";
 
 /** What a failed commit said, whole: the backend's error under a refusal (`cause`), git's full output (`output`). */
@@ -32,6 +33,7 @@ import { workspaceStore } from "../../app/store/workspace";
 import { $, toast } from "../../core";
 
 const shellText = translator(SHELL_MESSAGES);
+const flowText = translator(SCM_ENGINE_MESSAGES);
 
 export function installGit(ctx: DesktopContext): void {
 const { R, gitc, enqueue, isReal, relOf, say } = ctx;
@@ -137,9 +139,8 @@ function realMerge(src: string, author?: string): CommitNode {
 }
 /* a porta desktop do scm (ADR-0004, U4h2): o scm.ts consulta-a nas versões publicadas do
    commit/checkout/gitMerge/gfFinish — antes estas quatro eram reatribuídas no `window`. Os
-   corpos são os mesmos; a versão simulada chega como último argumento (`_commit`, …). Dentro
-   do gfFinish, `checkout(…)`/`gitMerge(…)` são os exportados do scm.ts (que voltam a
-   passar por esta porta; U7p16b), como antes eram os decorados. */
+   corpos são os mesmos; a versão simulada chega como último argumento (`_commit`, …). O gfFinish
+   corre os passos todos num só trabalho e pára no primeiro que falha (2026-12-31). */
 const scmDesktop: ScmDesktop = {
 commit(msg, author, _commit) {
   if (!R.git) return _commit(msg, author);
@@ -217,13 +218,41 @@ gfFinish(b, author, _gfFinish) {
   if (!R.git) return _gfFinish(b, author);
   const bn = b || gitStore.branch;
   if (!isFlow(bn) || !GIT.refs[bn]) return null;
+  const plan = finishPlan(bn, x => !!GIT.refs[x]);
+  if (plan.missing) { toast(flowText("flowNoTarget", { b: plan.missing, branch: bn })); return null; }
   flushSave();
-  const rel = /^(release|hotfix)\//.test(bn), tag = "v" + bn.split("/")[1], main = GIT.refs.main ? "main" : GIT.refs.master ? "master" : "main";
-  let res: CommitNode | null;
-  if (rel) { checkout(main); res = gitMerge(bn, author) as CommitNode | null; enqueue(() => gitRun("tag", () => gitc.tag(R.root!, tag, `Release ${tag}`))); checkout("develop"); gitMerge(bn, author); }
-  else { checkout("develop"); res = gitMerge(bn, author) as CommitNode | null; }
-  enqueue(async () => { await undo.snapshot(`delete branch ${bn}`); await gitRun("branch", () => gitc.deleteBranch(R.root!, bn)); await syncGit(); say(`gitflow: finished ${bn}`); });
-  return res;
+  const root = R.root!, dst = plan.into[0], m = `Merge ${bn} into ${dst}`;
+  /* one job, and it stops at the first step that fails or leaves conflicts: a release is never tagged without its merge,
+     and the branch is only deleted when everything is in */
+  let ok = false, step = "";
+  const done = enqueue(async () => {
+    try {
+      for (const [i, into] of plan.into.entries()) {
+        step = `git checkout ${into}`;
+        await undo.snapshot(`checkout ${into}`);
+        await gitRun("checkout", () => gitc.checkout(root, into));
+        step = `git merge ${bn}`;
+        await undo.snapshot(`merge ${bn} into ${into}`);
+        const r = await gitc.mergeBranch(root, bn, `Merge ${bn} into ${into}`);
+        if (r.kind === "conflicts") {
+          STAGED.clear(); await reloadDisk(); await syncGit(); void merge3.open();
+          toast(flowText("flowConflicts", { branch: bn, b: into }));
+          return;
+        }
+        if (plan.tag && i === 0) { step = `git tag ${plan.tag}`; await gitRun("tag", () => gitc.tag(root, plan.tag!, `Release ${plan.tag}`)); }
+      }
+      step = `git branch -d ${bn}`;
+      await undo.snapshot(`delete branch ${bn}`);
+      await gitRun("branch", () => gitc.deleteBranch(root, bn));
+      ok = true;
+      say(`gitflow: finished ${bn}`);
+    } catch (e) {
+      const why = String((e as { message?: unknown } | null)?.message ?? e).trim().split("\n")[0];
+      toast(flowText("flowStopped", { step, why })); say(`gitflow: ${step}: ${why}`);
+    }
+    STAGED.clear(); await reloadDisk(); await syncGit();
+  }).then(() => ok);
+  return { h: "pending", m, p: [], b: dst, a: author || "w", t: Date.now(), files: [], done } as CommitNode & { done: Promise<boolean> };
 },
 };
 desktopPorts.scm = scmDesktop;

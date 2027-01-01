@@ -25,7 +25,7 @@ pub(crate) fn run(root: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<St
     let out = cmd
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| format!("could not start git: {e}"))?;
+        .map_err(|e| crate::gitwork::text::git_not_started(&e))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
         let msg = if err.is_empty() {
@@ -34,7 +34,7 @@ pub(crate) fn run(root: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<St
             err
         };
         return Err(if msg.is_empty() {
-            format!("git {} failed", args.first().unwrap_or(&""))
+            crate::gitwork::text::git_failed(args.first().unwrap_or(&""))
         } else {
             msg
         });
@@ -55,7 +55,7 @@ pub fn check_rev(r: &str) -> Result<&str, String> {
         || r.chars().any(|c| c.is_whitespace() || c.is_control())
         || r.contains("..")
     {
-        return Err(format!("revisão inválida: {r:?}"));
+        return Err(crate::gitwork::text::bad_revision(format_args!("{r:?}")));
     }
     Ok(r)
 }
@@ -69,7 +69,7 @@ pub fn check_path(p: &str) -> Result<&str, String> {
         || p.split(['/', '\\']).any(|c| c == "..")
         || p.chars().any(|c| c.is_control())
     {
-        return Err(format!("caminho inválido: {p:?}"));
+        return Err(crate::gitwork::text::bad_path(format_args!("{p:?}")));
     }
     Ok(p)
 }
@@ -469,7 +469,7 @@ pub fn stash(root: &Path, op: &StashOp) -> Result<StashResult, String> {
             }
             let out = git(root, &a)?;
             if out.contains("No local changes to save") {
-                return Err("não há alterações para guardar".into());
+                return Err(crate::gitwork::text::nothing_to_stash());
             }
             out
         }
@@ -596,7 +596,7 @@ pub fn worktree(root: &Path, op: &WorktreeOp) -> Result<Vec<Worktree>, String> {
         } => {
             let p = path.trim();
             if p.is_empty() || p.starts_with('-') || p.chars().any(|c| c.is_control()) {
-                return Err(format!("pasta inválida: {p:?}"));
+                return Err(crate::gitwork::text::bad_folder(format_args!("{p:?}")));
             }
             let b = check_rev(branch)?;
             if *create {
@@ -616,7 +616,10 @@ pub fn worktree(root: &Path, op: &WorktreeOp) -> Result<Vec<Worktree>, String> {
                 || p.chars().any(|c| c.is_control())
                 || *number == 0
             {
-                return Err(format!("pasta ou número inválidos: {p:?} #{number}"));
+                return Err(crate::gitwork::text::bad_folder_or_number(
+                    format_args!("{p:?}"),
+                    number,
+                ));
             }
             let r = check_rev(remote)?;
             let refspec = format!("pull/{number}/head:pr/{number}");
@@ -628,12 +631,12 @@ pub fn worktree(root: &Path, op: &WorktreeOp) -> Result<Vec<Worktree>, String> {
             let target = cur
                 .iter()
                 .find(|w| w.path == *path)
-                .ok_or_else(|| format!("worktree desconhecida: {path}"))?;
+                .ok_or_else(|| crate::gitwork::text::unknown_worktree(path))?;
             if target.current {
-                return Err("não se remove a worktree aberta no IDE".into());
+                return Err(crate::gitwork::text::open_stays());
             }
             if cur.first().map(|w| w.path == *path).unwrap_or(false) {
-                return Err("não se remove a worktree principal".into());
+                return Err(crate::gitwork::text::main_stays());
             }
             git(root, &["worktree", "remove", "--", path])?;
         }
@@ -760,18 +763,14 @@ pub fn rebase(root: &Path, op: &RebaseOp) -> Result<RebasePlan, String> {
             .trim()
             .to_string();
             if p.dirty {
-                return Err(
-                    "há alterações por commitar: faz commit ou stash antes do rebase".into(),
-                );
+                return Err(crate::gitwork::text::dirty_rebase());
             }
             let mut want: Vec<&str> = p.commits.iter().map(|c| c.hash.as_str()).collect();
             let mut got: Vec<&str> = steps.iter().map(|s| s.hash.as_str()).collect();
             want.sort_unstable();
             got.sort_unstable();
             if want != got {
-                return Err(
-                    "o plano já não corresponde aos commits do ramo: abre-o de novo".into(),
-                );
+                return Err(crate::gitwork::text::rebase_plan_old());
             }
             if matches!(
                 steps
@@ -780,20 +779,19 @@ pub fn rebase(root: &Path, op: &RebaseOp) -> Result<RebasePlan, String> {
                     .map(|s| s.action),
                 Some(RebaseAction::Squash | RebaseAction::Fixup)
             ) {
-                return Err("o primeiro commit que fica não pode ser squash nem fixup".into());
+                return Err(crate::gitwork::text::first_not_squash());
             }
             for s in steps.iter().filter(|s| s.action == RebaseAction::Reword) {
                 if s.message.as_deref().map(str::trim).unwrap_or("").is_empty() {
-                    return Err(format!(
-                        "falta a mensagem nova de {}",
-                        &s.hash[..s.hash.len().min(8)]
+                    return Err(crate::gitwork::text::reword_missing(
+                        &s.hash[..s.hash.len().min(8)],
                     ));
                 }
             }
             let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
             let dir_s = dir.path().display().to_string();
             if dir_s.contains('\'') {
-                return Err("pasta temporária com um nome inesperado".into());
+                return Err(crate::gitwork::text::odd_temp_folder());
             }
             for (i, s) in steps.iter().enumerate() {
                 if let Some(m) = &s.message {
@@ -817,9 +815,7 @@ pub fn rebase(root: &Path, op: &RebaseOp) -> Result<RebasePlan, String> {
             );
             if let Err(e) = r {
                 let _ = git(root, &["rebase", "--abort"]);
-                return Err(format!(
-                    "o rebase parou e foi desfeito (o ramo ficou como estava): {e}"
-                ));
+                return Err(crate::gitwork::text::rebase_undone(&e));
             }
             let mut after = plan(root, &base)?;
             after.onto = p.onto;
@@ -833,18 +829,19 @@ pub fn rebase(root: &Path, op: &RebaseOp) -> Result<RebasePlan, String> {
 /// Amends HEAD with what is staged and, when given, a new message. Refuses a commit that is
 /// already on a remote branch unless `allow_published` (the human confirmed). Returns the new short hash.
 pub fn amend(root: &Path, message: Option<&str>, allow_published: bool) -> Result<String, String> {
-    let head = git(root, &["rev-parse", "HEAD"])
-        .map_err(|_| "ainda não há commits para emendar".to_string())?;
+    let head =
+        git(root, &["rev-parse", "HEAD"]).map_err(|_| crate::gitwork::text::nothing_to_amend())?;
     if !allow_published
         && !git(root, &["branch", "-r", "--contains", head.trim()])
             .unwrap_or_default()
             .trim()
             .is_empty()
     {
-        return Err(
-            "published: este commit já está num ramo remoto; emendá-lo obriga a um push forçado"
-                .into(),
-        );
+        // the page reads the code before the colon and asks for the second yes
+        return Err(format!(
+            "published: {}",
+            crate::gitwork::text::amend_published()
+        ));
     }
     // r23 F4a (X03): an amend is a commit the app makes — what it adds (the index) passes the secret scan first, as
     // every other one does (the `exec` scanned `git commit --amend` before the amend moved to this function)
@@ -1253,7 +1250,7 @@ mod tests {
             },
         )
         .unwrap_err();
-        assert!(e.contains("desfeito"), "{e}");
+        assert!(e.contains("was undone"), "{e}");
         assert_eq!(git(d.path(), &["rev-parse", "HEAD"]).unwrap(), head_before);
         assert!(!d.path().join(".git/rebase-merge").exists());
     }
@@ -1281,6 +1278,26 @@ mod tests {
             git(d.path(), &["log", "-1", "--format=%s"]).unwrap().trim(),
             "wip"
         );
+    }
+
+    /// ADR-0023: git's refusals in the interface's language; the code the page reads stays before the colon.
+    #[test]
+    fn refusals_are_said_in_the_interfaces_language() {
+        use tutor_text::{with, Lang};
+        let d = repo();
+        commit(d.path(), "Ana", "a.txt", "1\n", "wip");
+        let said = |lang, rev: &str| with(lang, || check_rev(rev).unwrap_err());
+        assert_eq!(said(Lang::En, "--x"), "not a revision: \"--x\"");
+        assert_eq!(said(Lang::PtAo, "--x"), "revisão inválida: \"--x\"");
+        let head = git(d.path(), &["rev-parse", "HEAD"]).unwrap();
+        git(
+            d.path(),
+            &["update-ref", "refs/remotes/origin/main", head.trim()],
+        )
+        .unwrap();
+        let amended = |lang| with(lang, || amend(d.path(), Some("x"), false).unwrap_err());
+        assert!(amended(Lang::En).starts_with("published: this commit is already on a remote"));
+        assert!(amended(Lang::PtAo).starts_with("published: este commit já está"));
     }
 
     #[test]

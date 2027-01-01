@@ -401,6 +401,44 @@ Fase 10a (Orca/Cursor/T3 só como referência): o painel dos agentes agendados d
 - **Checklist do dono (macOS, app em Aplicações, gasta crédito):** agendar um pedido curto numa pasta de Documentos, «Correr
   agora», e ver se o macOS pede acesso à pasta ou às chaves, se a execução acaba «done» e se a notificação aparece.
 
+## O custo e a qualidade dos agentes (`ui-app/src/features/costs/`, `src-tauri/src/agent_turns.rs`, 2026-12-31)
+
+O separador «Agents: cost and quality» diz, por agente e modelo, os turnos, os tokens, o custo, os turnos certos à primeira
+e o retrabalho. Os dados são os do projecto aberto, na tabela `agent_turns` (migração 30), nos últimos 7, 30 ou 90 dias.
+- **Um turno conta-se uma vez**, com os sub-agentes dele dentro. Escreve-o o `codev_agent/turn.rs` (o Co-Dev) e o
+  `acp_host.rs::keep_turn` (os agentes da conta da pessoa).
+- **Certo à primeira** é o turno que escreveu código sem blocos recusados, reparações, verificações a falhar nem reposição.
+  Um turno que só responde não é julgado. Com menos de 5 turnos julgados não há comparação nem conselho.
+- **O custo é o preço dos tokens na API.** Com uma assinatura a pessoa não o paga: serve para comparar. Um modelo sem preço
+  (o Codex não o diz) fica fora dos totais, e o ecrã di-lo. Nunca se inventa um preço.
+- Testes: `cargo test -p tutor-board --lib turns`, `cargo test -p dxtutor-ide --lib agent_turns::`, `tests/costs.test.ts`.
+
+## Os parâmetros de custo do Co-Dev (`Tuning`, `codev/domain/tuning.ts`, 2026-12-31)
+
+Definições › Custo e desempenho: o esforço, o modelo leve na pesquisa, o esforço dos sub-agentes, o limite em dólares e em
+pedidos por turno, o que se guarda da saída de uma ferramenta e quando a conversa se resume. Os três perfis põem tudo de uma vez.
+- Vale para as conversas novas: a sessão guarda o `Tuning` com que nasceu. O `within_limits` corrige o que a página manda.
+- Um campo vazio é o valor do harness. Não vale para os agentes da conta da pessoa, que têm o modelo e o esforço deles.
+- Os mesmos valores existem sem janela: `--max-cost`, `--max-requests`, `--result-chars`, `--compact-at`, `--subagent-effort`.
+- Medido com o `qwen3.5:9b` em Ollama, 3 vezes cada: guardar 8 000 caracteres em vez de 30 000 gastou menos 30 % de tokens de
+  entrada em duas corridas e mais 16 % na outra (o modelo pediu o resto). Mais curto não é sempre mais barato.
+- **O resumo da conversa também é um pedido** e conta nos tokens, no custo e no limite do turno (até 2026-12-31 não contava).
+  Medido com o mesmo modelo, a resumir aos 20 000 tokens: o pedido a seguir ao resumo baixou de 21 056 para 9 044 e a resposta
+  saiu certa. Resumir muito cedo custa: um resumo de ~55 000 tokens num modelo local lento não acabou em 4 minutos.
+
+## O workflow dos agentes (`ui-app/src/features/workflow/`, `src-tauri/src/workflows.rs`, 2026-12-31)
+
+ADR-0022, W7 e W8. O desenho vive em `.dxtutor/workflow.json`, versionado, com vários workflows, um por tipo de issue.
+- **Activar é da pessoa e da máquina dela.** O ficheiro vem do repositório: só entra nas instruções dos agentes quando a
+  pessoa o activa, e a impressão digital fica no `trusted.json`. Mudou o ficheiro, deixa de estar activo.
+- `/workflow <pedido>` abre uma conversa com a ferramenta `workflow_propose`. Ela só propõe: grava quem aceita no separador.
+- Com issue, a conversa recebe o workflow do tipo dela; sem issue, recebe todos e escolhe pelo pedido.
+- **Limite:** é uma instrução que o agente segue, não uma porta. A porta de integração é que recusa. A W9 é que o obriga.
+- Um passo do auto-teste **nunca grava** um workflow: o `trusted.json` é o da pessoa.
+- Testes: `cargo test -p tutor-board --lib workflow`, `cargo test -p dxtutor-ide --lib workflows::`, `tests/workflow.test.ts`,
+  o passo `agentPanels` (só lê) e, com a conta da pessoa (gasta crédito), `DXTUTOR_WORKFLOW_LIVE="claude-code:sonnet:low" cargo
+  test -p dxtutor-ide --lib live_a_workflow_is_drawn -- --ignored --nocapture`.
+
 ## A paleta de salto (`ui-app/src/features/jump/`, 2026-12-07)
 
 Fase 11 (Orca/Cursor/T3 só como referência). **Ctrl+Shift+J** (escolha do dono; o Ctrl+J continua a ser o painel

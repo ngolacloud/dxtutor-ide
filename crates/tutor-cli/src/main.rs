@@ -11,6 +11,8 @@ use tutor_core::{load_project, Phase, Project};
 use tutor_eval::{assess, Assessment, Class, Confidence};
 
 fn main() -> Result<()> {
+    // o dxt fala português (fora do âmbito do ADR-0023): o que vem dos catálogos também
+    tutor_text::set(tutor_text::Lang::PtAo);
     let cmd = std::env::args().nth(1).unwrap_or_else(|| "tui".to_string());
     match cmd.as_str() {
         "tui" => tutor_tui::run("rust-word-frequency"),

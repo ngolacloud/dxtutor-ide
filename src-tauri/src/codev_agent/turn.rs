@@ -98,7 +98,7 @@ pub fn send_with_images(
         s.flow.dod.lock().unwrap().clear();
         let mut o = o;
         if let Some(k) = o.as_ref().and_then(|o| o.issue.clone()) {
-            *s.issue_key.lock().unwrap() = Some(k.clone());
+            work_on(&s, &k);
             // RF-B02/G01: an issue request counts only when the issue is Ready
             let project = project_of(&s);
             let issue = project
@@ -143,6 +143,7 @@ pub fn send_with_images(
         // toolset 26: an issue the person accepted in this conversation (`ide project.next`/`project.start`) stays
         // its work across their requests — its criteria (cleared above) come back, so finish_issue can end it. Not
         // once it left the work (Review or later)
+        let mut adopted = None;
         if o.as_ref().and_then(|o| o.issue.as_ref()).is_none() {
             let accepted = match &*s.bound.lock().unwrap() {
                 Some(crate::ide_tool::WorkBinding::Issue { key, .. }) => Some(key.clone()),
@@ -159,23 +160,20 @@ pub fn send_with_images(
                     .is_some_and(|st| matches!(st.as_str(), "todo" | "progress"));
                 if open {
                     adopt_issue(&s, &k);
+                    adopted = Some(k);
                 }
             }
         }
-        // RF-T03: the budget of the issue (or its sprint) this request may spend
+        // RF-T03: the budget of the issue (or its sprint) this request may spend — the request's, or the one the
+        // person accepted in this conversation
         let budget = o
             .as_ref()
             .and_then(|o| o.issue.as_deref())
+            .or(adopted.as_deref())
             .and_then(|k| budget_for(&s, k));
-        if let Some(b) = &budget {
-            if b.left() <= 0.0 {
-                s.busy.store(false, Ordering::SeqCst);
-                return Err(text::budget_spent(
-                    &b.label,
-                    format!("{:.2}", b.spent),
-                    format!("{:.2}", b.limit),
-                ));
-            }
+        if let Some(why) = budget.as_ref().and_then(|b| budget_refusal(&s, b)) {
+            s.busy.store(false, Ordering::SeqCst);
+            return Err(why);
         }
         *s.budget.lock().unwrap() = budget;
         *s.origin.lock().unwrap() = o;
@@ -189,7 +187,12 @@ pub fn send_with_images(
     // the turn's report is built from every event the UI sees (HARNESS-07)
     let turn_log: RefCell<Option<tutor_agent::report::TurnLog>> = RefCell::new(None);
     let turn_start = std::cell::Cell::new(0usize);
+    // the turn's cost and outcome («Cost & quality»)
+    let tally = RefCell::new(crate::agent_turns::Tally::default());
     let emit = |e: AgentEvent| {
+        if !matches!(e, AgentEvent::Usage { .. } | AgentEvent::Subagent { .. }) {
+            tally.borrow_mut().observe(&e, "");
+        }
         if let Some(l) = turn_log.borrow_mut().as_mut() {
             l.observe(&e);
         }
@@ -199,34 +202,56 @@ pub fn send_with_images(
     let work = RefCell::new(verify::Work::default());
     let held_done: RefCell<Option<AgentEvent>> = RefCell::new(None);
     let metas: RefCell<HashMap<String, HunkMeta>> = RefCell::new(HashMap::new());
-    // the turn's tokens and model, for the audit log
-    let turn_usage: RefCell<Option<tutor_agent::provider::Usage>> = RefCell::new(None);
+    // the model that answered, for the audit log
     let served_by: RefCell<Option<String>> = RefCell::new(None);
+    // the model whose price counts
+    let model_now = || priced_model(&session, served_by.borrow().as_deref());
     // what the turn's earlier runs of the loop used (`another_go`)
     let used_before: RefCell<tutor_agent::provider::Usage> = RefCell::new(Default::default());
+    // the person's own limit for a turn (Settings › Cost and performance)
+    let turn_limit = RefCell::new(session.turn_usd.map(|limit| Budget {
+        label: text::this_turn(),
+        limit,
+        spent: 0.0,
+        warned: false,
+    }));
+    let used_now: RefCell<tutor_agent::provider::Usage> = RefCell::new(Default::default());
     let mut on_loop_event = |mut e: AgentEvent| {
         if let AgentEvent::Usage { turn, .. } = &mut e {
             *turn = *used_before.borrow() + *turn;
+            *used_now.borrow_mut() = *turn;
+        }
+        // the turn's money, its sub-agents included
+        if matches!(e, AgentEvent::Usage { .. } | AgentEvent::Subagent { .. }) {
+            tally.borrow_mut().observe(&e, &model_now());
         }
         match &e {
-            AgentEvent::Usage { turn, request } => {
-                *turn_usage.borrow_mut() = Some(*turn);
+            AgentEvent::Usage { .. }
+            | AgentEvent::Subagent {
+                step: tutor_agent::tool::SubagentStep::Usage { .. },
+                ..
+            } => {
                 // RF-T03: warn at 80%, stop before the limit
-                let model = served_by
-                    .borrow()
-                    .clone()
-                    .unwrap_or_else(|| session.agent.cfg.model.clone());
-                if let (Some(tc), Some(rc)) = (
-                    tutor_agent::cost::cost_usd(&model, turn),
-                    tutor_agent::cost::cost_usd(&model, request),
-                ) {
-                    let check = session
+                let request = match &e {
+                    AgentEvent::Usage { request, .. } => {
+                        tutor_agent::cost::request_cost_usd(&model_now(), request)
+                    }
+                    _ => Some(0.0),
+                };
+                let spent = tally.borrow().meter.cost_usd();
+                if let (Some(tc), Some(rc)) = (spent, request) {
+                    let own = turn_limit
+                        .borrow_mut()
+                        .as_mut()
+                        .map(|b| budget_check(b, tc, rc));
+                    let issue = session
                         .budget
                         .lock()
                         .unwrap()
                         .as_mut()
                         .map(|b| budget_check(b, tc, rc));
-                    if let Some((Some(text), stop)) = check {
+                    for (text, stop) in [own, issue].into_iter().flatten() {
+                        let Some(text) = text else { continue };
                         emit(AgentEvent::Notice { text: text.clone() });
                         if stop {
                             session.agent.ctx.cancel.store(true, Ordering::Relaxed);
@@ -639,6 +664,11 @@ pub fn send_with_images(
                 t.push(Message::system(mode_note(mode, s.review_edits)));
             }
             drop(announced);
+            // the project's workflow, when the person turned one on and this conversation has not heard it
+            let issue = s.issue_key.lock().unwrap().clone();
+            if let Some(n) = s.workflow.as_ref().and_then(|w| w(issue.as_deref())) {
+                t.push(Message::system(n));
+            }
             for n in std::mem::take(&mut *s.notes.lock().unwrap()) {
                 t.push(Message::system(n));
             }
@@ -658,7 +688,7 @@ pub fn send_with_images(
         s.agent
             .has_checkpoint
             .store(auto.borrow().checkpoint.is_some(), Ordering::SeqCst);
-        *used_before.borrow_mut() = turn_usage.borrow().unwrap_or_default();
+        *used_before.borrow_mut() = *used_now.borrow();
         held_done.take();
     };
     // a turn the model ended without a word (a small model often does, e.g. right after `ide project.next` gave it
@@ -943,7 +973,8 @@ pub fn send_with_images(
     if let Some(log) = turn_log.take() {
         report_turn(&s, log, &emit);
     }
-    let usage = turn_usage.take().unwrap_or_default();
+    let tally = tally.take();
+    let usage = tally.meter.usage;
     let model = served_by
         .take()
         .unwrap_or_else(|| s.agent.cfg.model.clone());
@@ -954,7 +985,8 @@ pub fn send_with_images(
     );
     e.tokens_out = Some(usage.output_tokens as i64);
     // RF-T04: the cost from the provider's real tokens
-    e.cost_usd = tutor_agent::cost::cost_usd(&model, &usage);
+    let mut row = tally.row();
+    e.cost_usd = row.cost_usd;
     e.model = Some(model);
     e.outcome = Some(
         match &r {
@@ -967,6 +999,20 @@ pub fn send_with_images(
         }
         .into(),
     );
+    row.agent = crate::agent_turns::CODEV.into();
+    row.session = e.session.clone();
+    row.issue_key = e.issue_key.clone();
+    row.model = e.model.clone().unwrap_or_default();
+    row.effort = s.agent.cfg.effort.as_str().into();
+    row.mode = if s.flow.plan_mode.load(Ordering::SeqCst) {
+        "plan".into()
+    } else {
+        e.mode.clone()
+    };
+    row.outcome = e.outcome.clone().unwrap_or_default();
+    if let Some(db) = &s.change_log {
+        crate::agent_turns::write(db, &s.board_root.display().to_string(), &row);
+    }
     audit(&s, e);
     // H7: a message that arrived after the turn's last request never reached the model: say so
     let late = s.agent.take_inbox();

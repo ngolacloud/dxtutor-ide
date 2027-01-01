@@ -35,6 +35,7 @@ A lista completa, por área. Cada linha diz o que a funcionalidade faz e onde a 
 | Modos de autonomia | Manual, Assistido, Plano e Auto | [Caixa de escrita](./co-dev#escolher-o-modo) |
 | Contexto com `@` | Junta ficheiros, símbolos, testes, issues, commits, terminais e imagens | [Caixa de escrita](./co-dev#pedir-alguma-coisa) |
 | Comandos com `/` | `/plano`, `/spec`, `/reverse`, `/backlog`, `/project`, `/debug`, `/pricing`, `/reverter`… | [Os comandos](./co-dev#os-comandos-com) |
+| Workflow dos agentes | Desenha a ordem do trabalho, por tipo de issue, a partir de um pedido | `/workflow`, [Separador do workflow](/pt/reference/actions/workflow) |
 | Equipa de assistentes | Arquitecto, Backend, Base de dados, Frontend, QA, Plataforma e Tutor, cada um com os seus caminhos | **Equipa: Assistentes e harness** |
 | Ditado | Transcreve a tua voz na tua máquina | [Microfone](./co-dev#ditar-em-vez-de-escrever) |
 | Pontos de restauro | Repõe os ficheiros como estavam | `/reverter`, **Gestor de missões** |
@@ -50,6 +51,8 @@ A lista completa, por área. Cada linha diz o que a funcionalidade faz e onde a 
 | Modelo por papel | Um modelo para planear, outro para programar, outro para rever | **Definições › Modelos** |
 | A tua conta | O Co-Dev corre num agente que já tens instalado. É experimental | [Vários agentes](./multiple-agents#o-co-dev-na-tua-conta) |
 | Gateway da organização | Obriga todos os pedidos a passar por ela | [Gateway](./models#o-gateway-da-tua-organizacao) |
+| Custo e qualidade dos agentes | Tokens, custo, certos à primeira e retrabalho, por agente e modelo | [Separador dos custos](/pt/reference/actions/costs) |
+| Custo e desempenho | O esforço, os limites por turno e o que se guarda da saída, com três perfis | **Definições › Custo e desempenho** |
 | Quotas e custo | O que já gastaste e o que resta, quando o fornecedor o diz | [Barra de estado](/pt/reference/actions/quota) |
 
 ## Vários agentes

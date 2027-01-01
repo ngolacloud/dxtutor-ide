@@ -675,10 +675,7 @@ pub(super) fn enforce(
         if let Some(src) = src.as_ref().and_then(Source::of) {
             src.event(
                 "over-limit",
-                format!(
-                    "{running} language servers are running (the limit is {}); none was stopped because each has open files",
-                    limits.max
-                ),
+                crate::lsp::text::too_many_open(running, limits.max),
                 detail.clone(),
             );
         }
@@ -875,7 +872,7 @@ fn live(map: &SessionMap, key: &str) -> Result<Arc<Mutex<Session>>, String> {
         .map_err(|_| "lsp map lock")?
         .get(key)
         .cloned()
-        .ok_or_else(|| "that language server is not running any more".to_string())
+        .ok_or_else(crate::lsp::text::not_running)
 }
 
 /// «Stop»: shut it down now (it starts again when a file of its language needs it).
@@ -896,17 +893,14 @@ pub(super) fn restart_key(map: &SessionMap, emit: &Emit, key: &str) -> Result<()
         .registry
         .server(server_id)
         .cloned()
-        .ok_or_else(|| format!("no language server `{server_id}` any more"))?;
+        .ok_or_else(|| crate::lsp::text::server_gone(server_id))?;
     let lang = Lang::of(&server, project, eff.clone());
     detach(map, key, &s);
     shutdown(&s, Reason::Restart);
     restart(map, emit, key, root, &lang);
     match map.lock().map_err(|_| "lsp map lock")?.get(key) {
         Some(_) => Ok(()),
-        None => Err(format!(
-            "{} did not start again (not installed, or waiting for an approval)",
-            server.label
-        )),
+        None => Err(crate::lsp::text::not_restarted(&server.label)),
     }
 }
 

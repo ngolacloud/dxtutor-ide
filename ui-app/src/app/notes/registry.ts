@@ -23,6 +23,7 @@ import { NEWPROJECT_NOTES } from "../../features/newproject/notes";
 import { RUNNER_NOTES } from "../../features/runner/notes";
 import { TITLEBAR_NOTES } from "../../features/titlebar/notes";
 import { LAYOUT_NOTES } from "../../features/layout/notes";
+import { PANEL_NOTES } from "../../features/panel/notes";
 import { EXPLORER_MENU_NOTES } from "../../features/explorer-menu/notes";
 import { AGENTS_NOTES } from "../../features/agents/notes";
 import { SESSIONS_NOTES } from "../../features/sessions/notes";
@@ -34,6 +35,9 @@ import { INBOX_NOTES } from "../../features/inbox/notes";
 import { SCHEDULES_NOTES } from "../../features/schedules/notes";
 import { DEBUG_NOTES } from "../../features/debug/notes";
 import { JUMP_NOTES } from "../../features/jump/notes";
+import { COSTS_NOTES } from "../../features/costs/notes";
+import { WORKFLOW_NOTES } from "../../features/workflow/notes";
+import { HELP_NOTES } from "../../features/help/notes";
 
 export const NOTES: FeatureNotes[] = [
   CODEV_NOTES, INTEGRATION_NOTES, CODEREVIEW_NOTES, BOARD_NOTES, PROJECT_NOTES, TESTING_NOTES, LSP_NOTES, EDITING_NOTES,
@@ -43,7 +47,7 @@ export const NOTES: FeatureNotes[] = [
   NEWPROJECT_NOTES,
   RUNNER_NOTES,
   TITLEBAR_NOTES,
-  LAYOUT_NOTES,
+  LAYOUT_NOTES, PANEL_NOTES,
   EXPLORER_MENU_NOTES,
   AGENTS_NOTES,
   SESSIONS_NOTES,
@@ -53,7 +57,10 @@ export const NOTES: FeatureNotes[] = [
   WORKTREES_NOTES,
   INBOX_NOTES,
   SCHEDULES_NOTES,
+  WORKFLOW_NOTES,
+  COSTS_NOTES,
   JUMP_NOTES,
+  HELP_NOTES,
   DEBUG_NOTES,
 ];
 

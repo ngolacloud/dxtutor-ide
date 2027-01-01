@@ -96,7 +96,7 @@ impl LanguageRunner for GoRunner {
         let dir = tempfile::Builder::new()
             .prefix("dxtutor-go-test-")
             .tempdir()
-            .context("criar directório temporário do módulo Go")?;
+            .context(crate::text::no_temp_folder())?;
         let root = dir.path();
         scaffold_module(root, student_code, Some(&phase.tests), &phase.dependencies)?;
 
@@ -109,7 +109,7 @@ impl LanguageRunner for GoRunner {
             pick(TEST_TIMEOUT_HOST, TEST_TIMEOUT_CONTAINER),
             true,
         )
-        .context("correr `go test`")?;
+        .context(crate::text::go_test_run())?;
 
         let mut raw = String::new();
         raw.push_str(&out.stdout);
@@ -130,12 +130,12 @@ impl LanguageRunner for GoRunner {
         let probe = phase
             .probe
             .as_ref()
-            .ok_or_else(|| anyhow::anyhow!("fase {} não tem sonda de complexidade", phase.id))?;
+            .ok_or_else(|| anyhow::anyhow!(crate::text::no_probe(&phase.id)))?;
 
         let dir = tempfile::Builder::new()
             .prefix("dxtutor-go-probe-")
             .tempdir()
-            .context("criar directório temporário da sonda Go")?;
+            .context(crate::text::no_temp_folder())?;
         let root = dir.path();
         scaffold_probe_module(root, student_code, probe)?;
 
@@ -147,11 +147,7 @@ impl LanguageRunner for GoRunner {
         )
         .context("correr a sonda Go")?;
         if !out.ok {
-            anyhow::bail!(
-                "a sonda Go terminou com erro (possível timeout/ciclo infinito):\n{}\n{}",
-                out.stdout,
-                out.stderr
-            );
+            anyhow::bail!(crate::text::go_probe_failed(&out.stdout, &out.stderr));
         }
 
         let mut samples = Vec::new();
@@ -173,7 +169,7 @@ impl LanguageRunner for GoRunner {
         let dir = tempfile::Builder::new()
             .prefix("dxtutor-go-check-")
             .tempdir()
-            .context("criar directório temporário do check Go")?;
+            .context(crate::text::no_temp_folder())?;
         let root = dir.path();
         scaffold_module(root, student_code, None, &[])?;
 
@@ -182,14 +178,14 @@ impl LanguageRunner for GoRunner {
         // 1) Compilação: os erros trazem posição (`student.go:L:C:`). `go build` sem
         //    artefacto (`-o /dev/null` não é portável no Windows, mas aqui é Linux).
         let build = run_go_script(root, "go build -o /dev/null ./...", timeout, false)
-            .context("correr `go build` para diagnósticos")?;
+            .context(crate::text::go_build_run())?;
         let mut diags = parse_go_diagnostics(&build.stderr, Severity::Error);
         diags.extend(parse_go_diagnostics(&build.stdout, Severity::Error));
 
         // 2) Só se compilou é que o `go vet` acrescenta avisos úteis.
         if build.ok {
             let vet = run_go_script(root, "go vet ./...", timeout, false)
-                .context("correr `go vet` para diagnósticos")?;
+                .context(crate::text::go_vet_run())?;
             diags.extend(parse_go_diagnostics(&vet.stderr, Severity::Warning));
             diags.extend(parse_go_diagnostics(&vet.stdout, Severity::Warning));
         }
@@ -221,7 +217,7 @@ pub fn run_go_program_with_deps(code: &str, deps: &[String]) -> Result<RunOutput
     let dir = tempfile::Builder::new()
         .prefix("dxtutor-go-run-")
         .tempdir()
-        .context("criar directório temporário do programa Go")?;
+        .context(crate::text::no_temp_folder())?;
     let root = dir.path();
     scaffold_main(root, code, deps)?;
     // `go mod tidy` antes do `go run`: resolve imports externos (no-op para stdlib).
@@ -259,7 +255,7 @@ fn write_go_mod_deps(root: &Path, name: &str, deps: &[String]) -> Result<()> {
         contents.push_str(")\n");
     }
     std::fs::write(root.join("go.mod"), contents)
-        .with_context(|| format!("escrever go.mod ({name})"))?;
+        .with_context(|| crate::text::go_mod_written(name))?;
     Ok(())
 }
 
@@ -269,10 +265,10 @@ fn write_go_mod_deps(root: &Path, name: &str, deps: &[String]) -> Result<()> {
 fn scaffold_module(root: &Path, code: &str, tests: Option<&str>, deps: &[String]) -> Result<()> {
     write_go_mod_deps(root, "student", deps)?;
     std::fs::write(root.join("student.go"), with_package(code, "student"))
-        .context("escrever student.go")?;
+        .context(crate::text::student_code())?;
     if let Some(tests) = tests {
         std::fs::write(root.join("student_test.go"), with_package(tests, "student"))
-            .context("escrever student_test.go")?;
+            .context(crate::text::student_code())?;
     }
     Ok(())
 }
@@ -281,7 +277,7 @@ fn scaffold_module(root: &Path, code: &str, tests: Option<&str>, deps: &[String]
 /// já com `package main; func main`). Serve `run_go_program`.
 fn scaffold_main(root: &Path, code: &str, deps: &[String]) -> Result<()> {
     write_go_mod_deps(root, "app", deps)?;
-    std::fs::write(root.join("main.go"), code).context("escrever main.go")?;
+    std::fs::write(root.join("main.go"), code).context(crate::text::student_code())?;
     Ok(())
 }
 
@@ -291,7 +287,7 @@ fn scaffold_main(root: &Path, code: &str, deps: &[String]) -> Result<()> {
 fn scaffold_probe_module(root: &Path, student_code: &str, probe: &Probe) -> Result<()> {
     write_go_mod(root, "probe")?;
     std::fs::write(root.join("main.go"), render_probe(student_code, probe))
-        .context("escrever main.go da sonda")?;
+        .context(crate::text::student_code())?;
     Ok(())
 }
 
@@ -406,7 +402,7 @@ fn run_go_host(dir: &Path, script: &str, timeout: Duration) -> Result<RunOutput>
         return Ok(RunOutput {
             ok: false,
             stdout: outcome.stdout,
-            stderr: format!("excedeu o tempo limite ({}s)", timeout.as_secs()),
+            stderr: crate::text::time_limit(timeout.as_secs()),
         });
     }
     let ok = outcome.status.map(|s| s.success()).unwrap_or(false);
@@ -479,7 +475,7 @@ fn summarize_go(raw: &str, passed: bool) -> String {
         }
     }
     if pass + fail > 0 {
-        return format!("{pass} passaram, {fail} falharam");
+        return crate::text::tests_counted(pass, fail);
     }
     // Erro de compilação: o `go build`/`go test` imprime `./ficheiro.go:L:C: …`.
     if raw.contains(".go:")
@@ -488,15 +484,15 @@ fn summarize_go(raw: &str, passed: bool) -> String {
             || raw.contains("syntax error")
             || raw.contains("# "))
     {
-        return "não compilou (erro de compilação)".to_string();
+        return crate::text::not_compiled();
     }
     if raw.contains("[no test files]") || raw.contains("no tests to run") {
-        return "nenhum teste correu".to_string();
+        return crate::text::no_test_ran();
     }
     if passed {
-        "testes passaram".to_string()
+        crate::text::tests_passed()
     } else {
-        "testes falharam".to_string()
+        crate::text::tests_failed()
     }
 }
 
@@ -570,19 +566,16 @@ mod tests {
     #[test]
     fn summarize_conta_passes_e_falhas() {
         let raw = "=== RUN   TestA\n--- PASS: TestA (0.00s)\n=== RUN   TestB\n--- FAIL: TestB (0.00s)\nFAIL\n";
-        assert_eq!(summarize_go(raw, false), "1 passaram, 1 falharam");
+        assert_eq!(summarize_go(raw, false), "1 passed, 1 failed");
 
         let ok = "=== RUN   TestA\n--- PASS: TestA (0.00s)\nPASS\nok  \tstudent\t0.003s\n";
-        assert_eq!(summarize_go(ok, true), "1 passaram, 0 falharam");
+        assert_eq!(summarize_go(ok, true), "1 passed, 0 failed");
     }
 
     #[test]
     fn summarize_deteta_erro_de_compilacao() {
         let raw = "# student\n./student.go:3:10: expected ';', found '}'\n";
-        assert_eq!(
-            summarize_go(raw, false),
-            "não compilou (erro de compilação)"
-        );
+        assert_eq!(summarize_go(raw, false), "it did not compile");
     }
 
     #[test]

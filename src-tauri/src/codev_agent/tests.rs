@@ -819,6 +819,28 @@ fn the_pricing_tool_enters_only_pricing_sessions_of_toolset_23() {
 }
 
 #[test]
+fn only_a_workflow_conversation_gets_its_tool() {
+    let spec = StartSpec {
+        workflow: true,
+        ..Default::default()
+    };
+    assert_eq!(session_scopes(&spec), [session::SCOPE_WORKFLOW]);
+    let tool = |v: u32, scopes: &[&str]| -> Option<String> {
+        let meta: SessionMeta = serde_json::from_value(serde_json::json!({
+            "id": "s", "root": "/p", "model": "m", "effort": "high", "system": [],
+            "test_cmd": null, "lint_cmd": null, "compaction": true, "created": 1,
+            "toolset": v, "scopes": scopes,
+        }))
+        .unwrap();
+        session_workflow_tool(&meta, None, None).map(|t| t.name().to_string())
+    };
+    assert_eq!(tool(27, &["workflow"]).as_deref(), Some("workflow_propose"));
+    assert_eq!(tool(27, &["pricing"]), None);
+    // an old session has every scope, but never had this tool
+    assert_eq!(tool(8, &[]), None);
+}
+
+#[test]
 fn backlog_tools_enter_only_backlog_sessions_of_toolset_11() {
     struct T(&'static str);
     impl Tool for T {
@@ -1368,7 +1390,7 @@ fn toolset_26_starts_the_issue_codev_picked_only_with_the_persons_yes_and_works_
     match gate(&start_call(&k)) {
         Verdict::Ask { reason, .. } => assert!(
             reason.contains(&format!("{k} — Ping a host"))
-                && reason.contains("Aceitas?")
+                && reason.contains("Do you accept?")
                 && reason.contains("Dado um host"),
             "{reason}"
         ),
@@ -1382,7 +1404,7 @@ fn toolset_26_starts_the_issue_codev_picked_only_with_the_persons_yes_and_works_
     };
     match gate(&next_call) {
         Verdict::Ask { reason, .. } => assert!(
-            reason.contains(&format!("{k} — Ping a host")) && reason.contains("Aceitas?"),
+            reason.contains(&format!("{k} — Ping a host")) && reason.contains("Do you accept?"),
             "{reason}"
         ),
         v => panic!("{v:?}"),
@@ -1703,6 +1725,7 @@ fn extensions_status_trust_and_slash_commands() {
             ("reverse", true),
             ("debug", true),
             ("pricing", true),
+            ("workflow", true),
             ("project", true),
             ("compact", true)
         ]
@@ -1862,7 +1885,7 @@ for line in sys.stdin:
         "{notices:?}"
     );
     assert!(
-        notices.iter().any(|n| n.contains("precisa de «pr»")),
+        notices.iter().any(|n| n.contains("needs \"pr\"")),
         "{notices:?}"
     );
     assert!(
@@ -2687,6 +2710,95 @@ fn an_issue_that_is_not_ready_gives_no_request_and_a_ready_one_brings_its_criter
     assert!(
         r.text.contains("# Issue DX-1 — Paginar") && r.text.contains("Ficheiros/pastas: src/**.")
     );
+}
+
+/// ADR-0022 W1: the app closes in the middle of an issue; resumed without anybody saying which, the session is still
+/// of that issue — by its id, whatever its key is by then — and never of another one that took its key.
+#[test]
+fn a_resumed_session_is_still_of_its_issue_by_the_id_and_never_of_another_with_its_key() {
+    let (d, id, s, root) = issue_session("true");
+    let db = d.path().join("board.sqlite3");
+    let op = |v: serde_json::Value| serde_json::from_value(v).unwrap();
+    let hunk = |call: &str| HunkMeta {
+        text: String::new(),
+        call: call.into(),
+        path: "src/pay.rs".into(),
+        start: 1,
+        end: 1,
+        added: 1,
+        removed: 0,
+    };
+    let resume = || {
+        let spec = StartSpec {
+            root: root.clone(),
+            sessions_base: Some(d.path().join(".sessions")),
+            mode: Some("auto".into()),
+            test_cmd: Some("true".into()),
+            provider: Some("ollama".into()),
+            ollama_host: Some("http://127.0.0.1:9".into()),
+            change_log: Some(db.clone()),
+            resume: Some(id.clone()),
+            ..Default::default()
+        };
+        assert_eq!(start(spec, &key("sk-test"), None).unwrap(), id);
+        get(&id).unwrap()
+    };
+    let mut st = tutor_board::project::ProjectStore::open(&db).unwrap();
+    st.apply(
+        &root,
+        "t",
+        2,
+        op(serde_json::json!({"op": "create_issue", "title": "Outra"})),
+    )
+    .unwrap();
+    // the person accepted the issue in the middle of the conversation: it is saved then, not only at the start
+    start_work(&s, "DX-1", None).unwrap();
+    adopt_issue(&s, "DX-1");
+    record_change_sets(&s, &[("h1".into(), hunk("c1"))], "human", &|_| {});
+    let uid = st.load(&root, 3).unwrap().issues[0].uid.clone();
+    drop(s);
+    close(&id);
+
+    let s = resume();
+    assert_eq!(s.issue_key.lock().unwrap().as_deref(), Some("DX-1"));
+    record_change_sets(&s, &[("h2".into(), hunk("c2"))], "human", &|_| {});
+    *s.flow.finished.lock().unwrap() =
+        Some(serde_json::json!({"criteria": [{"index": 1, "met": true, "evidence": "t"}]}));
+    settle_flow(&s, &[], &|_| {});
+    let p = st.load(&root, 4).unwrap();
+    assert_eq!((p.issues[0].change_sets, p.issues[1].change_sets), (2, 0));
+    assert_eq!(
+        (p.issues[0].state.as_str(), p.issues[1].state.as_str()),
+        ("review", "todo"),
+        "the finish counts for its issue"
+    );
+    let audit = st.audit(&root, Some("DX-1")).unwrap();
+    assert!(
+        audit
+            .iter()
+            .all(|a| a.issue_uid.as_deref() == Some(uid.as_str())),
+        "{audit:?}"
+    );
+    drop(s);
+    close(&id);
+
+    // its key is another one now (the board came back from another machine's file), and another issue has the old one
+    let text = st.export_board(&root).unwrap().unwrap();
+    let swapped = text
+        .replace("\"DX-1\"", "\"DX-9\"")
+        .replace("\"DX-2\"", "\"DX-1\"");
+    st.import_board(&root, &swapped, &|_| Ok(())).unwrap();
+    let s = resume();
+    assert_eq!(s.issue_key.lock().unwrap().as_deref(), Some("DX-9"));
+    drop(s);
+    close(&id);
+
+    // it left the Project: the session keeps no issue, least of all the one with its old key
+    let other = text.replace(&uid, "zzzzzzzzzz");
+    st.import_board(&root, &other, &|_| Ok(())).unwrap();
+    let s = resume();
+    assert_eq!(*s.issue_key.lock().unwrap(), None);
+    close(&id);
 }
 
 #[test]
@@ -3933,6 +4045,75 @@ fn a_model_that_ends_its_turn_without_a_word_gets_one_more_go_with_a_note() {
     close(&id);
 }
 
+/// Settings › Cost and performance: the limit per turn stops the turn before the next request would pass it.
+#[test]
+fn the_persons_limit_per_turn_stops_it_before_the_next_request() {
+    // $0.20 a request at Opus 5.6's price (the model's name gives the price, whoever serves it)
+    let reads = concat!(
+        r#"{"model":"claude-opus-5-6","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"glob","arguments":{"pattern":"*.rs"}}}]},"done":true,"done_reason":"stop","prompt_eval_count":40000,"eval_count":1}"#,
+        "\n"
+    );
+    let price = tutor_agent::cost::request_cost_usd(
+        "claude-opus-5-6",
+        &tutor_agent::provider::Usage {
+            input_tokens: 40_000,
+            output_tokens: 1,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let ran = |turn_usd: Option<f64>| {
+        let (url, server) = serve_chat(vec![reads, reads, reads, reads]);
+        let (proj, base) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let spec = StartSpec {
+            root: proj.path().display().to_string(),
+            sessions_base: Some(base.path().to_path_buf()),
+            provider: Some("ollama".into()),
+            model: Some("claude-opus-5-6".into()),
+            ollama_host: Some(url),
+            tuning: tutor_agent::session::Tuning {
+                turn_usd,
+                max_requests: Some(5),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let id = start(spec, &key("sk"), None).unwrap();
+        let mut notices = vec![];
+        let _ = send(
+            &id,
+            Some("procura".into()),
+            None,
+            &mut |e| {
+                if let AgentEvent::Notice { text } = e {
+                    notices.push(text);
+                }
+            },
+            &mut |_| {},
+        );
+        close(&id);
+        (notices, server)
+    };
+    let (notices, server) = ran(Some(price * 2.5));
+    assert!(
+        notices
+            .iter()
+            .any(|n| n.contains("stopped before") || n.contains("parei antes")),
+        "{notices:?}"
+    );
+    drop(server); // two requests were enough: the server still waits for the others
+    let (notices, server) = ran(None);
+    assert!(
+        !notices.iter().any(|n| n.contains("stopped before")),
+        "{notices:?}"
+    );
+    assert_eq!(
+        server.join().unwrap().len(),
+        4,
+        "without a limit it goes on"
+    );
+}
+
 /// One NDJSON answer of Ollama that calls `todo_write` with a task in `status`.
 const TASKS_LEFT: &str = concat!(
     r#"{"model":"m","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"todo_write","arguments":{"todos":[{"content":"o lexer","status":"completed"},{"content":"o parser","status":"in_progress"}]}}}]},"done":true,"done_reason":"stop","prompt_eval_count":1,"eval_count":1}"#,
@@ -4438,4 +4619,143 @@ fn a_fix_is_proposed_only_when_the_failure_may_be_the_turns() {
         &seen(true)
     ));
     assert!(!worth_a_fix(&work("src/a.rs", true), &broken, &seen(true)));
+}
+
+#[test]
+fn a_long_turn_is_saved_while_it_runs() {
+    let (url, server) = serve_chat(vec![TASKS_LEFT, HALF_DONE, WAITING]);
+    let proj = tempfile::tempdir().unwrap();
+    let base = tempfile::tempdir().unwrap();
+    let root = proj.path().display().to_string();
+    let spec = StartSpec {
+        root: root.clone(),
+        sessions_base: Some(base.path().to_path_buf()),
+        provider: Some("ollama".into()),
+        ollama_host: Some(url),
+        ..Default::default()
+    };
+    let id = start(spec, &key("sk"), None).unwrap();
+    // how many messages the file has at each piece of text: what a crash there would leave
+    let mut saved = vec![];
+    let r = send(
+        &id,
+        Some("faz o lexer e o parser".into()),
+        None,
+        &mut |e| {
+            if let AgentEvent::Stream {
+                event: tutor_agent::StreamEvent::TextDelta { .. },
+            } = e
+            {
+                saved.push(list_sessions(&root, Some(base.path()))[0].messages);
+            }
+        },
+        &mut |_| {},
+    );
+    server.join().unwrap();
+    assert!(r.is_ok(), "{r:?}");
+    // the request, the mode, the call and its result; then the first answer and the note about the tasks left
+    assert_eq!((saved.first(), saved.last()), (Some(&4), Some(&6)));
+    close(&id);
+}
+
+#[test]
+fn an_issue_accepted_in_the_chat_brings_its_budget() {
+    let (d, id, s, root) = issue_session("true");
+    let mut st = tutor_board::project::ProjectStore::open(&d.path().join("board.sqlite3")).unwrap();
+    let mut op = |v: serde_json::Value| {
+        st.apply(&root, "ana", 1, serde_json::from_value(v).unwrap())
+            .unwrap()
+    };
+    op(
+        serde_json::json!({"op": "update_issue", "key": "DX-1", "points": 1, "story_as": "a", "story_want": "b", "story_so": "c", "scope": ["src/**"], "budget_usd": 1.0}),
+    );
+    chat_request(&s);
+    let call = |input: serde_json::Value| PendingCall {
+        id: "c".into(),
+        name: "ide".into(),
+        input,
+        read_only: false,
+        command: None,
+        hunks: vec![],
+        hook: None,
+        why: None,
+    };
+    let begin = call(serde_json::json!({"action": "project.start", "args": {"key": "DX-1"}}));
+    let next = call(serde_json::json!({"action": "project.next"}));
+    let gate = |c: &PendingCall| guided_gate(&s, c, Verdict::Allow, &HashMap::new());
+    assert!(matches!(gate(&begin), Verdict::Ask { .. }));
+    let bound = binding_asked(&s, &begin).unwrap();
+    // accepted: the budget holds from this turn on
+    assert_eq!(*s.budget.lock().unwrap(), None);
+    adopt_issue(&s, "DX-1");
+    *s.bound.lock().unwrap() = Some(bound);
+    assert_eq!(s.budget.lock().unwrap().as_ref().unwrap().limit, 1.0);
+    // spent: neither the next request nor a new start goes on
+    tutor_board::project::ProjectStore::open(&d.path().join("board.sqlite3"))
+        .unwrap()
+        .record_audit(
+            &root,
+            &tutor_board::project::AuditEntry {
+                at: 1,
+                session: "x".into(),
+                event: "turn".into(),
+                origin: "chat".into(),
+                issue_key: Some("DX-1".into()),
+                cost_usd: Some(1.2),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let e = send(&id, Some("continua".into()), None, &mut |_| {}, &mut |_| {}).unwrap_err();
+    assert!(e.contains("budget of DX-1 is spent"), "{e}");
+    assert!(!s.busy.load(Ordering::SeqCst), "the session is free again");
+    *s.issue_key.lock().unwrap() = None;
+    for c in [&begin, &next] {
+        assert!(
+            matches!(gate(c), Verdict::Deny { reason } if reason.contains("is spent")),
+            "{:?}",
+            c.input
+        );
+    }
+    close(&id);
+}
+
+#[test]
+fn a_budget_that_cannot_be_kept_does_not_start() {
+    let proj = tempfile::tempdir().unwrap();
+    let session = |provider: &str, model: &str| {
+        let spec = StartSpec {
+            root: proj.path().display().to_string(),
+            sessions_base: Some(proj.path().join(".s")),
+            provider: Some(provider.into()),
+            model: Some(model.into()),
+            ollama_host: Some("http://127.0.0.1:9".into()),
+            ..Default::default()
+        };
+        get(&start(spec, &key("sk"), None).unwrap()).unwrap()
+    };
+    let b = Budget {
+        label: "DX-1".into(),
+        limit: 2.0,
+        spent: 0.0,
+        warned: false,
+    };
+    for (provider, model) in [
+        ("claude", "claude-opus-5-6"),
+        ("claude", "claude-sonnet-5-6"),
+        // a local model costs nothing
+        ("ollama", "qwen3"),
+    ] {
+        assert_eq!(budget_refusal(&session(provider, model), &b), None);
+    }
+    let why = budget_refusal(&session("codex", "gpt-4.1"), &b).unwrap();
+    assert!(
+        why.contains("does not know the price of the model gpt-4.1"),
+        "{why}"
+    );
+    // a fallback without a price counts at the session's price, never as nothing
+    let s = session("claude", "claude-opus-5-6");
+    assert_eq!(priced_model(&s, Some("claude-novo")), "claude-opus-5-6");
+    assert_eq!(priced_model(&s, Some("claude-opus-4-8")), "claude-opus-4-8");
+    assert_eq!(priced_model(&s, None), "claude-opus-5-6");
 }

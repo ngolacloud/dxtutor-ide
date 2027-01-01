@@ -15,7 +15,7 @@
 
 use crate::text;
 use std::fs::OpenOptions;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -67,6 +67,64 @@ pub struct SessionMeta {
     /// the whole workspace (as before).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
+    /// ADR-0022 W1: the Project issue the session works on, so a resume is still about it. It is not part of the
+    /// request prefix: it changes with [`SessionLog::set_issue`]. Older files do not have it → none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue: Option<SessionIssue>,
+    /// The person's cost and performance settings when the session began: a resume keeps them.
+    #[serde(default, skip_serializing_if = "Tuning::is_default")]
+    pub tuning: Tuning,
+}
+
+/// The issue of a saved session: the stable id finds it again; the key is the name it had (the only one there is
+/// when the folder has no Project).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionIssue {
+    pub key: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub uid: String,
+}
+
+/// Cost and performance settings of the person (Settings › Cost and performance). A field that is not there keeps the
+/// harness's own value.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Tuning {
+    /// Co-Dev stops before a turn costs more than this (USD, at the API's prices; a model without a known price has
+    /// no limit).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn_usd: Option<f64>,
+    /// Requests to the model in one turn.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_requests: Option<u32>,
+    /// Characters of a tool's result that enter the conversation ([`crate::AgentConfig::max_result_chars`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result_chars: Option<usize>,
+    /// The conversation is summarized when a request passes this many tokens.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compact_at: Option<u64>,
+    /// The effort of the sub-agents (`None`: the conversation's).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subagent_effort: Option<String>,
+}
+
+impl Tuning {
+    pub fn is_default(&self) -> bool {
+        *self == Tuning::default()
+    }
+
+    /// What the page sent, within what the harness can work with (a value out of range goes to the nearest one).
+    pub fn within_limits(self) -> Self {
+        Tuning {
+            turn_usd: self.turn_usd.filter(|v| v.is_finite() && *v > 0.0),
+            max_requests: self.max_requests.map(|n| n.clamp(5, 200)),
+            result_chars: self.result_chars.map(|n| n.clamp(4_000, 60_000)),
+            compact_at: self.compact_at.map(|n| n.clamp(20_000, 800_000)),
+            subagent_effort: self
+                .subagent_effort
+                .filter(|e| ["low", "medium", "high", "xhigh", "max"].contains(&e.as_str())),
+        }
+    }
 }
 
 /// O conjunto extra das sessões que trabalham numa issue do Project (`finish_issue`).
@@ -82,6 +140,9 @@ pub const SCOPE_DEBUG: &str = "debug";
 /// Toolset 23 (A2): o conjunto extra das sessões de preço (`/pricing`): a ferramenta `pricing` (factos medidos,
 /// a conta da estimativa e a verificação das fontes de `docs/pricing/estimate.md`).
 pub const SCOPE_PRICING: &str = "pricing";
+/// ADR-0022: a conversation that draws the project's workflows (`/workflow`): the tool `workflow_propose`. Asked with
+/// [`SessionMeta::has_workflow`], never `has_scope`: a session from before the toolset 9 has every scope, but never had it.
+pub const SCOPE_WORKFLOW: &str = "workflow";
 /// H7: the session has Anthropic's web search server tool (the person turned it on, and the provider is Claude).
 /// Asked with [`SessionMeta::has_web_search`], never `has_scope`: a session from before the toolset 9 has every
 /// scope, but never had this tool.
@@ -131,6 +192,11 @@ impl SessionMeta {
     /// todas»: a ferramenta nasceu depois).
     pub fn has_preview(&self) -> bool {
         self.scopes.iter().any(|s| s == SCOPE_PREVIEW)
+    }
+
+    /// ADR-0022: this conversation draws the project's workflows? Only when the scope was recorded.
+    pub fn has_workflow(&self) -> bool {
+        self.scopes.iter().any(|s| s == SCOPE_WORKFLOW)
     }
 
     /// H8: esta sessão tem a ferramenta `browser`? Só quando o âmbito foi gravado (como a `preview`).
@@ -192,6 +258,9 @@ pub struct SessionSummary {
     pub created: u64,
     /// Última modificação do ficheiro (segundos desde a época).
     pub updated: u64,
+    /// ADR-0022 W1: the key of the issue it works on, for the list (absent: none).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub issue: Option<String>,
 }
 
 /// Uma vista simplificada do histórico, para a UI redesenhar a conversa retomada.
@@ -259,6 +328,9 @@ pub fn session_path(dir: &Path, id: &str) -> Result<PathBuf, String> {
 pub struct SessionLog {
     path: PathBuf,
     persisted: usize,
+    /// The file ends in a line cut in half (the app died, or the disk filled, while writing it): the next `sync`
+    /// writes the file again, or what follows would be glued to that line and lost.
+    torn: bool,
     meta: SessionMeta,
     /// Masks secrets in the messages (RF-T05); `None` writes them as they are.
     redactor: Option<crate::redact::Redactor>,
@@ -314,6 +386,7 @@ impl SessionLog {
         Ok(SessionLog {
             path,
             persisted: 0,
+            torn: false,
             meta: meta.clone(),
             redactor: None,
         })
@@ -323,10 +396,11 @@ impl SessionLog {
     /// continuar a acrescentar.
     pub fn open(dir: &Path, id: &str) -> Result<(SessionMeta, Transcript, Self), String> {
         let path = session_path(dir, id)?;
-        let f = std::fs::File::open(&path).map_err(|e| text::session_error(id, e))?;
+        let file = std::fs::read(&path).map_err(|e| text::session_error(id, e))?;
+        let mut torn = !file.ends_with(b"\n");
         let mut meta = None;
         let mut t = Transcript::new();
-        for (n, line) in BufReader::new(f).lines().enumerate() {
+        for (n, line) in file.as_slice().lines().enumerate() {
             let line = line.map_err(|e| e.to_string())?;
             if line.trim().is_empty() {
                 continue;
@@ -336,7 +410,10 @@ impl SessionLog {
                 Ok(Line::Message { message }) => t.push(message),
                 Ok(Line::Meta { .. }) => return Err(text::session_header_misplaced(id, n + 1)),
                 // uma última linha cortada (o processo morreu a meio da escrita) não estraga o resto
-                Err(_) => break,
+                Err(_) => {
+                    torn = true;
+                    break;
+                }
             }
         }
         let meta = meta.ok_or_else(|| text::session_no_header(id))?;
@@ -347,6 +424,7 @@ impl SessionLog {
             SessionLog {
                 path,
                 persisted,
+                torn,
                 meta,
                 redactor: None,
             },
@@ -359,7 +437,12 @@ impl SessionLog {
         if new.is_empty() {
             return Ok(());
         }
+        if self.torn {
+            return self.rewrite(t);
+        }
         let mut f = open_append(&self.path, false).map_err(|e| e.to_string())?;
+        // until every line is in: a write that fails half way leaves a cut line too
+        self.torn = true;
         for m in new {
             write_line(
                 &mut f,
@@ -368,6 +451,7 @@ impl SessionLog {
             )
             .map_err(|e| e.to_string())?;
         }
+        self.torn = false;
         self.persisted = t.len();
         Ok(())
     }
@@ -381,6 +465,45 @@ impl SessionLog {
     /// byte for byte.
     pub fn set_redactor(&mut self, r: crate::redact::Redactor) {
         self.redactor = Some(r);
+    }
+
+    /// The issue the file says the session works on.
+    pub fn issue(&self) -> Option<&SessionIssue> {
+        self.meta.issue.as_ref()
+    }
+
+    /// ADR-0022 W1: the session works on `issue` from now on (`None`: on none). Only the header line changes — the
+    /// messages stay byte for byte — in a temporary file that takes the place of the old one, so a crash never leaves
+    /// a half-written session.
+    pub fn set_issue(&mut self, issue: Option<SessionIssue>) -> Result<(), String> {
+        if self.meta.issue == issue {
+            return Ok(());
+        }
+        let mut meta = self.meta.clone();
+        meta.issue = issue;
+        let old = std::fs::read(&self.path).map_err(|e| e.to_string())?;
+        let messages = old
+            .iter()
+            .position(|b| *b == b'\n')
+            .map_or(&[][..], |n| &old[n + 1..]);
+        let tmp = self.path.with_extension("jsonl.tmp");
+        let _ = std::fs::remove_file(&tmp);
+        {
+            let mut f = open_append(&tmp, true).map_err(|e| format!("{}: {e}", tmp.display()))?;
+            write_line(
+                &mut f,
+                &Line::Meta {
+                    meta: Box::new(meta.clone()),
+                },
+                None,
+            )
+            .map_err(|e| e.to_string())?;
+            f.write_all(messages).map_err(|e| e.to_string())?;
+            f.sync_all().map_err(|e| e.to_string())?;
+        }
+        std::fs::rename(&tmp, &self.path).map_err(|e| e.to_string())?;
+        self.meta = meta;
+        Ok(())
     }
 
     /// Replaces the file with the header and `t` ("Rewind to here" cuts the conversation back
@@ -410,6 +533,7 @@ impl SessionLog {
             f.sync_all().map_err(|e| e.to_string())?;
         }
         std::fs::rename(&tmp, &self.path).map_err(|e| e.to_string())?;
+        self.torn = false;
         self.persisted = t.len();
         Ok(())
     }
@@ -447,6 +571,7 @@ pub fn list(dir: &Path) -> Vec<SessionSummary> {
                 model: meta.model,
                 created: meta.created,
                 updated,
+                issue: meta.issue.map(|i| i.key),
             })
         })
         .collect();
@@ -501,7 +626,61 @@ mod tests {
             scopes: vec![],
             worktree: None,
             project: None,
+            issue: None,
+            tuning: Default::default(),
         }
+    }
+
+    /// ADR-0022 W1: the issue goes into the header and comes back; the messages stay as they were, those written
+    /// after it too, and the request prefix does not change.
+    #[test]
+    fn the_issue_is_saved_in_the_header_without_touching_the_messages() {
+        let d = tempfile::tempdir().unwrap();
+        let mut log = SessionLog::create(d.path(), &meta("s")).unwrap();
+        let mut t = Transcript::new();
+        t.push(Message::user_text("olá"));
+        log.sync(&t).unwrap();
+        let lines = |p: &Path| -> Vec<String> {
+            let s = std::fs::read_to_string(p).unwrap();
+            s.lines().map(str::to_string).collect()
+        };
+        let before = lines(log.path());
+        assert!(!before[0].contains("\"issue\""));
+        let issue = SessionIssue {
+            key: "SHOP-12".into(),
+            uid: "k7f3q9x2ma".into(),
+        };
+        log.set_issue(Some(issue.clone())).unwrap();
+        assert_eq!(lines(log.path())[1..], before[1..]);
+        t.push(Message::user_text("outra"));
+        log.sync(&t).unwrap();
+        let (m, back, mut log) = SessionLog::open(d.path(), "s").unwrap();
+        assert_eq!((m.issue.as_ref(), back.len()), (Some(&issue), 2));
+        assert_eq!(list(d.path())[0].issue.as_deref(), Some("SHOP-12"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(log.path()).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        log.set_issue(None).unwrap();
+        let (m, _, _) = SessionLog::open(d.path(), "s").unwrap();
+        assert_eq!(m, meta("s"));
+    }
+
+    #[test]
+    fn the_persons_tuning_stays_within_what_the_harness_can_work_with() {
+        let t: Tuning = serde_json::from_str(
+            r#"{"turnUsd": -1, "maxRequests": 1, "resultChars": 10, "compactAt": 9000000, "subagentEffort": "huge"}"#,
+        )
+        .unwrap();
+        let t = t.within_limits();
+        assert_eq!((t.turn_usd, t.subagent_effort.as_deref()), (None, None));
+        assert_eq!(
+            (t.max_requests, t.result_chars, t.compact_at),
+            (Some(5), Some(4_000), Some(800_000))
+        );
+        assert!(Tuning::default().within_limits().is_default());
     }
 
     #[test]
@@ -591,7 +770,15 @@ mod tests {
         let mut f = OpenOptions::new().append(true).open(log.path()).unwrap();
         f.write_all(b"{\"type\":\"message\",\"message\":{\"role\":\"assi")
             .unwrap();
-        assert_eq!(SessionLog::open(d.path(), "s3").unwrap().1.len(), 1);
+        let (_, mut t, mut log) = SessionLog::open(d.path(), "s3").unwrap();
+        assert_eq!(t.len(), 1);
+        // and what is said after resuming it is kept (it was glued to the cut line, and lost)
+        t.push(Message::user_text("continua"));
+        log.sync(&t).unwrap();
+        t.push(Message::user_text("mais"));
+        log.sync(&t).unwrap();
+        let again = SessionLog::open(d.path(), "s3").unwrap().1;
+        assert_eq!(again.messages(), t.messages());
     }
 
     #[test]

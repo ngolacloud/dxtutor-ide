@@ -1152,7 +1152,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const toDevelop = await head() === "develop";
       checkout(flow); await idle();
       writeFile(workspaceStore.root + "notes/scm-door.txt", "d\n"); flushSave(); commit("fix: scm door"); await idle(); await idle();
-      press("graph:gfFinish"); await idle(); await idle(); await idle();
+      press("graph:gfFinish"); document.querySelector<HTMLElement>("#appr-ok")?.click(); await new Promise(r => setTimeout(r, 0)); await idle(); await idle(); await idle();
       const finished = await head() === "develop" && (await git("branch", "--list", flow)).stdout.trim() === "" && (await git("cat-file", "-e", "HEAD:notes/scm-door.txt")).code === 0;
       await projectGit.branch("feature/scm-door-project"); await idle(); await idle();
       const projectBranch = await head() === "feature/scm-door-project";
@@ -3347,6 +3347,111 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         await sh("git", ["-C", dir, "worktree", "remove", "--force", "--", w.dir], { cwd: dir }).catch(() => undefined);
       }
     });
+    /* ADR-0022 W1: uma issue a meio, a conversa fecha (como ao fechar a app: o backend larga a sessão e só o ficheiro
+       fica), e o `/retomar` devolve-a à issue dela — com um modelo falso nesta máquina: os blocos aceites antes e depois
+       e o `finish_issue` contam para a issue certa, pelo id, e o painel mostra-o. */
+    await step("issueResume", async () => {
+      const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 100)); return f(); };
+      const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+      type Saved = { key: string; uid: string; title: string; state: string; changeSets: number };
+      const { codevEngine, codevSessions, hunkReview } = await import("../../features/codev/index");
+      const root = R.root as string, pj = projectClient(), pc = providersClient();
+      const apply = async (op: Record<string, unknown>) => (await pj.apply(root, op as never)) as unknown as { method: string; issues: Saved[] };
+      const model = `import json,re,sys
+from http.server import BaseHTTPRequestHandler,HTTPServer
+class H(BaseHTTPRequestHandler):
+    def log_message(self,*a): pass
+    def do_GET(self): self.send_error(404)
+    def do_POST(self):
+        b=json.loads(self.rfile.read(int(self.headers.get("content-length",0))) or b"{}")
+        if self.path!="/api/chat": return self.send_error(404)
+        ms=b.get("messages") or [{}]; users=[i for i,x in enumerate(ms) if x.get("role")=="user" and re.search(r"WRITE |FINISH-NOW",str(x.get("content","")))]
+        k=users[-1] if users else 0; t=str(ms[k].get("content","")); w=re.findall(r"WRITE ([a-z-]+[.]txt)",t); m={"role":"assistant","content":"Done."}
+        did=[c["function"]["name"] for x in ms[k+1:] for c in (x.get("tool_calls") or [])]
+        def call(n,a): return {"role":"assistant","content":"","tool_calls":[{"function":{"name":n,"arguments":a}}]}
+        if users and b.get("tools"):
+            if w and "exit_plan" not in did: m=call("exit_plan",{"plan":"Write "+w[-1],"steps":[{"text":"write it","files":[{"path":w[-1]}]}]})
+            elif w and "write" not in did: m=call("write",{"path":w[-1],"content":"by the fake model\\n"})
+            elif not w and "finish_issue" not in did: m=call("finish_issue",{"criteria":[{"index":1,"met":True,"evidence":"resume-one.txt"}],"dod":[]})
+        out=(json.dumps({"model":"fake","message":m,"done":True,"done_reason":"stop","prompt_eval_count":1,"eval_count":1})+"\\n").encode()
+        self.send_response(200); self.send_header("content-type","application/x-ndjson"); self.send_header("content-length",str(len(out))); self.end_headers(); self.wfile.write(out)
+s=HTTPServer(("127.0.0.1",0),H); open(sys.argv[1]+"/port","w").write(str(s.server_port)); s.serve_forever()
+`;
+      const up = await sh("sh", ["-c", 'd=$(mktemp -d) && printf "%s" "$1" > "$d/m.py" && { nohup python3 -I "$d/m.py" "$d" >/dev/null 2>&1 & echo $! > "$d/pid"; } && for i in $(seq 100); do [ -s "$d/port" ] && break; sleep 0.1; done; echo "$d $(cat "$d/port")"', "_", model]);
+      const [dir, port] = up.stdout.trim().split(" ");
+      const cfg = await pc.getConfig(), before = await pj.load(root) as unknown as { method: string };
+      const prev = { provider: agentStore.provider, model: agentStore.providers.ollama.model, on: agentStore.providers.ollama.on, acp: localStorage.getItem("dx2.codevAcp"), legacy: localStorage.getItem("dx2.codevLegacy") };
+      const seen: Record<string, unknown> = {}, codev = await import("../../features/codev"), mode = agentStore.mode;
+      /* one turn: accepts each block as a person does, and ends */
+      const turn = async (p: Promise<unknown> | null, path?: string): Promise<boolean> => {
+        if (path) {
+          const mine = () => hunkReview.state().hunks.filter((h) => h.path === path && h.status === "review");
+          let planned = false;
+          seen[path] = await wait(() => {
+            const yes = planned ? null : [...document.querySelectorAll<HTMLElement>("#ag-msgs .gate .gb.pri")].pop();
+            if (yes) { planned = true; yes.click(); }
+            return mine().length > 0;
+          }, 20000);
+          for (const h of mine()) hunkReview.decide(h.id, true);
+        }
+        let over = false;
+        void Promise.resolve(p).then(() => { over = true; });
+        const t0 = Date.now();
+        while (!over && Date.now() - t0 < 30000) { [...document.querySelectorAll<HTMLElement>("#ag-msgs .gate .gb:not(.pri)")].pop()?.click(); await new Promise((r) => setTimeout(r, 200)); }
+        return over;
+      };
+      try {
+        if (!dir || !port) throw new Error("the fake model did not start");
+        await pc.saveConfig({ ...cfg, ollamaHost: `http://127.0.0.1:${port}` });
+        localStorage.removeItem("dx2.codevAcp"); localStorage.removeItem("dx2.codevLegacy");
+        agentStore.provider = "ollama"; Object.assign(agentStore.providers.ollama, { model: "fake", on: true });
+        await apply({ op: "settings", method: "kanban", dor: [] });
+        const made = async (title: string): Promise<string> => (await apply({ op: "create_issue", title, kind: "task", acceptance: ["Given the app closed, when resumed, then the issue is kept"] })).issues.filter((i) => i.title === title).slice(-1)[0].key;
+        const key = await made("Selftest resume"), other = await made("Selftest other");
+        await apply({ op: "update_issue", key, scope: ["resume-one.txt", "resume-two.txt"], points: 1 });
+        await apply({ op: "update_issue", key, ready: true });
+        codevEngine.agentReset();
+        codev.setMode("manual"); // the plan and each block wait for the person
+        const first = await turn(codevEngine.agentIssue({ key, text: "WRITE resume-one.txt", scope: ["resume-one.txt", "resume-two.txt"], template: "v1" }), "resume-one.txt");
+        const live = async () => ((await inv("codev_agent_live")) as Array<{ id: string; issue: string | null }>);
+        const id = codevSessions.sessionId();
+        codevEngine.agentReset();
+        for (let i = 0; i < 50 && (await live()).some((l) => l.id === id); i++) await new Promise((r) => setTimeout(r, 100));
+        const closed = !(await live()).some((l) => l.id === id) && codevSessions.current().issueKey() === null;
+        const resumed = codevEngine.agentResume();
+        const line = () => [...document.querySelectorAll<HTMLElement>("#ag-msgs .gate .gb")].find((b) => (b.textContent ?? "").startsWith(`${key} · `));
+        const listed = await wait(() => !!line(), 8000);
+        line()?.click();
+        await resumed;
+        const same = codevSessions.sessionId() === id, issue = codevSessions.current().issueKey();
+        const backend = (await live()).find((l) => l.id === id)?.issue ?? null;
+        const second = await turn(codevEngine.chat("WRITE resume-two.txt"), "resume-two.txt");
+        const third = await turn(codevEngine.chat("FINISH-NOW"));
+        const issues = ((await pj.load(root)) as unknown as { issues: Saved[] }).issues;
+        const mine = issues.find((i) => i.key === key)!, its = issues.find((i) => i.key === other)!;
+        const rows = (await pj.audit(root, key)) as unknown as Array<{ issueUid: string | null }>;
+        services.project!.openProject("board");
+        const { projectService } = await import("../../features/project");
+        await projectService.open();
+        await wait(() => !!document.querySelector(`.pj-card[data-on="${key}"]`), 5000);
+        document.querySelector<HTMLElement>(`.pj-card[data-on="${key}"]`)?.click();
+        const shown = () => document.querySelector(".pj-issue .pj-key")?.textContent ?? "";
+        await wait(() => shown().includes(mine.uid), 5000);
+        const out = { ...seen, first, closed, listed, same, issue: issue === key, backend: backend === key, second, third, changeSets: mine.changeSets, state: mine.state, otherChangeSets: its.changeSets, uid: /^[0-9a-hjkmnp-tv-z]{10}$/.test(mine.uid), audited: rows.length > 0 && rows.every((r) => r.issueUid === mine.uid), panel: shown() === `${key} · ${mine.uid}` };
+        if (Object.entries(out).some(([k, v]) => (typeof v === "boolean" ? !v : k === "changeSets" ? v !== 2 : k === "state" ? v !== "review" : v !== 0))) throw new Error("issueResume: " + JSON.stringify({ ...out, shown: shown(), msgs: (document.querySelector("#ag-msgs")?.textContent ?? "").slice(-600) }));
+        return out;
+      } finally {
+        codevEngine.agentReset();
+        codev.setMode(mode);
+        await pc.saveConfig(cfg);
+        agentStore.provider = prev.provider; Object.assign(agentStore.providers.ollama, { model: prev.model, on: prev.on });
+        if (prev.acp !== null) localStorage.setItem("dx2.codevAcp", prev.acp);
+        if (prev.legacy !== null) localStorage.setItem("dx2.codevLegacy", prev.legacy);
+        await apply({ op: "settings", method: before.method }).catch(() => undefined);
+        if (dir) await sh("sh", ["-c", 'kill "$(cat "$1/pid")" 2>/dev/null; rm -rf "$1"; rm -f "$2/resume-one.txt" "$2/resume-two.txt"', "_", dir, root]).catch(() => undefined);
+        await R.open!(root);
+      }
+    });
     // Multi Co-Dev, fase 4: a porta de integração contra o git real, sem modelo — uma verificação que falha (o revisor
     // não corre), depois verde (o revisor sem provedor não dá veredicto: nenhum pedido sai), a aprovação funcional, e o
     // «Integrate» recusado no Rust porque a condição do revisor não vale; o ramo por omissão fica onde estava.
@@ -3462,6 +3567,55 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
         return { high: high.gate.reviewer.items, refusedInRust: true, sentBack: true, shown, returned: back.round, onlyOnce: true, medium: medium.gate.reviewer.code, gateOpen: medium.gate.ok, oneIssue: true };
       } finally {
         await sh("sh", ["-c", `rm -f '${fakeDir}/signed-in'`], { cwd: dir }).catch(() => undefined);
+        await pc.apply(root, { op: "settings", checks: Array.isArray(savedChecks) ? savedChecks : [] }).catch(() => undefined);
+        await sh("git", ["-C", dir, "worktree", "remove", "--force", "--", w.dir], { cwd: dir }).catch(() => undefined);
+      }
+    });
+    // ADR-0021 R3: o revisor desligado (com motivo) — as verificações correm, nenhum modelo; o painel mostra a alteração a uma
+    // pessoa, e só a aprovação dela abre a porta. Ligado outra vez, essa revisão deixa de contar.
+    await step("reviewerSwitch", async () => {
+      const raw = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+      const inv = (c: string, a?: Record<string, unknown>) => raw(c, a).catch((e) => { throw new Error(`${c}: ${String((e as { message?: string })?.message ?? e)}`); });
+      const root = R.root as string, dir = root.replace(/\/$/, "");
+      type St = { running: boolean; request: string | null; integrate: string | null; gate: { checks: { ok: boolean }; reviewer: { ok: boolean; code: string; items: string[] }; ok: boolean }; review: { id: number; state: string; error: string | null } | null };
+      const pc = projectClient(inv as <T>(c: string, a?: Record<string, unknown>) => Promise<T>);
+      const p = (await pc.apply(root, { op: "create_issue", title: "Selftest reviewer switch" })) as { issues: Array<{ key: string; title: string }> };
+      const key = p.issues.filter((i) => i.title === "Selftest reviewer switch").slice(-1)[0].key;
+      await pc.apply(root, { op: "set_acceptance", key, items: [{ text: "Given a file When I look Then it is there", done: false }] });
+      const savedChecks = await inv("project_checks", { root });
+      const plan = await inv("codev_worktree_plan", { root, key }) as { command: string };
+      const w = await inv("codev_worktree_create", { root, key, command: plan.command, decidedAt: 1 }) as { dir: string };
+      const state = () => inv("codev_review_state", { root, key }) as Promise<St>;
+      const set = (on: boolean, reason: string) => inv("codev_reviewer_set", { root, key, scope: "project", on, reason, decidedAt: 1 });
+      const until = async (sel: string): Promise<HTMLElement | null> => { for (let i = 0; i < 80; i++) { const e = document.querySelector<HTMLElement>(sel); if (e) return e; await new Promise((r) => setTimeout(r, 100)); } return null; };
+      try {
+        await sh("sh", ["-c", 'echo "export const ok = 1;" > "$1/SELFTEST-RS.js"', "sh", w.dir], { cwd: dir });
+        await inv("codev_worktree_commit", { root, key, message: `${key}: selftest reviewer switch` });
+        await pc.apply(root, { op: "settings", checks: [{ name: "selftest", command: "test -f SELFTEST-RS.js" }] });
+        await pc.apply(root, { op: "approve_functional", key, note: "selftest" });
+        const noReason = await set(false, "").then(() => "off", (e) => String(e));
+        if (noReason === "off") return "FAIL: turned off without a reason";
+        await set(false, "selftest");
+        await inv("codev_review_request", { root, key, command: (await state()).request, decidedAt: 1, provider: "selftest-none", model: null, language: "en" });
+        let s = await state();
+        for (let i = 0; i < 480 && s.running; i++) { await new Promise((r) => setTimeout(r, 250)); s = await state(); }
+        if (s.gate.reviewer.code !== "awaiting_person" || !s.gate.checks.ok || s.gate.ok || s.integrate) return `FAIL: the gate says ${s.gate.reviewer.code} (${s.review?.state} ${s.review?.error ?? ""})`;
+        services.integration!.open(key);
+        const approve = await until('#ig-panel [data-action="integration:person-approve"]');
+        const shown = !!approve && !!document.querySelector("#ig-panel .ig-criteria li") && !!document.querySelector('#ig-panel [data-action="integration:reviewer"]');
+        if (!shown) return "FAIL: the panel does not show the change to the person";
+        approve!.click();
+        (await until("#appr-ok"))?.click();
+        for (let i = 0; i < 80 && s.gate.reviewer.code !== "person_ok"; i++) { await new Promise((r) => setTimeout(r, 100)); s = await state(); }
+        (document.querySelector('#ig-panel [data-action="integration:close"]') as HTMLElement | null)?.click();
+        if (!s.gate.ok || !s.integrate || !s.gate.reviewer.items[0]) return `FAIL: after the person's review: ${JSON.stringify(s.gate)}`;
+        const by = s.gate.reviewer.items.length;
+        await set(true, "");
+        const on = await state();
+        if (on.gate.ok || on.gate.reviewer.code !== "turned_on") return `FAIL: turned on again: ${JSON.stringify(on.gate.reviewer)}`;
+        return { waited: true, noReasonRefused: true, shown, approvedFromThePanel: by === 1, countsOnlyWhileOff: true };
+      } finally {
+        await set(true, "").catch(() => undefined);
         await pc.apply(root, { op: "settings", checks: Array.isArray(savedChecks) ? savedChecks : [] }).catch(() => undefined);
         await sh("git", ["-C", dir, "worktree", "remove", "--force", "--", w.dir], { cwd: dir }).catch(() => undefined);
       }
@@ -3960,11 +4114,28 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     if (!seen.frame || seen.button || seen.look || seen.command !== "PREVIEW_SNAPSHOT_UNSUPPORTED") throw new Error(`the capture off Linux and macOS: ${JSON.stringify(seen)}`);
     return { skipped: `the webview is not photographed on ${R.info.os} (no button, no look, the command refuses)` };
   };
+  /* the agents' costs and the workflow, on the real app. Only reads: turning a workflow on writes the person's trust file */
+  await step("agentPanels", async () => {
+    const inv = window.__TAURI__!.core.invoke as <T>(c: string, a?: Record<string, unknown>) => Promise<T>;
+    const { services } = await import("../../app/services");
+    const wait = async (f: () => boolean) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < 6000) await new Promise((r) => setTimeout(r, 60)); return f(); };
+    const wf = await inv<{ hash: string | null; on: boolean; templates: { workflows: { id: string }[] } }>("workflow_load", { root: R.root });
+    services.workflow?.open();
+    const drawn = await wait(() => !!document.querySelector(".wf-b, [data-action^='workflow:']"));
+    services.costs?.open();
+    const costs = await wait(() => !!document.querySelector("[data-action^='costs:']"));
+    const out = { saved: !!wf.hash, on: wf.on, templates: wf.templates.workflows.length, drawn, costs };
+    if (out.on || !out.templates || !drawn || !costs) throw new Error(JSON.stringify(out));
+    return out;
+  });
   /* the scheduled agents: this system has who keeps the timers (systemd, launchd), and the plan says the files and the
      commands of this one. Nothing is added: the real timer is the person's */
   await step("schedules", async () => {
     const inv = window.__TAURI__!.core.invoke as <T>(c: string, a?: Record<string, unknown>) => Promise<T>;
     const st = await inv<{ available: boolean; reason: string | null }>("schedules_status");
+    /* ADR-0023 T6: uma hora que não existe é recusada na língua da interface (o plano só lê; nada se grava) */
+    const bad = await inv("schedule_plan", { root: R.root, input: { name: "selftest", when: "never", prompt: "x", write: false } }).then(() => "no error", String);
+    if (!bad.startsWith(currentLocale() === "ptAO" ? "«never»: usa hourly" : '"never": use hourly')) throw new Error(`the schedule's plan said «${bad}»`);
     const plan = await inv<{ files: { name: string; text: string }[]; commands: string[] }>("schedule_plan", { root: R.root, input: { name: "selftest", when: "daily@07:30", prompt: "x", write: false } });
     const out = { os: R.info.os, available: st.available, reason: st.reason, files: plan.files.map((f) => f.name.split(".").pop()), commands: plan.commands.length };
     const mac = R.info.os === "macos";
@@ -4095,6 +4266,36 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   /* P3 (NOTAS-desempenho): o IDE não trava a máquina — limites medidos no fim do auto-teste (binário debug, Xvfb) */
   /* the page of a window nobody sees: asleep at rest, awake while there is work (src-tauri/src/awake.rs) */
   await step("pageAwake", () => pageAwakeProbe());
+  await step("terminalFlow", () => terminalFlowProbe());
+  /* the mouse: a real program asks for it (as vim, htop and lazygit do) and gets a click and the wheel, in SGR coordinates */
+  await step("terminalMouse", async () => {
+    if (R.info.os === "windows" || !R.term) return { skipped: "a Unix shell only" };
+    const I = R.term.inspect(), wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 30)); return f(); };
+    setPanelTab("terminal");
+    const id = I.create(R.info.home), text = () => I.text(id);
+    try {
+      if (!(await wait(() => /[$#%>] ?$/m.test(text()), 15000))) throw new Error("terminalMouse: no prompt");
+      const program = [
+        "import sys,tty,termios,select,os", "o=termios.tcgetattr(0)", "tty.setraw(0)", "e=chr(27)",
+        "sys.stdout.write(e+'[?1000h'+e+'[?1006h'+'MOUSE'+'ON')", "sys.stdout.flush()", "b=b''",
+        "while select.select([0],[],[],6)[0]:", " b+=os.read(0,99)", " if b'<64' in b and b'<0' in b: break",
+        "termios.tcsetattr(0,termios.TCSADRAIN,o)", "print(e+'[?1000l'+e+'[?1006l'+chr(10)+'GOT'+b.decode().replace(e,'^')+'END')",
+      ].join("\n");
+      I.write(id, `python3 -c "import base64;exec(base64.b64decode('${btoa(program)}'))"\r`);
+      if (!(await wait(() => text().includes("MOUSEON"), 8000))) throw new Error("terminalMouse: the program did not start: " + text().slice(-200));
+      const screens = [...document.querySelectorAll<HTMLElement>(".xterm-screen")].filter((e) => e.offsetHeight > 0);
+      const at = screens[screens.length - 1], r = at?.getBoundingClientRect();
+      if (!at || !r) throw new Error("terminalMouse: no terminal on screen");
+      const o = { bubbles: true, cancelable: true, clientX: r.left + 40, clientY: r.top + 30, button: 0 };
+      at.dispatchEvent(new MouseEvent("mousedown", { ...o, buttons: 1 }));
+      at.ownerDocument.dispatchEvent(new MouseEvent("mouseup", o));
+      at.dispatchEvent(new WheelEvent("wheel", { ...o, deltaY: -120, deltaMode: 0 }));
+      const ok = await wait(() => /GOT[^]*END/.test(text()), 9000);
+      const got = /GOT([^]*?)END/.exec(text())?.[1] ?? "";
+      if (!ok || !got.includes("<0;") || !got.includes("<64;")) throw new Error("terminalMouse: " + JSON.stringify(got || text().slice(-200)));
+      return { got };
+    } finally { I.kill(id); }
+  });
   await step("perf", () => perfProbe());
   /* Segurança S5: um comando só trabalha numa pasta que a pessoa abriu (o guarda do Rust, antes do comando) */
   await step("grants", async () => {
@@ -4366,23 +4567,125 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
   rep.errors = R.errors;
   await app.selftestReport(rep);
 
+  /* A app e os processos do webview: memória privada (KiB) e CPU gasto (ms). No Linux pelo `/proc` (a página é o filho
+     WebKitWebProcess); no macOS os processos do WebKit são filhos do launchd: são os que o sistema dá à mesma aplicação
+     responsável e que nasceram a seguir à app, e a memória é a pegada (`phys_footprint`) que o Monitor de Actividade mostra. O python3 só
+     corre no auto-teste (`scripts/selftest.sh` já precisa dele): a app não leva nada disto. */
+  interface Usage { app: { mb: number; cpuS: number } | null; web: { mb: number; cpuS: number } | null; gpu: { mb: number; cpuS: number } | null }
+  async function usage(): Promise<Usage> {
+    const LINUX = 'p=$PPID; hz=$(getconf CLK_TCK); for pid in $p $(pgrep -P $p); do n=$(cat /proc/$pid/comm); case "$pid:$n" in "$p":*) k=app ;; *:WebKitWebProces*) k=web ;; *) continue ;; esac; ' +
+      'm=$(awk \'/^Private_(Clean|Dirty):/{s+=$2}END{print s+0}\' /proc/$pid/smaps_rollup); c=$(awk -v hz=$hz \'{print int(($14+$15)*1000/hz)}\' /proc/$pid/stat); echo "$k $m $c"; done';
+    const MAC = `import ctypes as C, sys
+L = C.CDLL(None); app = int(sys.argv[1])
+class R(C.Structure): _fields_ = [("uuid", C.c_uint8 * 16)] + [(n, C.c_uint64) for n in "user system idle intr pageins wired rss footprint start exit".split()]
+class T(C.Structure): _fields_ = [("n", C.c_uint32), ("d", C.c_uint32)]
+t = T(); L.mach_timebase_info(C.byref(t))
+def use(p):
+    r = R(); return r if L.proc_pid_rusage(p, 0, C.byref(r)) == 0 else None
+owner = L.responsibility_get_pid_responsible_for_pid; found = {"app": use(app)}
+pids = (C.c_int * 20000)(); n = L.proc_listallpids(pids, C.sizeof(pids))
+for p in pids[:n]:
+    b = C.create_string_buffer(4096); L.proc_pidpath(p, b, 4096)
+    kind = {b"com.apple.WebKit.WebContent": "web", b"com.apple.WebKit.GPU": "gpu"}.get(b.value.rsplit(b"/", 1)[-1])
+    if not kind or owner(p) not in (app, owner(app)): continue
+    r = use(p)
+    if r and r.start >= found["app"].start and (kind not in found or r.start < found[kind].start): found[kind] = r
+for k, r in found.items(): print(k, r.footprint // 1024, (r.user + r.system) * t.n // t.d // 1000000)`;
+    const out = (R.info.os === "macos" ? await sh("sh", ["-c", 'exec python3 -I -c "$1" "$PPID"', "_", MAC]) : await sh("sh", ["-c", LINUX])).stdout;
+    const u: Usage = { app: null, web: null, gpu: null };
+    for (const [k, kb, ms] of out.trim().split("\n").map((l) => l.split(" ")) as [keyof Usage, string, string][]) {
+      if (k in u) u[k] = { mb: Math.round((u[k]?.mb ?? 0) + Number(kb) / 1024), cpuS: (u[k]?.cpuS ?? 0) + Number(ms) / 1000 };
+    }
+    return u;
+  }
+
+  /** Enquanto `f` corre: o que a thread da UI da app demora a responder (`app_info` é síncrono), o que a página pára e as
+   *  imagens que ela desenha. */
+  async function watched<V>(f: () => Promise<V>): Promise<{ value: V; ms: number; pingMax: number; lagMax: number; fps: number }> {
+    const ping: number[] = [], lag: number[] = [];
+    let on = true, frames = 0, last = performance.now();
+    const t0 = last;
+    const iv = setInterval(() => { const n = performance.now(); lag.push(n - last - 50); last = n; }, 50);
+    const frame = () => { frames++; if (on) requestAnimationFrame(frame); };
+    requestAnimationFrame(frame);
+    const pinger = (async () => { while (on) { const t = performance.now(); await invoke("app_info"); ping.push(performance.now() - t); await new Promise((r) => setTimeout(r, 50)); } })();
+    try {
+      const value = await f();
+      const ms = performance.now() - t0;
+      on = false; await pinger;
+      return { value, ms: Math.round(ms), pingMax: Math.round(Math.max(0, ...ping)), lagMax: Math.round(Math.max(0, ...lag)), fps: Math.round(frames / (ms / 1000)) };
+    } finally { on = false; clearInterval(iv); }
+  }
+
+  /* A terminal under a flood: a big file arrives whole and in order, Ctrl+C stops an endless `yes` at once (the output it
+     had already made does not queue up for the page), and a paste that nobody reads does not hold the window. */
+  async function terminalFlowProbe(): Promise<unknown> {
+    if (R.info.os === "windows" || !R.term) return { skipped: "a Unix shell only" };
+    const I = () => R.term!.inspect();
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 20)); return f(); };
+    const id = I().create(R.info.home), text = () => I().text(id), tail = () => text().slice(-400);
+    const run = (line: string, done: string, ms: number) => watched(async () => { I().write(id, `${line}; printf '${done}%s\\n' OK\r`); return wait(() => tail().includes(`${done}OK`), ms); });
+    if (!(await wait(() => /[$#%>] ?$/m.test(text()), 15000))) throw new Error("terminalFlow: no prompt");
+    /* a key: from the press to its echo in the terminal */
+    const echo: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      const n = (tail().match(/k/g) ?? []).length, t = performance.now();
+      I().write(id, "k");
+      while ((tail().match(/k/g) ?? []).length === n && performance.now() - t < 2000) await new Promise((r) => setTimeout(r, 1));
+      echo.push(performance.now() - t);
+    }
+    echo.sort((a, b) => a - b);
+    I().write(id, "\x15");
+    const u0 = await usage();
+    const LINES = 400_000;
+    const file = await run(`seq 1 ${LINES}`, "FILE", 120_000);
+    const u1 = await usage();
+    /* the lines it keeps (scrollback): none is missing among them */
+    const nums = text().split("\n").filter((l) => /^\d+$/.test(l)).map(Number);
+    const gaps = nums.filter((n, i) => i > 0 && n !== nums[i - 1] + 1).length;
+    /* `busy`: the page has other work (400 ms at a time) while the output comes, as with a project being indexed */
+    const flood = (busy: boolean) => watched(async () => {
+      I().write(id, "yes 0123456789012345678901234567890123456789\r");
+      const t0 = performance.now();
+      while (performance.now() - t0 < 4000) {
+        if (busy) for (const t = performance.now(); performance.now() - t < 400;);
+        await new Promise((r) => setTimeout(r, busy ? 0 : 50));
+      }
+      const before = await usage(), t = performance.now();
+      I().write(id, "\x03");
+      await new Promise((r) => setTimeout(r, 50));
+      const mark = busy ? "HALT" : "STOP";
+      I().write(id, `printf '${mark}%s\\n' PED\r`);
+      const ok = await wait(() => tail().includes(`${mark}PED`), 90_000);
+      return { ok, stopMs: Math.round(performance.now() - t), webMB: before.web?.mb ?? null, appMB: before.app?.mb ?? null };
+    });
+    const yes = await flood(false), busy = await flood(true);
+    const paste = await watched(async () => {
+      I().write(id, "stty -icanon -echo; sleep 3; head -c 200000 | wc -c; stty sane; printf 'PASTE%s\\n' D\r");
+      await new Promise((r) => setTimeout(r, 500));
+      I().write(id, "#".repeat(200_000));
+      return wait(() => text().includes("PASTED"), 60_000);
+    });
+    const pasted = /^\s*200000$/m.test(tail());
+    I().kill(id);
+    const cpu = (k: "app" | "web" | "gpu") => (u0[k] && u1[k] ? Math.round((u1[k]!.cpuS - u0[k]!.cpuS) * 100) / 100 : null);
+    /* before the queue of keys, a paste nobody reads stopped the window for 2.5 s (docs/v2/NOTAS-desempenho.md) */
+    if (!file.value || gaps || nums[nums.length - 1] !== LINES) throw new Error(`terminalFlow: output lost (last ${nums[nums.length - 1]}, ${gaps} gaps)`);
+    if (!yes.value.ok || !busy.value.ok) throw new Error("terminalFlow: Ctrl+C did not stop the output");
+    if (!pasted) throw new Error("terminalFlow: the paste did not arrive whole");
+    if (paste.pingMax > 1000) throw new Error(`terminalFlow: the window stopped for ${paste.pingMax} ms during a paste`);
+    return { file: { ...file, last: nums[nums.length - 1] ?? null, kept: nums.length, gaps, cpuS: { app: cpu("app"), web: cpu("web"), gpu: cpu("gpu") } }, yes, busy, paste: { ...paste, pasted }, echoMs: { p50: Math.round(echo[10]), max: Math.round(echo[19]) } };
+  }
+
   /* A app e a página medidas pelo /proc (o `$PPID` do `sh` é a app; a página é o filho WebKitWebProcess): a janela
      responde enquanto a pasta é relida, uma pasta pesada que o git ignora não entra na página, e em repouso o CPU fica
      parado. Os limites são para o binário debug numa máquina com outras sessões a compilar; um passo vermelho diz qual
      passou e por quanto. */
   async function perfProbe(): Promise<unknown> {
-    if (R.info.os !== "linux" || !R.root) return { skipped: "Linux with a folder open only (/proc)" };
+    if ((R.info.os !== "linux" && R.info.os !== "macos") || !R.root) return { skipped: "Linux or macOS with a folder open only" };
     const LIMIT = { appPingMs: 1000, pageLagMs: 4000, heavyDeltaMB: 30, idleCpuPct: 5, appMB: 800, webMB: 1200 };
     const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
-    const PROCS = 'p=$PPID; for pid in $p $(pgrep -P $p); do n=$(cat /proc/$pid/comm); case "$pid:$n" in "$p":*|*:WebKitWebProces*) ;; *) continue;; esac; ' +
-      'm=$(awk \'/^Private_(Clean|Dirty):/{s+=$2}END{print s+0}\' /proc/$pid/smaps_rollup); c=$(awk \'{print $14+$15}\' /proc/$pid/stat); echo "$pid $n $m $c"; done; getconf CLK_TCK';
-    const procs = async () => {
-      const lines = (await sh("sh", ["-c", PROCS])).stdout.trim().split("\n");
-      const hz = Number(lines.pop()) || 100;
-      const row = (web: boolean) => lines.map(l => l.split(" ")).find(f => web ? f[1].startsWith("WebKitWebProces") : !f[1].startsWith("WebKit"));
-      const of = (f?: string[]) => f ? { mb: Math.round(Number(f[2]) / 1024), cpuS: Number(f[3]) / hz } : null;
-      return { app: of(row(false)), web: of(row(true)) };
-    };
+    const procs = usage;
     const pct = (xs: number[], q: number) => { const a = [...xs].sort((x, y) => x - y); return a.length ? Math.round(a[Math.min(a.length - 1, Math.floor(q * a.length))]) : 0; };
     // 1) uma pasta pesada que o git ignora (80 MB em `perf-out/`, pelo .git/info/exclude: nenhum ficheiro versionado muda)
     const exclude = (await git("rev-parse", "--git-path", "info/exclude")).stdout.trim();
@@ -4430,7 +4733,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     for (const k of ["app", "web"] as const) if ((r.idleCpuPct[k] ?? 0) > LIMIT.idleCpuPct) over.push(`${k} idle CPU ${r.idleCpuPct[k]}% (> ${LIMIT.idleCpuPct})`);
     if ((r.privateMB.app ?? 0) > LIMIT.appMB) over.push(`app private ${r.privateMB.app} MB (> ${LIMIT.appMB})`);
     if ((r.privateMB.web ?? 0) > LIMIT.webMB) over.push(`page private ${r.privateMB.web} MB (> ${LIMIT.webMB})`);
-    if (!r.privateMB.app || !r.privateMB.web) over.push("could not read the app or the page in /proc");
+    if (!r.privateMB.app || !r.privateMB.web) over.push("could not read the app or the page");
     if (over.length) throw new Error(over.join("; ") + " — " + JSON.stringify(r));
     return r;
   }
@@ -4488,7 +4791,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
     const removeCmd = await approve();
     await cleaning;
     const gone = (await sh("sh", ["-c", `test -d '${run.worktree.path}' && echo yes || echo no`])).stdout.trim() === "no";
-    const out = { cmd: cmd?.slice(0, 200), term, ready, answered, exited, code: run.code, card, same, branch, inTree, removeCmd, gone, sessions: { sx, sxClass, sxBranch, sxOpened } };
+    const out = { cmd: cmd?.slice(0, 200), said: agents.backlog(run.id).slice(-400), term, ready, answered, exited, code: run.code, card, same, branch, inTree, removeCmd, gone, sessions: { sx, sxClass, sxBranch, sxOpened } };
     if (!sx || !/st-failed/.test(sxClass) || !sxBranch.includes(run.worktree.branch) || !sxOpened) throw new Error("agents (sessions sidebar): " + JSON.stringify(out));
     if (!cmd || !/worktree add -b agent\/claude-code-\d+ -- /.test(cmd) || !cmd.includes("dxtutor-fake-agent/claude") || !term || !ready || !answered || !exited || run.code !== 3 || !/st-failed/.test(card) || !same || !branch || inTree !== "yes" || !/worktree remove -- /.test(removeCmd ?? "") || !gone)
       throw new Error("agents: " + JSON.stringify(out));

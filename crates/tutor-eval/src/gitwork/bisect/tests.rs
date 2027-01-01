@@ -178,7 +178,7 @@ fn refuses_what_it_cannot_search() {
     let s = Setup::default();
     let e = |r: Request| plan(p, &s, &r).unwrap_err();
     assert!(e(ask("HEAD", "")).contains("the same"));
-    assert!(e(ask("--all", "")).contains("inválida"));
+    assert!(e(ask("--all", "")).contains("not a revision"));
     assert!(e(ask("nope", "")).contains("no such commit"));
     assert!(e(ask(&shas[0], "--help")).contains("not a test name"));
     let mut r = ask(&shas[0], "");

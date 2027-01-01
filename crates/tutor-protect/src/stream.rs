@@ -1,4 +1,4 @@
-//! Masking of a process's output as it streams (r23 F4a, X04): the terminal (`pty://data`), the
+//! Masking of a process's output as it streams (r23 F4a, X04): the terminal, the
 //! tasks that run in it, and a debugged program's output (`debug://output`). The same rules and
 //! learned values as the redaction, applied to each chunk before it leaves the backend.
 //!

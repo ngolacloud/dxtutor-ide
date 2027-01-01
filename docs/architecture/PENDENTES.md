@@ -6,25 +6,21 @@ a trava. Quem fecha uma fatia tira a linha daqui no mesmo commit em que muda o e
 
 ## 1. Prontas a começar (por esta ordem)
 
-As R são do [0021](ADR-0021-equipa-de-codevs.md), a equipa de Co-Devs (a R1, o revisor fino, entrou no #702; a R2, a devolução e as issues, está no ramo `feat/r2-devolucao`);
+As R são do [0021](ADR-0021-equipa-de-codevs.md), a equipa de Co-Devs (a R1, o revisor fino, entrou no #702; a R2, a devolução e as issues, no #709; a R3, o interruptor do revisor, está no ramo `feat/r3-interruptor-do-revisor`);
 as W são do [0022](ADR-0022-workflow-visual-de-agentes.md), o workflow que os agentes seguem:
 
 | Fatia | O quê | Ainda por fazer se |
 |---|---|---|
-| W1 | O id estável da issue e a retoma que não a perde | o `SessionMeta` não guarda a issue |
-| R3 | O interruptor do revisor, só para humanos, e a revisão de uma pessoa no lugar dele | a porta exige sempre o veredicto do revisor |
 | R4 | O orquestrador da sprint, com o commit delegado e um orçamento | `ACTIONS` do `autonomy.rs` não tem `commit` |
 | R5 | Mensagens entre Co-Devs e sub-agentes que correm testes | o papel `implementer` só tem ferramentas de ficheiros |
 | R6 | O CI e os comentários do PR que o Co-Dev abriu | o `codev_pr` só lê o estado do PR |
 | W6a | A regra que confere que nenhum merge perdeu código | a porta não compara o candidato com as linhas dos dois lados |
 | W3 | Sem issue não há código, também nos agentes da conta | os `acp_*.rs` não passam pela porta guiada |
-| W2 | As ligações entre issues (depois da W1) | o `issue_links` só tem `commit` e `pr` |
+| W2 | As ligações entre issues | o `issue_links` só tem `commit` e `pr` |
 | W4 | TDD em qualquer método | a regra `tdd` só corre com `methods::test_first` |
 | W12 | O mutation testing das linhas mudadas, só a mostrar (depois da W4) | nenhum código o corre |
 | W13 | As cinco barreiras à vista, por issue | o painel da issue não as mostra em sequência |
 | W5 | Os padrões de arquitectura escolhidos no plano | o `architecture.toml` só se escreve à mão |
-| W7 | O formato do workflow, a validação e a simulação | não há `project/workflow.rs` |
-| W8 | O separador que o desenha (depois da W7) | não há `features/workflow/` |
 | W6b | O integrador que resolve conflitos (depois da W2 e da W6a) | um conflito só dá os ficheiros |
 | N1 | O eval que vai de um prompt a um projecto ([0024](ADR-0024-do-prompt-ao-projecto.md)) | não há a categoria `project` em `evals/` |
 | N2 | O brief do projecto, em todas as issues (depois da W1) | nada escreve `docs/spec/brief.md` |
@@ -34,8 +30,8 @@ as W são do [0022](ADR-0022-workflow-visual-de-agentes.md), o workflow que os a
 
 A W9 a W11 (a execução, os pares, o fecho do projecto) esperam pela R3 a R5 do ADR-0021. A N6 do 0024 espera pela R4 e pela W9.
 
-À parte desta ordem, já em curso: o [0023](ADR-0023-lingua-do-backend.md), a língua do texto que nasce no Rust, da T6 à T8 (a T5 em PR;
-a tabela está no ADR).
+À parte desta ordem, já em curso: o [0023](ADR-0023-lingua-do-backend.md), a língua do texto que nasce no Rust, só falta juntar a T8, em PR
+(a tabela está no ADR).
 
 Tudo o resto espera por uma resposta do dono (secção 2) ou por uma prova ao vivo (secção 3). Uma resposta da secção 2 traz a
 fatia dela para aqui.

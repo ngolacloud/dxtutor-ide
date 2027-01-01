@@ -1,6 +1,6 @@
 # ADR-0023 — O texto que nasce no Rust sai na língua da interface
 
-- **Estado:** aceite (2026-12-31); T1 a T4 feitas, T5 em PR
+- **Estado:** aceite (2026-12-31); T1 a T7 feitas, T8 em PR
 - **Data:** 2026-12-31
 - **Decisor:** responsável do projecto
 - **Relacionado:** ADR-0011 (os textos da página em catálogos), `docs/areas/ui-shell.md` («Textos por chave»),
@@ -56,6 +56,9 @@ A regra: **o que se diz no momento traduz-se no Rust; o que fica gravado guarda-
    *Na T5:* o que falta a uma issue para Ready é um `Lack` (código, o que está em causa e a frase). A página, o planeador e o
    `project.start` decidem pelo código. O que a validação do `/backlog` e do `/spec` diz ao modelo para se corrigir fica em inglês,
    e o motivo de uma linha da auditoria também, como o resto da linha: é um registo, não uma frase para o ecrã.
+   *Na T6:* o mesmo vale para o que uma revisão ou o registo da autonomia guardam (a página diz o código deles na língua certa e
+   mostra o pormenor como foi gravado) e para quem agiu («Co-Dev (autonomy)»). Saber que um servidor MCP pede início de sessão
+   deixou de depender da frase do erro. O que só o agente da conta lê (as recusas do ACP, a nota sobre a shell dele) fica em inglês.
 
 ### Porque não código e parâmetros em tudo
 
@@ -74,10 +77,20 @@ o fluxo em inglês e não encontra português.
 | T2 | O `tutor-text`, a língua dada pela página, e a primeira área: as razões das permissões (`permissions/`, `hunk_gate.rs`), com o fim do `reviewReason` | **feita** (#705) |
 | T3 | Os avisos e os erros da sessão e do turno (`codev_agent*`, `agent.rs`, `checkpoint.rs`), com os do provedor e do ficheiro da sessão | **feita** (#708) |
 | T4 | A actividade do Project em código e parâmetros, os relatórios a lerem o código, e as recusas das regras do fluxo (WIP, um passo, DoR, DoD, teste primeiro, capacidade), que são as mesmas frases | **feita** (#712) |
-| T5 | Os outros erros do Project (`tutor-board`, `board*.rs`, os testes de uma issue), o que falta para Ready em código (`project/lack.rs`), as recusas por papel (`roles.rs`) e as regras do arquitecto (`conformance.rs`, `arch_rules.rs`) | em PR |
-| T6 | Worktrees, autonomia, revisão, MCP, hooks e agentes da conta | por fazer |
-| T7 | Git, correr, testes, cursos, LSP e PairCode | por fazer |
-| T8 | Uma porta no `arch:check`: um literal português novo no Rust fora dos catálogos e da lista do modelo reprova; a lista só encolhe | por fazer |
+| T5 | Os outros erros do Project (`tutor-board`, `board*.rs`, os testes de uma issue), o que falta para Ready em código (`project/lack.rs`), as recusas por papel (`roles.rs`) e as regras do arquitecto (`conformance.rs`, `arch_rules.rs`) | **feita** (#715) |
+| T6 | Worktrees (com as regras em `gitwork/codev.rs`, `setup.rs` e `resources.rs`), autonomia, revisão, pull request, análise de segurança, MCP, plugins, hooks, agentes da conta e agendados | **feita** (#716) |
+| T7 | O que estava em português no git, em correr e medir código, nos cursos (com a língua dada ao avaliador no contentor), nas dicas, nos servidores de linguagem, no PairCode e na porta guiada; o git, a integração, o push e o `gh` também em português | **feita** (#719) |
+| T8 | Uma porta no `arch:check`: um literal português novo no Rust fora dos catálogos e da lista do modelo reprova; a lista só encolhe | em PR |
+
+*Na T7:* o avaliador dos cursos corre num contentor e recebe a língua em `DXTUTOR_LANG`; as imagens já publicadas ignoram-na e
+continuam a dar o resumo em português até levarem um avaliador novo. A dica do tutor é texto para o ecrã, por isso o pedido ao modelo
+diz a língua da resposta. O código `published:` fica antes dos dois pontos, porque a página decide por ele. O que só existia em
+inglês noutras áreas (o RUN, a preparação dos cursos, o registo dos servidores de linguagem, o Ops) continua em inglês nas duas línguas.
+
+*Na T8:* a porta é o A13 do `arch:check` (`scripts/rust-pt.sh`, em `awk`, sem compilar). Um texto é português com um acento, ou
+quando tem mais palavras portuguesas do que inglesas: o inventário da T1 não via frases como «foi terminado». A lista
+(`scripts/rust-pt-allow.txt`) separa os ficheiros que só falam com o modelo, sem número, dos outros, com o número exacto. Os
+limites: uma palavra só, sem acentos, não se apanha; nos ficheiros sem número, um texto novo para a pessoa passa.
 
 ## Âmbito
 

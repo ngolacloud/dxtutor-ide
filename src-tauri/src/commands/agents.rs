@@ -15,7 +15,7 @@ use tutor_eval::gitwork::codev::{self, Removal, WorktreeInfo, WorktreePlan};
 /// As worktrees dos agentes externos, à parte das do Co-Dev.
 pub fn base(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(crate::local_data_dir(app)
-        .map_err(|e| format!("sem directório de dados: {e}"))?
+        .map_err(|e| crate::board::text::no_data_folder(&e))?
         .join("agent-worktrees"))
 }
 
@@ -24,7 +24,7 @@ async fn blocking<T: Send + 'static>(
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f)
         .await
-        .map_err(|e| format!("agent task failed: {e}"))?
+        .map_err(|e| crate::agents::text::task_failed(&e))?
 }
 
 /// As CLIs de agentes do catálogo e onde estão no PATH da shell de login. SÓ LEITURA.
@@ -62,22 +62,20 @@ pub async fn agents_spawn(
     let (program, args) = match login {
         None => (
             agents::find_on(&agents::search_path(), s.program)
-                .ok_or_else(|| format!("{} is not installed: {}", s.label, s.install))?,
+                .ok_or_else(|| crate::agents::text::not_installed(s.label, s.install))?,
             vec![],
         ),
         Some(approved) => {
             let (program, args, shown) = agents::login_command(&agent, &agents::search_path())?;
             if shown != approved.trim() {
-                return Err(format!(
-                    "the command changed since it was approved: {shown}"
-                ));
+                return Err(crate::agents::text::command_changed(&shown));
             }
             (program, args)
         }
     };
     let dir = Path::new(cwd.trim());
     if !dir.is_absolute() || !dir.is_dir() {
-        return Err(format!("not a folder: {cwd}"));
+        return Err(crate::agents::text::not_a_folder(&cwd));
     }
     crate::pty::spawn_agent(
         app, state, id, rows, cols, &program, &args, s.label, dir, on_data,
@@ -274,9 +272,7 @@ pub async fn agents_acp_start(
     blocking(move || {
         let (_, _, shown) = crate::acp_host::command_line(&agent, &agents::search_path())?;
         if shown != command.trim() {
-            return Err(format!(
-                "the command changed since it was approved: {shown}"
-            ));
+            return Err(crate::agents::text::command_changed(&shown));
         }
         let resume = resume
             .map(|id| crate::acp_sessions::find(&id, &agent, Path::new(root.trim())))

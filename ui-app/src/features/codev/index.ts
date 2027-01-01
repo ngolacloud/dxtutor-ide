@@ -37,6 +37,7 @@ import type { VView } from "./domain/hunk-overlay";
 import { makeHarness } from "./application/harness";
 import { makeHarnessView } from "./ui/harness-view";
 import { makeAgentMapStore } from "./application/agent-map";
+import { resumedIssue } from "./domain/agent-map";
 import { agentMapGateway } from "./infrastructure/agent-map-gateway";
 import { makeAgentMapView } from "./ui/agent-map-view";
 import { composerAsk, refreshComposer, setAgentCount } from "./ui/composer";
@@ -720,6 +721,13 @@ export const codevSessions = makeCodevSessions({
     const chat = makeAgentChat({
       copy,
       confirm: (m) => bridge.confirm(m),
+      // ADR-0022 W1: the backend took the saved session's issue back; the strip and the worktree follow it
+      resumed: async (s) => {
+        const at = resumedIssue(await agentMapGateway.live(), s);
+        const worktree = at?.worktree ? await worktrees.ofSession(s).catch(() => null) : null;
+        ctx.resumed({ project: at?.project ?? null, worktree });
+        return at;
+      },
       gateway: {
         ...codevGateway,
         start: async (o) => {
@@ -1056,6 +1064,8 @@ export const codevEngine = {
   agentInvestigate: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.investigate(q) : null),
   /** `/pricing <context>` (A2, toolset 23): a pricing session. `null` without the agent v2. */
   agentPricing: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.pricing(q) : null),
+  /** `/workflow <request>` (ADR-0022): a conversation that draws the workflows. `null` without the agent v2. */
+  agentWorkflow: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.workflow(q) : null),
   /** ADR-0017: a `/comando` sem pasta aberta → o Co-Dev cria a pasta do projecto e volta a correr o comando. */
   autoProject: autoProjectCommand,
   /** ADR-0017: the first half of the chat path with no folder open (decide, make, open) — the self-test proves it in

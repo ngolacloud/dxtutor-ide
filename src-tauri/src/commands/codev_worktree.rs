@@ -13,14 +13,14 @@ use crate::codev_worktree as uc;
 /// A pasta das worktrees do Co-Dev (criada quando preciso).
 pub fn base(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(crate::local_data_dir(app)
-        .map_err(|e| format!("sem directório de dados: {e}"))?
+        .map_err(|e| crate::board::text::no_data_folder(&e))?
         .join("worktrees"))
 }
 
 /// O ficheiro da pessoa com o que cada worktree nova de um repositório recebe (`worktree_setup`).
 pub fn setup_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(crate::worktree_setup::file(
-        &crate::config_dir(app).map_err(|e| format!("sem directório de configuração: {e}"))?,
+        &crate::config_dir(app).map_err(|e| crate::codev_review::text::no_config_folder(&e))?,
     ))
 }
 
@@ -62,7 +62,7 @@ async fn blocking<T: Send + 'static>(
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f)
         .await
-        .map_err(|e| format!("worktree task failed: {e}"))?
+        .map_err(|e| crate::codev_review::text::wt_task_failed(&e))?
 }
 
 /// O que começar uma sessão Co-Dev na issue `key` faz ao repositório: nada (a worktree existe, ou a

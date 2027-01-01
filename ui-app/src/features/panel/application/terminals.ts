@@ -17,8 +17,13 @@ import type { OutputLog } from "./output";
 export const TASKS_CHANNEL = "Tasks";
 const HISTORY_CAP = 200;
 
+/** De quanto em quanto se diz ao backend o que já foi desenhado: menos do que a folga dele (`FLOW_LOW` no `pty.rs`), e não a
+ *  cada pedaço, que é um pedido por mensagem. */
+const ACK_EVERY = 32 * 1024;
+
 export interface TerminalSink {
-  data(id: string, data: string): void;
+  /** `drawn`: chama-se quando o xterm acabou de tratar estes dados. */
+  data(id: string, data: string, drawn: () => void): void;
   exited(meta: TerminalMeta, code: number): void;
 }
 
@@ -60,6 +65,11 @@ export function makeTerminals(deps: { pty: PtyPort; workspace: WorkspacePort; ou
   const waiters = new Map<string, (code: number) => void>();
   const taps = new Map<string, (data: string) => void>();
   const closing = new Set<string>();
+  /** os que têm integração de shell: a pasta é a que ela diz, com os nomes da pessoa (o sistema diz `/private/tmp` por `/tmp`) */
+  const tellsCwd = new Set<string>();
+  const undeclared = new Map<string, number>();
+  /** a medida pedida enquanto a shell arrancava (ainda não havia a quem a dar) */
+  const starting = new Map<string, { rows: number; cols: number }>();
   const lastCommand = new Map<string, string>();
   const history: CommandRecord[] = [];
   const subs = new Set<() => void>();
@@ -77,13 +87,20 @@ export function makeTerminals(deps: { pty: PtyPort; workspace: WorkspacePort; ou
     pending.delete(id);
     closing.delete(id);
     taps.delete(id);
+    undeclared.delete(id);
+    tellsCwd.delete(id);
     if (active === id) active = (list[i] ?? list[i - 1] ?? null)?.id ?? null;
     emit();
   }
 
   void pty.onData((id, data) => {
     if (!get(id)) return;
-    sink.data(id, data);
+    sink.data(id, data, () => {
+      const n = (undeclared.get(id) ?? 0) + data.length;
+      if (!get(id)) return;
+      undeclared.set(id, n < ACK_EVERY ? n : 0);
+      if (n >= ACK_EVERY) void pty.ack(id, n).catch(() => {});
+    });
     const tap = taps.get(id);
     if (tap) try { tap(data); } catch { /* quem lê não pára o terminal */ }
   });
@@ -142,12 +159,17 @@ export function makeTerminals(deps: { pty: PtyPort; workspace: WorkspacePort; ou
       const p = pending.get(id);
       if (!p) return;
       pending.delete(id);
+      starting.set(id, { rows, cols });
       try {
         await pty.spawn({ id, rows, cols, cwd: p.cwd, shell: p.shell, command: p.command, env: p.env, ...(p.vault ? { vault: p.vault } : {}) });
+        const now = starting.get(id)!;
+        starting.delete(id);
+        if (now.rows !== rows || now.cols !== cols) this.resize(id, now.rows, now.cols);
         void this.refreshInfo(id); // a shell real (o «default» resolvido pelo backend)
       } catch (e) {
+        starting.delete(id);
         const t = get(id);
-        sink.data(id, `\x1b[31m${String(e)}\x1b[0m\r\n`);
+        sink.data(id, `\x1b[31m${String(e)}\x1b[0m\r\n`, () => {});
         if (t) {
           t.exited = -1;
           waiters.get(id)?.(-1);
@@ -211,12 +233,14 @@ export function makeTerminals(deps: { pty: PtyPort; workspace: WorkspacePort; ou
     },
     resize(id, rows, cols) {
       const t = get(id);
-      if (t && t.exited === null && !pending.has(id)) void pty.resize(id, rows, cols).catch(() => {});
+      if (starting.has(id)) starting.set(id, { rows, cols });
+      else if (t && t.exited === null && !pending.has(id)) void pty.resize(id, rows, cols).catch(() => {});
     },
     shellEvent(id, ev, out) {
       const t = get(id);
       if (!t) return;
       if (ev.kind === "cwd") {
+        tellsCwd.add(id);
         if (t.cwd !== ev.path) {
           t.cwd = ev.path;
           emit();
@@ -241,10 +265,11 @@ export function makeTerminals(deps: { pty: PtyPort; workspace: WorkspacePort; ou
       try {
         const i = await pty.info(id);
         const shell = t.kind === "shell" ? i.shell : t.shell;
-        if (i.process !== t.process || (i.cwd && i.cwd !== t.cwd && t.kind === "shell") || shell !== t.shell) {
+        const cwd = t.kind === "shell" && i.cwd && !tellsCwd.has(id) ? i.cwd : t.cwd;
+        if (i.process !== t.process || cwd !== t.cwd || shell !== t.shell) {
           t.process = i.process;
           t.shell = shell;
-          if (i.cwd && t.kind === "shell") t.cwd = i.cwd;
+          t.cwd = cwd;
           emit();
         }
       } catch {

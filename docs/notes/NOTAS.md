@@ -6,8 +6,8 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 ## Índice
 
-- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 27 acções
-- [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 8 acções
+- [Co-Dev: o assistente escreve no editor e mostra quem está a trabalhar](#co-dev-o-assistente-escreve-no-editor-e-mostra-quem-esta-a-trabalhar) — 28 acções
+- [Rever e integrar (a porta de integração do Multi Co-Dev)](#rever-e-integrar-a-porta-de-integracao-do-multi-co-dev) — 9 acções
 - [Explain · Code review · Under the hood](#explain-code-review-under-the-hood) — 10 acções
 - [Quadro (backlog, sprints e kanban)](#quadro-backlog-sprints-e-kanban) — 3 acções
 - [Project](#project) — 21 acções
@@ -24,6 +24,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [RUN: correr o projecto como ele diz que corre](#run-correr-o-projecto-como-ele-diz-que-corre) — 5 acções
 - [A barra de título: minimizar, maximizar, fechar, arrastar e redimensionar](#a-barra-de-titulo-minimizar-maximizar-fechar-arrastar-e-redimensionar) — 2 acções
 - [Personalizar o layout: o que a moldura mostra e onde fica cada parte](#personalizar-o-layout-o-que-a-moldura-mostra-e-onde-fica-cada-parte) — 4 acções
+- [Terminal e painel inferior](#terminal-e-painel-inferior) — 3 acções
 - [Botão direito numa pasta do explorador: o fluxo do projecto à mão](#botao-direito-numa-pasta-do-explorador-o-fluxo-do-projecto-a-mao) — 2 acções
 - [Agentes externos: outras CLIs de código ao lado do Co-Dev](#agentes-externos-outras-clis-de-codigo-ao-lado-do-co-dev) — 5 acções
 - [Sessões: projectos, worktrees, conversas do Co-Dev e agentes num só sítio](#sessoes-projectos-worktrees-conversas-do-co-dev-e-agentes-num-so-sitio) — 2 acções
@@ -33,7 +34,10 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 - [Worktrees prontas a usar: o que cada worktree nova recebe](#worktrees-prontas-a-usar-o-que-cada-worktree-nova-recebe) — 3 acções
 - [A caixa «Precisa de ti»](#a-caixa-precisa-de-ti) — 2 acções
 - [Agentes agendados: o Co-Dev a trabalhar sozinho, a horas certas](#agentes-agendados-o-co-dev-a-trabalhar-sozinho-a-horas-certas) — 3 acções
+- [Workflow dos agentes: a ordem em que os agentes trabalham no projecto, desenhada a partir de um pedido](#workflow-dos-agentes-a-ordem-em-que-os-agentes-trabalham-no-projecto-desenhada-a-partir-de-um-pedido) — 2 acções
+- [Agentes: custo e qualidade: o que cada agente e modelo gastou, e quanto do trabalho dele teve de ser refeito](#agentes-custo-e-qualidade-o-que-cada-agente-e-modelo-gastou-e-quanto-do-trabalho-dele-teve-de-ser-refeito) — 1 acção
 - [Paleta de salto: ir de uma vez para uma conversa, um agente, um separador, uma worktree ou um projecto](#paleta-de-salto-ir-de-uma-vez-para-uma-conversa-um-agente-um-separador-uma-worktree-ou-um-projecto) — 1 acção
+- [Ajuda: a documentação e os atalhos dentro da app](#ajuda-a-documentacao-e-os-atalhos-dentro-da-app) — 3 acções
 - [Run and Debug: ver e mudar os valores com o programa parado](#run-and-debug-ver-e-mudar-os-valores-com-o-programa-parado) — 4 acções
 
 ---
@@ -42,7 +46,7 @@ Notas de trabalho, acção a acção: o que faz, como usar, o fluxo por dentro, 
 
 Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o ficheiro, escreve só as linhas que mudam, no sítio delas (as antigas riscadas, as novas a aparecer), e no fim aceitas ou rejeitas cada bloco com as diferenças à vista. Nada fica no ficheiro sem o teu «Aceitar».
 
-<sub>Código: `ui-app/src/features/codev/application/codev-sessions.ts`, `ui-app/src/features/codev/ui/session-view.ts`, `ui-app/src/features/codev/ui/codevs-view.ts`, `ui-app/src/features/codev/domain/scope-overlap.ts`, `ui-app/src/features/codev/domain/agent-map.ts`, `ui-app/src/features/codev/application/agent-map.ts`, `ui-app/src/features/codev/ui/agent-map-view.ts`, `ui-app/src/features/codev/application/hunk-review.ts`, `ui-app/src/features/codev/application/local-proposals.ts`, `ui-app/src/features/codev/domain/proposal.ts`, `crates/tutor-agent/src/hunks.rs`, `ui-app/src/features/codev/domain/backlog.ts`, `ui-app/src/features/codev/ui/backlog-view.ts`, `src-tauri/src/backlog.rs`, `crates/tutor-board/src/project/backlog.rs`, `ui-app/src/platform/desktop/gateway.ts`, `crates/tutor-llm/src/gateway.rs`, `crates/tutor-board/src/project/spec.rs`, `crates/tutor-board/src/project/reverse.rs`, `src-tauri/src/ide_tool.rs`, `src-tauri/src/debug_tool.rs`, `crates/tutor-eval/src/dapprobe.rs`, `ui-app/src/features/codev/domain/debug.ts`, `src-tauri/src/pricing_tool.rs`, `crates/tutor-board/src/project/pricing.rs`, `ui-app/src/features/codev/domain/pricing-command.ts`, `ui-app/src/features/codev/domain/turn-diff.ts`, `ui-app/src/features/codev/ui/turn-diff-panel.ts`, `crates/tutor-agent/src/checkpoint.rs`, `ui-app/src/features/comments/domain/diff-comment.ts`, `ui-app/src/features/comments/application/diff-comments.ts`, `ui-app/src/features/comments/ui/diff-hooks.ts`, `ui-app/src/features/comments/ui/diff-view.ts`, `ui-app/src/app/drag.ts`, `ui-app/src/features/codev/ui/composer.ts`, `ui-app/src/features/codev/domain/engine-reason.ts`, `ui-app/src/features/codev/domain/auto-project.ts`, `ui-app/src/features/codev/application/auto-project.ts`, `src-tauri/src/codev_project.rs` · revisto em 2026-12-20</sub>
+<sub>Código: `ui-app/src/features/codev/application/codev-sessions.ts`, `ui-app/src/features/codev/ui/session-view.ts`, `ui-app/src/features/codev/ui/codevs-view.ts`, `ui-app/src/features/codev/domain/scope-overlap.ts`, `ui-app/src/features/codev/domain/agent-map.ts`, `ui-app/src/features/codev/application/agent-map.ts`, `ui-app/src/features/codev/ui/agent-map-view.ts`, `ui-app/src/features/codev/application/hunk-review.ts`, `ui-app/src/features/codev/application/local-proposals.ts`, `ui-app/src/features/codev/domain/proposal.ts`, `crates/tutor-agent/src/hunks.rs`, `ui-app/src/features/codev/domain/backlog.ts`, `ui-app/src/features/codev/ui/backlog-view.ts`, `src-tauri/src/backlog.rs`, `crates/tutor-board/src/project/backlog.rs`, `ui-app/src/platform/desktop/gateway.ts`, `crates/tutor-llm/src/gateway.rs`, `crates/tutor-board/src/project/spec.rs`, `crates/tutor-board/src/project/reverse.rs`, `src-tauri/src/ide_tool.rs`, `src-tauri/src/debug_tool.rs`, `crates/tutor-eval/src/dapprobe.rs`, `ui-app/src/features/codev/domain/debug.ts`, `src-tauri/src/pricing_tool.rs`, `crates/tutor-board/src/project/pricing.rs`, `ui-app/src/features/codev/domain/pricing-command.ts`, `ui-app/src/features/codev/domain/turn-diff.ts`, `ui-app/src/features/codev/ui/turn-diff-panel.ts`, `crates/tutor-agent/src/checkpoint.rs`, `ui-app/src/features/comments/domain/diff-comment.ts`, `ui-app/src/features/comments/application/diff-comments.ts`, `ui-app/src/features/comments/ui/diff-hooks.ts`, `ui-app/src/features/comments/ui/diff-view.ts`, `ui-app/src/app/drag.ts`, `ui-app/src/features/codev/ui/composer.ts`, `ui-app/src/features/codev/domain/engine-reason.ts`, `ui-app/src/features/codev/domain/auto-project.ts`, `ui-app/src/features/codev/application/auto-project.ts`, `src-tauri/src/codev_project.rs` · revisto em 2026-12-31</sub>
 
 | Acção | Onde |
 |---|---|
@@ -57,6 +61,7 @@ Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o fich
 | [Vários Co-Devs ao mesmo tempo (a faixa «Co-Devs»)](#varios-co-devs-ao-mesmo-tempo-a-faixa-co-devs) | Project › painel da issue › «Work on it with Co-Dev» · chat do Co-Dev › faixa «Co-Devs» por cima da conversa · mapa de agentes › detalhe de uma sessão › «Ver no chat» |
 | [Uma worktree por Co-Dev e os ficheiros reservados](#uma-worktree-por-co-dev-e-os-ficheiros-reservados) | Project › painel da issue › «Work on it with Co-Dev» (com outro Co-Dev aberto) · chat do Co-Dev › faixa «Co-Devs» › ☰ «Ficheiros», ✓ «Commit», ⌫ «Limpar» · chat do Co-Dev › barra da revisão de hunks (o ramo, «Ver no editor») |
 | [Definições](#definicoes) | roda dentada da barra de actividade · Ctrl+, · menu Help › Keyboard Shortcuts (abre nos Atalhos) |
+| [Custo e desempenho do Co-Dev](#custo-e-desempenho-do-co-dev) | Definições › Custo e desempenho · separador «Agentes: custo e qualidade» › «Definições de custo e desempenho» |
 | [Usar o gateway de IA da organização](#usar-o-gateway-de-ia-da-organizacao) | Definições › Modelos › «Gateway de IA da organização» e o cartão «Gateway» · chat do Co-Dev › lista de modelos (com o Gateway activo, as rotas) |
 | [Análise de integridade das skills, comandos, hooks e MCP do projecto](#analise-de-integridade-das-skills-comandos-hooks-e-mcp-do-projecto) | separador «Co-Dev run» › «MCP and hooks» › «Análise de integridade» · chat do Co-Dev › «/comandos» (diz o que está retido e o que tem achados) |
 | [Servidores MCP remotos: entrar com OAuth e rever ferramentas que mudaram](#servidores-mcp-remotos-entrar-com-oauth-e-rever-ferramentas-que-mudaram) | separador «Co-Dev run» › «MCP and hooks» (as linhas de cada servidor remoto ou com ferramentas à espera) · chat do Co-Dev › «/comandos» (diz quais precisam de atenção) |
@@ -427,6 +432,35 @@ Uma categoria de cada vez: Geral (língua e tema), Modelos (os serviços que res
 
 <sub>Cobre: `codev:set-cat`, `codev:set-find`, `codev:set-prov-open`</sub>
 
+### Custo e desempenho do Co-Dev
+
+**Onde:** Definições › Custo e desempenho · separador «Agentes: custo e qualidade» › «Definições de custo e desempenho»
+
+Os parâmetros que mudam o que o Co-Dev gasta e quanto trabalha: três perfis (Económico, Equilibrado, Rigoroso) e cada valor à parte. Valem para as conversas novas do Co-Dev.
+
+**Como usar**
+
+1. Escolhe um perfil; ou muda só um valor, e o perfil passa a «À medida».
+2. Esforço: quanto o modelo pensa antes de agir. Baixa-o em tarefas simples.
+3. Limite por volta: o Co-Dev pára antes de uma volta custar mais do que isso.
+4. Saída das ferramentas e resumo da conversa: quanto volta a ir em cada pedido ao modelo.
+
+**Fluxo (por dentro)**
+
+1. O que escolhes vai com a conversa quando ela começa (`Tuning`) e fica gravado com ela: retomá-la mantém os mesmos valores. O que não escolhes fica com o valor de origem.
+2. O limite por volta conta também os sub-agentes, e só funciona com um modelo de preço conhecido.
+
+**Dicas**
+
+- Muda um valor de cada vez e vê o efeito em «Agentes: custo e qualidade».
+- Cortar a saída das ferramentas quase sempre poupa, mas o agente pode ter de pedir a parte cortada, e essa volta sai mais cara.
+
+**Limites**
+
+- Um agente da tua conta (Claude Code, Codex…) não usa estes valores: tem o seu modelo e o seu esforço, em Definições › Agentes.
+
+<sub>Cobre: `codev:set-cost-preset`, `codev:set-effort`, `codev:set-light`, `codev:set-tuning`, `codev:open-costs`</sub>
+
 ### Usar o gateway de IA da organização
 
 **Onde:** Definições › Modelos › «Gateway de IA da organização» e o cartão «Gateway» · chat do Co-Dev › lista de modelos (com o Gateway activo, as rotas)
@@ -784,6 +818,7 @@ Com o interruptor ligado, uma conversa do Co-Dev pode correr num agente instalad
 **Dicas**
 
 - A conversa num agente da conta aparece na faixa dos Co-Devs, nas «Sessions» e na caixa «Precisa de ti» como as outras.
+- «/retomar» devolve a conversa à issue em que estava: o que aceitares e o fim da issue contam para ela. Se a issue já não está no Project, a conversa continua sem issue e diz-to.
 - «/retomar» mostra também as conversas com os agentes da conta desta pasta, com o nome do agente. A conversa fica guardada no programa dele; as de uma issue recomeçam pelo Project.
 - O /backlog, o /project, o /debug, o /pricing e os pedidos de arquitectura correm neste agente, sem chave de API: as propostas aparecem na conversa ou no Studio, e o /debug usa o depurador do IDE à tua vista. Lançar um programa no depurador pergunta-te sempre.
 - Com o «/plano» o agente só investiga: o dxtutor recusa cada edição e, no fim, pergunta-te com «Aprovar plano» e «Continuar a planear». Só depois de aprovares é que ele começa. Até lá, um comando que possa mudar alguma coisa é recusado e dito na conversa; os que só lêem continuam a perguntar-te.
@@ -930,15 +965,16 @@ Escolhe o agente da tua conta que faz a revisão independente antes de integrar 
 
 ## Rever e integrar (a porta de integração do Multi Co-Dev)
 
-O trabalho de um Co-Dev só entra no ramo por omissão quando três condições valem ao mesmo tempo, para o código tal como está agora: as verificações obrigatórias do projecto passaram exactamente na árvore que ia entrar, o revisor Co-Dev confirmou cada critério de aceitação com evidência, e o responsável registou a aprovação funcional para os critérios actuais. O painel mostra as três com a sua evidência e só deixa integrar quando todas valem — e quem decide é o backend, outra vez, no momento do clique.
+O trabalho de um Co-Dev só entra no ramo por omissão quando três condições valem ao mesmo tempo, para o código tal como está agora: as verificações obrigatórias do projecto passaram exactamente na árvore que ia entrar, o revisor Co-Dev confirmou cada critério de aceitação com evidência (ou, com o revisor desligado, uma pessoa reviu a alteração), e o responsável registou a aprovação funcional para os critérios actuais. O painel mostra as três com a sua evidência e só deixa integrar quando todas valem — e quem decide é o backend, outra vez, no momento do clique.
 
-<sub>Código: `ui-app/src/features/integration/`, `src-tauri/src/codev_review.rs`, `src-tauri/src/commands/codev_review.rs`, `crates/tutor-board/src/project/integration.rs`, `crates/tutor-eval/src/gitwork/integrate.rs`, `crates/tutor-eval/src/secscan.rs`, `src-tauri/src/codev_autonomy.rs`, `src-tauri/src/codev_pr.rs`, `src-tauri/src/commands/codev_autonomy.rs`, `crates/tutor-board/src/project/autonomy.rs`, `crates/tutor-eval/src/gitwork/publish.rs` · revisto em 2026-12-31</sub>
+<sub>Código: `ui-app/src/features/integration/`, `src-tauri/src/codev_review.rs`, `src-tauri/src/commands/codev_review.rs`, `crates/tutor-board/src/project/integration.rs`, `crates/tutor-board/src/project/reviewer.rs`, `crates/tutor-eval/src/gitwork/integrate.rs`, `crates/tutor-eval/src/secscan.rs`, `src-tauri/src/codev_autonomy.rs`, `src-tauri/src/codev_pr.rs`, `src-tauri/src/commands/codev_autonomy.rs`, `crates/tutor-board/src/project/autonomy.rs`, `crates/tutor-eval/src/gitwork/publish.rs` · revisto em 2026-12-31</sub>
 
 | Acção | Onde |
 |---|---|
 | [Abrir o painel «Rever e integrar»](#abrir-o-painel-rever-e-integrar) | Faixa «Co-Devs» › botão ⇥ de uma issue com ramo · Project › painel da issue › secção «Integration» › «Review & integrate…» |
 | [Pedir revisão](#pedir-revisao) | Painel «Rever e integrar» › «Request review» |
 | [Devolver os achados ao Co-Dev, ou abrir issues para eles](#devolver-os-achados-ao-co-dev-ou-abrir-issues-para-eles) | Painel «Rever e integrar» › condição 2 › «Return to the Co-Dev» e «Open N issue(s)» |
+| [Desligar o revisor e rever no lugar dele](#desligar-o-revisor-e-rever-no-lugar-dele) | Painel «Rever e integrar» › condição 2 › «Turn off…», «Approve the change…» e «Do not approve…» |
 | [Ler a análise de segurança e aceitar um risco](#ler-a-analise-de-seguranca-e-aceitar-um-risco) | Painel «Rever e integrar» › condição 1 › «Security analysis of the change» |
 | [Integrar](#integrar) | Painel «Rever e integrar» › «Integrate» |
 | [Abrir um pull request (em vez do merge local)](#abrir-um-pull-request-em-vez-do-merge-local) | Painel «Rever e integrar» › secção «Autonomy and pull request» › «Open a pull request» |
@@ -1031,6 +1067,39 @@ Dá destino ao que o revisor encontrou. Os achados graves voltam ao Co-Dev da is
 - Dois achados do mesmo tipo no mesmo ficheiro, ditos quase com as mesmas palavras, contam como um.
 
 <sub>Cobre: `integration:return`, `integration:issues`</sub>
+
+### Desligar o revisor e rever no lugar dele
+
+**Onde:** Painel «Rever e integrar» › condição 2 › «Turn off…», «Approve the change…» e «Do not approve…»
+
+Liga ou desliga o revisor Co-Dev, no projecto inteiro ou só na sprint da issue. Desligado, nenhum modelo revê: depois das verificações, uma pessoa lê a alteração e aprova-a, ou diz o que está mal, e o nome dela fica na porta. A porta nunca fica sem revisão.
+
+**Como usar**
+
+1. Clica «Turn off…» na linha do projecto ou na da sprint e escreve o motivo. O painel passa a dizer quem o desligou, quando e porquê.
+2. Pede a revisão: correm as verificações, as regras e a análise de segurança, e a condição 2 fica à espera de uma pessoa.
+3. Lê a alteração com o `git diff` que o painel mostra, à luz dos critérios listados por baixo.
+4. Clica «Approve the change…», ou «Do not approve…» com o que está mal. Podes mudar de ideias até a alteração ser integrada.
+5. Para o ligar outra vez, clica «Turn on». Na sprint, «As the project» volta a seguir a escolha do projecto.
+
+**Fluxo (por dentro)**
+
+1. `codev_reviewer_set` grava a escolha (`reviewer_switch`, migração 29) e regista `review.reviewer` no registo de auditoria antes e com o resultado. A escolha da sprint ganha à do projecto.
+2. `codev_review_person` pergunta primeiro a porta: só aceita a revisão mais recente, com as verificações a valer para as pontas e os critérios de agora. Grava quem, quando e a nota (`integration_reviews.person`) e regista `review.person`.
+3. Com a autonomia delegada, ela pára e espera por essa pessoa; aprovada a alteração, segue pela porta.
+
+**Dicas**
+
+- O pull request diz que foi uma pessoa a rever, e quem, em vez do revisor.
+
+**Limites**
+
+- Com pessoas no `team.json`, só um Product Owner ou um Tech Lead liga e desliga o revisor, e quem revê é um Developer, Tech Lead ou Arquitecto que não seja o responsável da issue. Sem pessoas, é quem está ao teclado.
+- Uma revisão só conta para o modo em que foi pedida: ligar ou desligar o revisor depois obriga a pedi-la outra vez.
+- A escolha fica nesta máquina: não vai no ficheiro do Project partilhado.
+- «Do not approve…» não devolve a issue ao Co-Dev: corrige-a no ramo e pede outra revisão.
+
+<sub>Cobre: `integration:reviewer`, `integration:person-approve`, `integration:person-refuse`</sub>
 
 ### Ler a análise de segurança e aceitar um risco
 
@@ -1541,7 +1610,7 @@ Cria as issues dos componentes planeados no Studio (o ADR, um serviço, aplicaç
 
 O Project guarda o trabalho da pasta aberta (issues, sprints, releases, relatórios) na base SQLite da app desktop. O método do quadro (Kanban, Scrum, XP, Scrum + XP) muda as regras, e o Co-Dev segue-as. Na vista «Planning», cada sprint diz quantos Co-Devs a trabalham ao mesmo tempo e mostra o plano paralelo: que issue cada Co-Dev faz, por que ordem, e porque é que nenhum par mexe nos mesmos ficheiros ao mesmo tempo. Guarda também os dados da porta de integração: as verificações obrigatórias do projecto e a aprovação funcional de cada issue. Na vista «Spec», a especificação da pasta (`docs/spec`, `docs/adr`) com os problemas que as regras encontram e as issues que implementam cada requisito; no painel da issue, os requisitos que ela implementa. Na vista «Reports», os gráficos da sprint lêem o âmbito e as estimativas como eram em cada dia, e o painel «Insights» diz ao gestor o que o histórico mostra: se a sprint acaba, o que mudou desde o início, quanto do compromisso se cumpre, o que está parado ou bloqueado, quanto custa e quanto se refaz.
 
-<sub>Código: `crates/tutor-board/src/project/methods.rs`, `crates/tutor-board/src/project/mod.rs (move_check, capacity_rule, tdd_gap)`, `crates/tutor-agent/src/issue_prompt.rs (methodology_block)`, `src-tauri/src/codev_agent.rs (start_work, tdd_observe)`, `crates/tutor-board/src/project/plan.rs`, `src-tauri/src/board.rs (project_sprint_plan, project_method_preview, project_reports, project_spec)`, `crates/tutor-board/src/project/spec.rs (view)`, `ui-app/src/features/project/domain/spec.ts`, `ui-app/src/features/project/ui/spec-view.ts`, `crates/tutor-board/src/project/reports.rs`, `crates/tutor-board/src/project/insights.rs`, `ui-app/src/features/project/domain/plan.ts`, `ui-app/src/features/project/ui/plan-view.ts`, `ui-app/src/features/project/ui/reports-view.ts`, `ui-app/src/features/project/domain/gate.ts`, `ui-app/src/features/project/domain/criteria.ts`, `ui-app/src/features/project/ui/issue-view.ts`, `src-tauri/src/roles.rs (functional_check)` · revisto em 2026-12-22</sub>
+<sub>Código: `crates/tutor-board/src/project/methods.rs`, `crates/tutor-board/src/project/mod.rs (move_check, capacity_rule, tdd_gap)`, `crates/tutor-agent/src/issue_prompt.rs (methodology_block)`, `src-tauri/src/codev_agent.rs (start_work, tdd_observe)`, `crates/tutor-board/src/project/plan.rs`, `src-tauri/src/board.rs (project_sprint_plan, project_method_preview, project_reports, project_spec)`, `crates/tutor-board/src/project/spec.rs (view)`, `ui-app/src/features/project/domain/spec.ts`, `ui-app/src/features/project/ui/spec-view.ts`, `crates/tutor-board/src/project/reports.rs`, `crates/tutor-board/src/project/insights.rs`, `ui-app/src/features/project/domain/plan.ts`, `ui-app/src/features/project/ui/plan-view.ts`, `ui-app/src/features/project/ui/reports-view.ts`, `ui-app/src/features/project/domain/gate.ts`, `ui-app/src/features/project/domain/criteria.ts`, `ui-app/src/features/project/ui/issue-view.ts`, `src-tauri/src/roles.rs (functional_check)` · revisto em 2026-12-31</sub>
 
 | Acção | Onde |
 |---|---|
@@ -1571,7 +1640,7 @@ O Project guarda o trabalho da pasta aberta (issues, sprints, releases, relatór
 
 **Onde:** Project › clicar num cartão ou numa linha
 
-O painel abre ao lado do quadro, que continua utilizável: sem espaço para as cinco colunas, elas passam a uma lista, uma por baixo da outra. No topo estão o estado, o título e o passo seguinte. Depois vêm a descrição e os critérios de aceitação, cada um com a resposta do Co-Dev e a prova. O resto está recolhido, com um resumo de uma linha.
+O painel abre ao lado do quadro, que continua utilizável: sem espaço para as cinco colunas, elas passam a uma lista, uma por baixo da outra. No topo estão o estado, o título e o passo seguinte. Enquanto a issue está em actividade, ao lado da chave aparece o id dela (`SHOP-12 · k7f3q9x2ma`), que nunca muda e vai nos commits dos agentes. Depois vêm a descrição e os critérios de aceitação, cada um com a resposta do Co-Dev e a prova. O resto está recolhido, com um resumo de uma linha.
 
 **Como usar**
 
@@ -4279,10 +4348,11 @@ Decide até onde o painel inferior (terminal, problemas, saída) se estende, com
 **Dicas**
 
 - O justificado dá o terminal mais largo possível, útil para saídas longas.
+- Arrasta o topo do painel para mudar a altura; um duplo clique ali, ou o botão à direita do painel, maximiza-o.
 
 **Limites**
 
-- O painel continua a ter a altura de sempre; não há painel vertical (à esquerda ou à direita do editor).
+- Não há painel vertical (à esquerda ou à direita do editor).
 
 <sub>Cobre: `cmd:View: Set Panel Alignment to Center`, `cmd:View: Set Panel Alignment to Justify`, `cmd:View: Set Panel Alignment to Left`, `cmd:View: Set Panel Alignment to Right`</sub>
 
@@ -4301,6 +4371,97 @@ Abre o painel de pesquisa do workspace, o mesmo do Ctrl+Shift+F.
 1. Abre o pane Search da barra lateral (`goPane('search')`), sem nada de novo por baixo.
 
 <sub>Cobre: `layout:search`</sub>
+
+---
+
+## Terminal e painel inferior
+
+O painel inferior tem o terminal, os problemas, a saída e os serviços do projecto. O terminal corre a tua shell verdadeira, na pasta aberta, com o teu histórico e as tuas configurações.
+
+<sub>Código: `ui-app/src/features/panel/`, `ui-app/src/features/panel-size.ts`, `src-tauri/src/pty.rs`, `src-tauri/src/system_terminal.rs` · revisto em 2026-12-31</sub>
+
+| Acção | Onde |
+|---|---|
+| [Usar o terminal](#usar-o-terminal) | Ctrl+` (Control também no Mac) · Ctrl+Shift+` (outro terminal) · Ctrl+Shift+5 (dividir) · barra do painel › Terminal |
+| [Abrir no terminal do sistema](#abrir-no-terminal-do-sistema) | barra do terminal › Abrir no terminal do sistema · paleta › Terminal: Abrir no terminal do sistema |
+| [Mudar o tamanho do painel](#mudar-o-tamanho-do-painel) | borda de cima do painel · barra do painel › Maximizar o painel |
+
+### Usar o terminal
+
+**Onde:** Ctrl+` (Control também no Mac) · Ctrl+Shift+` (outro terminal) · Ctrl+Shift+5 (dividir) · barra do painel › Terminal
+
+Abre a tua shell na pasta do projecto. Os programas que usam o rato, como o vim, o htop ou o lazygit, recebem os cliques e a roda.
+
+**Como usar**
+
+1. Carrega em Ctrl+` para abrir ou fechar o terminal.
+2. Usa o «+» para outro terminal e a seta ao lado para escolher a shell.
+3. Selecciona com o rato e copia: Cmd+C no Mac, Ctrl+Shift+C no Linux e no Windows.
+4. Cola com Cmd+V no Mac, ou com Ctrl+Shift+V no Linux e no Windows.
+
+**Fluxo (por dentro)**
+
+1. O backend abre um terminal do sistema (PTY) e arranca a shell. No macOS é uma shell de login, como no Terminal da Apple, para o PATH ser o mesmo.
+2. A saída chega em lotes de 5 ms. Se a página ficar para trás, o programa espera um pouco, como em qualquer terminal, e a app não enche a memória.
+3. O que escreves entra numa fila com ordem. Colar um texto grande num programa que não está a ler já não prende a janela.
+
+**Dicas**
+
+- No Mac, as teclas com Control são da shell: Ctrl+R procura no histórico e Ctrl+C pára o programa. Cmd+K limpa o terminal.
+- Num programa que usa o rato, segura Shift (Option no Mac) para seleccionar texto.
+- No Mac, a tecla Option escreve caracteres. Para a usar como Meta, liga «Tecla Option como Meta» no menu da seta.
+
+**Limites**
+
+- No browser o terminal é uma imitação: só conhece os ficheiros e o git desta pasta.
+- Desenha-se dentro da janela da app, não é a aplicação de terminal do sistema. Para essa, vê «Abrir no terminal do sistema».
+
+<sub>Cobre: `xt-new`, `xt-profiles`, `xt-split`, `xt-kill`, `xt-clear`</sub>
+
+### Abrir no terminal do sistema
+
+**Onde:** barra do terminal › Abrir no terminal do sistema · paleta › Terminal: Abrir no terminal do sistema
+
+Abre a pasta onde estás na aplicação de terminal do teu sistema.
+
+**Como usar**
+
+1. Abre uma pasta.
+2. Carrega no botão da barra do terminal.
+
+**Fluxo (por dentro)**
+
+1. O backend confirma que a pasta é a do projecto ou está dentro dela.
+2. Arranca o Terminal no macOS, o Windows Terminal ou o PowerShell no Windows, e o terminal escolhido pela distribuição no Linux. A pasta vai como argumento, sem passar por uma shell.
+
+**Limites**
+
+- Não se escolhe outra aplicação: no macOS abre sempre o Terminal da Apple.
+
+<sub>Cobre: `xt-system`</sub>
+
+### Mudar o tamanho do painel
+
+**Onde:** borda de cima do painel · barra do painel › Maximizar o painel
+
+Aumenta, diminui, maximiza ou fecha o painel. A altura fica guardada.
+
+**Como usar**
+
+1. Arrasta a borda de cima para mudar a altura.
+2. Faz duplo clique na borda para maximizar, e outra vez para repor.
+3. Com o teclado, põe o foco na borda e usa as setas, Home, End e Enter.
+
+**Fluxo (por dentro)**
+
+1. Enquanto arrastas só muda a altura. O programa do terminal recebe o tamanho novo quando paras.
+
+**Dicas**
+
+- Larga a borda no fundo da janela para fechar o painel.
+- Abrir um ficheiro repõe o tamanho de um painel maximizado.
+
+<sub>Cobre: `panel:size`</sub>
 
 ---
 
@@ -5091,6 +5252,119 @@ Agenda um pedido ao Co-Dev para a pasta aberta, a partir de um modelo («Rever o
 
 ---
 
+## Workflow dos agentes: a ordem em que os agentes trabalham no projecto, desenhada a partir de um pedido
+
+Um projecto pode ter um workflow, ou vários: um para as funcionalidades, outro para os bugs, outro para a infra-estrutura. Descreves como queres trabalhar, o Co-Dev lê o projecto e propõe o desenho; quando o aceitas, os agentes do Co-Dev e os da tua conta passam a segui-lo.
+
+<sub>Código: `ui-app/src/features/workflow/`, `src-tauri/src/workflows.rs`, `crates/tutor-board/src/project/workflow.rs` · revisto em 2026-12-31</sub>
+
+| Acção | Onde |
+|---|---|
+| [Pedir ao Co-Dev que desenhe o workflow](#pedir-ao-co-dev-que-desenhe-o-workflow) | separador Workflow › «Pedir ao Co-Dev que o desenhe» · chat do Co-Dev › /workflow <como queres trabalhar> |
+| [Ver, mudar e activar o workflow](#ver-mudar-e-activar-o-workflow) | paleta › Co-Dev: Workflow dos agentes |
+
+### Pedir ao Co-Dev que desenhe o workflow
+
+**Onde:** separador Workflow › «Pedir ao Co-Dev que o desenhe» · chat do Co-Dev › /workflow <como queres trabalhar>
+
+O Co-Dev investiga o projecto (testes, CI, infra-estrutura, regras escritas) e propõe um ou mais workflows. O desenho abre no separador; nada é escrito antes de o aceitares.
+
+**Como usar**
+
+1. Escreve no chat, por exemplo, `/workflow um bug começa por um teste que falha; eu aprovo cada migração`. Sem pedido, propõe o que serve a este projecto.
+2. Vê o desenho, os tipos de issue de cada workflow e onde pára à tua espera.
+3. Carrega em «Aceitar e activar», ou em «Descartar». Para o mudar, escreve outro pedido na mesma conversa.
+
+**Fluxo (por dentro)**
+
+1. O `/workflow` abre uma conversa com a ferramenta `workflow_propose`. O Rust valida o desenho e devolve os problemas ao agente até estar certo; só então o mostra.
+2. É recusado um desenho em que o código chega à integração sem verificações e sem revisão, com um ciclo sem limite, com um passo sem saída, ou com um tipo de issue em dois workflows.
+3. Aceitar escreve `.dxtutor/workflow.json` e activa-o para ti, nesta máquina.
+
+**Dicas**
+
+- Cada passo custa tempo e tokens: um workflow curto chega para quase tudo. Põe «Pessoa» só onde um erro sai caro.
+
+**Limites**
+
+- O desenho não leva comandos: diz a ordem do trabalho, e o dxtutor não executa nada por causa dele.
+
+<sub>Cobre: `workflow:ask`, `workflow:request`, `workflow:accept`, `workflow:discard`</sub>
+
+### Ver, mudar e activar o workflow
+
+**Onde:** paleta › Co-Dev: Workflow dos agentes
+
+Mostra o desenho de cada workflow, o que entraria com as issues de agora e onde parava. Podes mudar títulos, notas e limites, juntar e tirar passos, dizer para que issues serve, e ligá-lo ou desligá-lo.
+
+**Como usar**
+
+1. Sem ficheiro, o separador mostra três exemplos (funcionalidade, bug, infra-estrutura): activa-os como estão ou muda-os primeiro.
+2. Em «Para issues do tipo» escolhe quais seguem este workflow; o habitual serve os pedidos sem issue e os tipos que nenhum outro leva.
+3. «Guardar e activar» faz os agentes segui-lo; «Desligar» deixa o ficheiro e pára de o seguir.
+
+**Fluxo (por dentro)**
+
+1. No começo de cada conversa, o agente recebe a ordem dos passos do workflow certo: o do tipo da issue em que trabalha, ou o habitual. Se o workflow mudar a meio, recebe o novo no pedido seguinte; se o desligares, é avisado.
+2. O ficheiro é do projecto e vai para o git, mas só vale para quem o activou: se chegar outro por um `git pull`, fica desligado até o veres e o activares.
+3. Um ficheiro que mudou desde que o abriste não é substituído: a app pede para o leres outra vez.
+
+**Dicas**
+
+- Vê no separador «Agentes: custo e qualidade» se um workflow novo baixou o retrabalho.
+
+**Limites**
+
+- O workflow orienta os agentes; não os obriga. O que obriga são as aprovações, as verificações do projecto e a porta de integração, que ficam como estavam.
+- Nenhum agente arranca sozinho por causa do desenho: correr uma sprint inteira por ele ainda não existe (ADR-0022, W9).
+- O número de agentes num passo de código é uma indicação ao agente; a app não abre sessões por ele.
+
+<sub>Cobre: `cmd:Co-Dev: Workflow of the agents`, `workflow:choose`, `workflow:save`, `workflow:activate`, `workflow:off`, `workflow:revert`, `workflow:usual`, `workflow:kind`, `workflow:title`, `workflow:note`, `workflow:count`, `workflow:returns`, `workflow:add`, `workflow:remove`</sub>
+
+---
+
+## Agentes: custo e qualidade: o que cada agente e modelo gastou, e quanto do trabalho dele teve de ser refeito
+
+Cada volta do Co-Dev, ou de um agente da tua conta (Claude Code, Codex…), fica medida: os tokens, o custo, se saiu bem à primeira e o retrabalho que deu. O separador compara os agentes e os modelos no projecto aberto e diz o que os números sugerem mudar.
+
+<sub>Código: `ui-app/src/features/costs/`, `src-tauri/src/agent_turns.rs`, `crates/tutor-board/src/project/turns.rs` · revisto em 2026-12-31</sub>
+
+| Acção | Onde |
+|---|---|
+| [Ver o que cada agente custou e quanto acertou](#ver-o-que-cada-agente-custou-e-quanto-acertou) | paleta › Co-Dev: Custo e qualidade dos agentes · Definições › Custo e desempenho › «Ver o que cada agente custa» |
+
+### Ver o que cada agente custou e quanto acertou
+
+**Onde:** paleta › Co-Dev: Custo e qualidade dos agentes · Definições › Custo e desempenho › «Ver o que cada agente custa»
+
+Mostra o total, quem gastou mais, quem usou mais tokens, quem acertou mais à primeira e quem saiu mais barato por volta boa; por baixo, uma tabela por agente e modelo, e o custo por dia.
+
+**Como usar**
+
+1. Abre a paleta (Ctrl+Shift+P) e escolhe «Co-Dev: Custo e qualidade dos agentes».
+2. Escolhe 7, 30 ou 90 dias; «Actualizar» lê outra vez (no fim de cada volta lê sozinho).
+3. Lê «O que os números sugerem» e carrega em «Definições de custo e desempenho» para mudar os parâmetros.
+
+**Fluxo (por dentro)**
+
+1. No fim de cada volta, a app grava uma linha na base local (`agent_turns`): agente, modelo, esforço, tokens, custo, blocos aceites e recusados, reparações, verificações, e como acabou. Os sub-agentes contam na volta que os pediu.
+2. Uma volta fica avaliada quando aceitas ou recusas blocos, quando as verificações do projecto correm, ou quando voltas ao checkpoint dela. Saiu bem à primeira se acabou sem blocos recusados, sem reparações, sem verificações a falhar, e não foi desfeita.
+3. O custo por volta boa divide tudo o que as voltas avaliadas custaram pelas boas: o retrabalho conta. A qualidade só compara quem já tem 5 voltas avaliadas.
+
+**Dicas**
+
+- Para comparar dois modelos, usa-os no mesmo tipo de trabalho: um que só recebe as tarefas difíceis parece pior do que é.
+
+**Limites**
+
+- Só há números das voltas feitas a partir da versão que os mede, e só nesta máquina.
+- Os valores são o preço dos tokens na API. Com uma subscrição não te são cobrados: servem para comparar.
+- Um agente que não diz o custo (hoje, o Codex) aparece com os tokens e «sem preço conhecido», e fica fora dos totais em dinheiro.
+
+<sub>Cobre: `cmd:Co-Dev: Agents' cost and quality`, `costs:period`, `costs:refresh`, `costs:settings`</sub>
+
+---
+
 ## Paleta de salto: ir de uma vez para uma conversa, um agente, um separador, uma worktree ou um projecto
 
 Com várias conversas do Co-Dev, agentes externos, worktrees e separadores abertos ao mesmo tempo, procurar onde está cada coisa custa cliques. A paleta de salto junta tudo numa lista — primeiro o que precisa de ti, depois o que está a trabalhar, os separadores, o que acabou e ainda não viste — e uma escolha leva-te lá.
@@ -5132,6 +5406,94 @@ Abre a paleta com as conversas do Co-Dev, os agentes externos, as issues à espe
 - O Ctrl+J continua a abrir e fechar o painel inferior, como no VS Code.
 
 <sub>Cobre: `cmd:Go: Jump To…`</sub>
+
+---
+
+## Ajuda: a documentação e os atalhos dentro da app
+
+O separador **Ajuda** traz a documentação das acções da app: o que cada uma faz, como se usa, as dicas e os limites. Funciona sem rede e aparece na língua da interface.
+
+<sub>Código: `ui-app/src/features/help/`, `ui-app/src/app/notes/`, `ui-app/src/app/shortcut-table.ts` · revisto em 2026-12-31</sub>
+
+| Acção | Onde |
+|---|---|
+| [Procurar na documentação](#procurar-na-documentacao) | menu Ajuda › «Procurar na documentação…» · paleta › «Ajuda: Procurar na documentação…» |
+| [Ver as dicas](#ver-as-dicas) | menu Ajuda › «Dicas» · paleta › «Ajuda: Dicas» · separador Ajuda › «Dica do dia» |
+| [Ver todos os atalhos de teclado](#ver-todos-os-atalhos-de-teclado) | menu Ajuda › «Atalhos de teclado» · paleta › «Ajuda: Atalhos de teclado» · Definições › Atalhos |
+
+### Procurar na documentação
+
+**Onde:** menu Ajuda › «Procurar na documentação…» · paleta › «Ajuda: Procurar na documentação…»
+
+Procura em todas as acções descritas nas notas da app. Cada resultado diz o nome da acção, a que parte da app pertence e o que faz.
+
+**Como usar**
+
+1. Abre o menu Ajuda e escolhe «Procurar na documentação…».
+2. Escreve uma ou mais palavras; os acentos e as maiúsculas não contam.
+3. Clica num resultado, ou carrega em Enter para abrir o primeiro.
+4. Sem pesquisa, escolhe um tema na coluna da esquerda para ver as acções dele.
+
+**Fluxo (por dentro)**
+
+1. As notas (`features/<f>/notes.ts` e `notes.en.ts`) carregam-se num `import()` quando o separador abre pela primeira vez: o arranque da app não as lê.
+2. Um resultado tem de ter todas as palavras. O título pesa mais, depois o tema, o sítio e o que a acção faz.
+3. O botão «Abrir esta página online» abre a página do tema na documentação do site, no teu browser.
+
+**Dicas**
+
+- Escreve o nome do botão ou do comando que estás a ver: é por aí que as notas dizem onde a acção está.
+
+**Limites**
+
+- Só encontra o que está nas notas: a uma parte da app sem notas chega-se pela documentação online.
+
+<sub>Cobre: `cmd:Help: Search the documentation…`, `help:search`, `help:open`, `help:online`, `help:retry`, `cmd:Help: Online documentation`</sub>
+
+### Ver as dicas
+
+**Onde:** menu Ajuda › «Dicas» · paleta › «Ajuda: Dicas» · separador Ajuda › «Dica do dia»
+
+Junta as dicas de todas as notas, por tema. A página inicial da Ajuda mostra uma por dia.
+
+**Como usar**
+
+1. Abre o menu Ajuda e escolhe «Dicas» para ver a lista.
+2. Na página inicial da Ajuda, «Outra dica» mostra a seguinte.
+
+**Fluxo (por dentro)**
+
+1. As dicas saem do campo `tips` das notas; nenhuma é escrita só para esta lista.
+2. A dica do dia depende só da data: é a mesma o dia inteiro.
+
+<sub>Cobre: `cmd:Help: Tips`, `help:tips`, `help:tip`</sub>
+
+### Ver todos os atalhos de teclado
+
+**Onde:** menu Ajuda › «Atalhos de teclado» · paleta › «Ajuda: Atalhos de teclado» · Definições › Atalhos
+
+Abre a lista de todas as teclas da app, por tema, com pesquisa.
+
+**Como usar**
+
+1. Abre o menu Ajuda e escolhe «Atalhos de teclado».
+2. Escreve na caixa o nome da acção ou a tecla.
+
+**Fluxo (por dentro)**
+
+1. A lista vem de uma só tabela (`app/shortcut-table.ts`), de que sai também a página dos atalhos do site.
+2. As teclas de comandos que a tabela não conhece, como os das extensões, aparecem no fim.
+
+**Dicas**
+
+- Ctrl+Tab e Ctrl+Shift+Tab mudam de separador, e Ctrl+W fecha o que está aberto.
+
+**Limites**
+
+- As teclas não se podem mudar.
+- Num terminal, quase todas as teclas são da shell.
+
+<sub>Cobre: `cmd:Help: Keyboard shortcuts`, `help:shortcuts`</sub>
 
 ---
 

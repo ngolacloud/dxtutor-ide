@@ -42,6 +42,7 @@ pub mod pricing;
 pub mod process;
 pub mod reports;
 pub mod reverse;
+pub mod reviewer;
 pub mod risks;
 pub mod runbooks;
 pub mod said;
@@ -50,6 +51,9 @@ pub mod spec;
 pub mod team;
 pub mod testhist;
 pub mod text;
+pub mod turns;
+pub mod uid;
+pub mod workflow;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -110,6 +114,8 @@ pub struct Link {
 #[serde(rename_all = "camelCase")]
 pub struct Issue {
     pub key: String,
+    /// The stable id (ADR-0022 W1, [`uid`]): made once, never changed; what is saved elsewhere finds the issue by it.
+    pub uid: String,
     pub title: String,
     pub kind: String,
     pub priority: String,
@@ -443,6 +449,10 @@ pub struct AuditEntry {
     /// `chat`, `editor`, `issue`, or `none` (an action with no human request: blocked).
     pub origin: String,
     pub issue_key: Option<String>,
+    /// The stable id of that issue when the row was written (ADR-0022 W1): the store fills it from the key. `None`:
+    /// no issue, or a row of before the ids.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue_uid: Option<String>,
     /// Who made the request.
     pub actor: String,
     /// `manual`, `assist` or `auto`.
@@ -858,6 +868,8 @@ pub struct GateData {
     pub guided: bool,
     /// E2b: the requirements linked to the issue by hand (the ones its text names are not here)
     pub requirements: Vec<String>,
+    /// ADR-0021 R3: the Co-Dev reviewer's switch, as the issue sees it
+    pub reviewer: reviewer::ReviewerSwitch,
 }
 
 pub struct ProjectStore {
@@ -1128,6 +1140,7 @@ impl ProjectStore {
             description,
             guided: guided_of(&self.conn, root)?,
             requirements: serde_json::from_str(&requirements).unwrap_or_default(),
+            reviewer: reviewer::switch_of(&self.conn, root, key)?,
         })
     }
 
@@ -1635,7 +1648,7 @@ impl ProjectStore {
     ) -> Result<Vec<AuditEntry>, ProjectError> {
         let mut st = self.conn.prepare(
             "SELECT id, at, session, event, origin, issue_key, actor, mode, tool, call, path, lines, command,
-                    verdict, outcome, decided_by, decided_at, reason, model, tokens_in, tokens_out, driver, cost_usd
+                    verdict, outcome, decided_by, decided_at, reason, model, tokens_in, tokens_out, driver, cost_usd, issue_uid
              FROM audit WHERE root = ?1 AND (?2 IS NULL OR issue_key = ?2) ORDER BY at, id",
         )?;
         let rows = st
@@ -1664,6 +1677,7 @@ impl ProjectStore {
                     tokens_out: r.get(20)?,
                     driver: r.get(21)?,
                     cost_usd: r.get(22)?,
+                    issue_uid: r.get(23)?,
                     project: None,
                 })
             })?
@@ -1828,8 +1842,9 @@ pub(crate) fn audit_insert(
 ) -> Result<i64, ProjectError> {
     c.execute(
         "INSERT INTO audit (root, at, session, event, origin, issue_key, actor, mode, tool, call, path, lines, command,
-                            verdict, outcome, decided_by, decided_at, reason, model, tokens_in, tokens_out, driver, cost_usd)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)",
+                            verdict, outcome, decided_by, decided_at, reason, model, tokens_in, tokens_out, driver, cost_usd, issue_uid)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23,
+                 (SELECT uid FROM issues WHERE root = ?1 AND key = ?6))",
         params![
             root, e.at, e.session, e.event, e.origin, e.issue_key, e.actor, e.mode, e.tool, e.call, e.path,
             e.lines, e.command, e.verdict, e.outcome, e.decided_by, e.decided_at, e.reason, e.model,
@@ -2182,9 +2197,9 @@ fn insert_issue(
     let key = new_key(c, root)?;
     let rank = next_rank(c, root)?;
     c.execute(
-        "INSERT INTO issues (root, key, title, kind, priority, points, epic, rank, state, sprint, ready, description, created, updated)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'todo', ?9, 0, ?10, ?11, ?11)",
-        params![root, key, title.trim(), kind, priority, points, epic, rank, sprint, description, now],
+        "INSERT INTO issues (root, key, title, kind, priority, points, epic, rank, state, sprint, ready, description, created, updated, uid)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'todo', ?9, 0, ?10, ?11, ?11, ?12)",
+        params![root, key, title.trim(), kind, priority, points, epic, rank, sprint, description, now, uid::new(c)?],
     )?;
     for (i, t) in acceptance
         .iter()
@@ -3581,7 +3596,7 @@ fn read_project(c: &Connection, root: &str) -> Result<Project, ProjectError> {
     let mut st = c.prepare(
         "SELECT key, title, kind, priority, points, assignee, pair, epic, cos, blocked, rank, state, sprint, ready, description, branch, dod_done, created, updated,
                 story_as, story_want, story_so, scope, deps, ready_by, attempts, criteria_report, template_version, budget_usd,
-                functional_by, functional_at, functional_note, dor_done, requirements, component
+                functional_by, functional_at, functional_note, dor_done, requirements, component, uid
          FROM issues WHERE root = ?1 ORDER BY rank, key",
     )?;
     let issues = st
@@ -3598,6 +3613,7 @@ fn read_project(c: &Connection, root: &str) -> Result<Project, ProjectError> {
                 pair: r.get(6)?,
                 epic: r.get(7)?,
                 component: r.get(34)?,
+                uid: r.get(35)?,
                 cos: r.get(8)?,
                 blocked: r.get(9)?,
                 rank: r.get(10)?,

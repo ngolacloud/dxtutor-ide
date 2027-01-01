@@ -29,13 +29,13 @@ export const PROJECT_NOTES: FeatureNotes = {
     "ui-app/src/features/project/ui/issue-view.ts",
     "src-tauri/src/roles.rs (functional_check)",
   ],
-  updated: "2026-12-22",
+  updated: "2026-12-31",
   actions: [
     {
       title: "Ler uma issue no painel",
       where: ["Project › clicar num cartão ou numa linha"],
       what:
-        "O painel abre ao lado do quadro, que continua utilizável: sem espaço para as cinco colunas, elas passam a uma lista, uma por baixo da outra. No topo estão o estado, o título e o passo seguinte. Depois vêm a descrição e os critérios de aceitação, cada um com a resposta do Co-Dev e a prova. O resto está recolhido, com um resumo de uma linha.",
+        "O painel abre ao lado do quadro, que continua utilizável: sem espaço para as cinco colunas, elas passam a uma lista, uma por baixo da outra. No topo estão o estado, o título e o passo seguinte. Enquanto a issue está em actividade, ao lado da chave aparece o id dela (`SHOP-12 · k7f3q9x2ma`), que nunca muda e vai nos commits dos agentes. Depois vêm a descrição e os critérios de aceitação, cada um com a resposta do Co-Dev e a prova. O resto está recolhido, com um resumo de uma linha.",
       howTo: [
         "Clica num cartão do quadro ou numa linha do backlog.",
         "Num critério, carrega em «Co-Dev's proof» para ver a prova.",

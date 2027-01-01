@@ -10,6 +10,7 @@ import {
   listedAgents,
   mergeLive,
   parseLiveSessions,
+  resumedIssue,
   parseSubagentEvent,
   reduceAgentEvent,
   sessionFailed,
@@ -271,4 +272,16 @@ test("o modal sem agentes explica o que vai aparecer", () => {
   expect(document.querySelector(".agmap-empty")!.textContent).toContain("sub-agents");
   expect(document.querySelector(".agmap-rootcol")!.textContent).toContain("Co-Dev");
   view.close();
+});
+
+test("resumedIssue: the issue, the workspace's project and the worktree of an open session (ADR-0022 W1)", () => {
+  const live = parseLiveSessions([
+    { id: "a", root: "/w", board: "/w/apps/web", model: "m", issue: "DX-9", worktree: "/wt/DX-9", branch: "b" },
+    { id: "b", root: "/w", board: "/w", model: "m", issue: "DX-1", worktree: null },
+    { id: "c", root: "/w", board: "/w", model: "m", issue: null },
+  ]);
+  expect(resumedIssue(live, "a")).toEqual({ key: "DX-9", project: "apps/web", worktree: true });
+  expect(resumedIssue(live, "b")).toEqual({ key: "DX-1", project: null, worktree: false });
+  expect(resumedIssue(live, "c")).toBeNull();
+  expect(resumedIssue(live, "zz")).toBeNull();
 });

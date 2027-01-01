@@ -64,6 +64,10 @@ tutor_text::texts! {
     worktree_needs_issue() { en: "a worktree only serves a session that works on an issue", pt: "uma worktree só serve uma sessão que trabalha numa issue" }
     no_worktree(path) { en: "the worktree does not exist: {path}", pt: "a worktree não existe: {path}" }
     no_issue_worktree(key) { en: "the worktree of {key} does not exist: start the issue again to create it", pt: "a worktree de {key} não existe: começa a issue de novo para a criar" }
+    worktree_of_another_issue(key, id) {
+        en: "the worktree of {key} was made for another issue that had this key (id {id}): integrate or clean it up before starting this one",
+        pt: "a worktree de {key} foi feita para outra issue que tinha esta chave (id {id}): integra-a ou limpa-a antes de começar esta",
+    }
     not_a_worktree(path, repo) { en: "{path} is not a worktree of the repository of {repo}", pt: "{path} não é uma worktree do repositório de {repo}" }
 
     // ── the provider ──
@@ -95,10 +99,12 @@ tutor_text::texts! {
         pt: "{key} não passou a Em curso ({why}): as acções deste pedido ficam bloqueadas. Move-a no quadro — com um motivo, se for uma excepção — e pede de novo.",
     }
     budget_spent(of, spent, limit) { en: "The budget of {of} is spent (${spent} of ${limit}): raise it for Co-Dev to go on.", pt: "O orçamento de {of} está esgotado (${spent} de ${limit}): aumenta-o para o Co-Dev continuar." }
+    this_turn() { en: "each turn", pt: "cada volta" }
     budget_reached(of, spent, limit) {
         en: "Budget of {of} reached (${spent} of ${limit}): Co-Dev stopped before going over it. To go on, raise the budget and ask again.",
         pt: "Orçamento de {of} atingido (${spent} de ${limit}): o Co-Dev parou antes de o ultrapassar. Para continuar, aumenta o orçamento e pede de novo.",
     }
+    budget_unpriced(of, limit, model) { en: "{of} has a budget of ${limit}, but dxtutor does not know the price of the model {model} and cannot keep to it: pick a model with a known price, or remove the budget.", pt: "{of} tem um orçamento de ${limit}, mas o dxtutor não sabe o preço do modelo {model} e não o consegue fazer cumprir: escolhe um modelo com preço conhecido ou tira o orçamento." }
     budget_warning(of, spent, limit) { en: "80% of the budget of {of}: ${spent} of ${limit}.", pt: "80% do orçamento de {of}: ${spent} de ${limit}." }
     waits_decision(tool, why) { en: "Co-Dev is waiting for your decision ({tool}): {why}", pt: "o Co-Dev espera pela tua decisão ({tool}): {why}" }
     waits_review(why) { en: "Co-Dev is waiting for your review: {why}", pt: "o Co-Dev espera que revejas: {why}" }
@@ -232,4 +238,16 @@ tutor_text::texts! {
         pt: "REASON_REQUIRED: {key} tem {high} achado(s) alto(s) na análise de integridade: confiar pede um motivo",
     }
     trust_unaudited(why) { en: "not trusted: the audit log did not record it ({why})", pt: "não confiado: o registo de auditoria não o gravou ({why})" }
+    door_requirement(id, title, criteria) {
+        en: "guided gate: this conversation implements {id} — {title}. Criteria:\n{criteria}",
+        pt: "porta guiada: esta conversa implementa {id} — {title}. Critérios:\n{criteria}",
+    }
+    door_trivial(reason) {
+        en: "guided gate: a trivial change, with no requirement, only in this request — the Co-Dev's reason: {reason}",
+        pt: "porta guiada: mudança trivial, sem requisito, só neste pedido — motivo do Co-Dev: {reason}",
+    }
+    door_issue(key, summary) {
+        en: "The Co-Dev proposes to work on {key} now. Do you accept?\n{summary}",
+        pt: "O Co-Dev propõe trabalhar agora em {key}. Aceitas?\n{summary}",
+    }
 }

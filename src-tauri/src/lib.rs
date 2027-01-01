@@ -17,6 +17,7 @@ mod acp_tools;
 mod acp_turn;
 mod acp_verify;
 pub mod agent;
+mod agent_turns;
 mod agents;
 mod agents_setup;
 pub mod arch_rules;
@@ -77,8 +78,10 @@ pub mod search;
 mod shell_integration;
 pub mod shellenv;
 pub mod study;
+mod system_terminal;
 pub mod testexec;
 mod vsix;
+mod workflows;
 pub mod workspace;
 mod worktree_resources;
 mod worktree_setup;
@@ -127,8 +130,8 @@ use commands::codev_autonomy::{
 };
 use commands::codev_review::{
     codev_review_accept_risk, codev_review_cancel, codev_review_integrate,
-    codev_review_open_issues, codev_review_request, codev_review_return, codev_review_revoke_risk,
-    codev_review_state, project_issue_process,
+    codev_review_open_issues, codev_review_person, codev_review_request, codev_review_return,
+    codev_review_revoke_risk, codev_review_state, codev_reviewer_set, project_issue_process,
 };
 use commands::codev_worktree::{
     codev_claims, codev_worktree_commit, codev_worktree_create, codev_worktree_file,
@@ -629,6 +632,8 @@ pub fn run() {
             codev_review_request,
             codev_review_cancel,
             codev_review_integrate,
+            codev_reviewer_set,
+            codev_review_person,
             codev_review_accept_risk,
             codev_review_revoke_risk,
             codev_review_return,
@@ -753,6 +758,8 @@ pub fn run() {
             pty::pty_kill,
             pty::pty_shells,
             pty::pty_info,
+            pty::pty_ack,
+            system_terminal::open_system_terminal,
             problems_scan,
             protect_learn,
             llm_policy_status,
@@ -874,6 +881,9 @@ pub fn run() {
             board::project_issue,
             board::project_change_sets,
             board::project_reports,
+            agent_turns::agent_costs,
+            workflows::workflow_load,
+            workflows::workflow_save,
             board::project_sprint,
             board::project_team,
             board::project_audit,

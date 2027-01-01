@@ -1,18 +1,20 @@
 /* Abrir um ficheiro como a pessoa abre (ADR-0011, U7p21): o `openPath` saiu do window, por isso vai pela paleta do Ctrl+P.
-   O ficheiro já tem de estar no espaço de trabalho; `rel` é o caminho que a paleta mostra (sem a raiz). */
+   O ficheiro já tem de estar no espaço de trabalho; `rel` é o caminho que a paleta mostra (sem a raiz).
+   A paleta abre-se com `ControlOrMeta`: numa pasta aberta o terminal fica com o foco e, no macOS, o Ctrl é da shell e só o
+   Cmd é da app (`terminalKey`, features/panel/domain/keys.ts). */
 import { expect, type Page } from "@playwright/test";
 import { runCommand } from "./palette";
 
 const literal = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export async function openFile(page: Page, rel: string, line?: number): Promise<void> {
-  await page.keyboard.press("Control+p");
+  await page.keyboard.press("ControlOrMeta+p");
   const input = page.locator("#pal.show #pal-in");
   await input.fill(rel);
   await page.locator("#pal-list .pi").filter({ has: page.locator(".d", { hasText: new RegExp(`^${literal(rel)}$`) }) }).click();
   await expect(page.locator("#tabs .tab.active")).toContainText(rel.split("/").pop()!);
   if (line === undefined) return;
-  await page.keyboard.press("Control+p");
+  await page.keyboard.press("ControlOrMeta+p");
   await input.fill(`:${line}`);
   await input.press("Enter");
 }

@@ -7,7 +7,7 @@ export const CODEV_NOTES_EN: FeatureText = {
   title: "Co-Dev: the assistant writes in the editor and shows who is working",
   summary:
     'When Co-Dev creates or edits code, it writes it in the editor itself: it opens the file, writes only the lines that change, where they belong (the old ones struck through, the new ones appearing), and at the end you accept or reject each change block with the differences in view. Nothing stays in the file without your "Accept".',
-  updated: "2026-12-20",
+  updated: "2026-12-31",
   actions: [
     {
       key: "codev:slash-spec",
@@ -286,6 +286,27 @@ export const CODEV_NOTES_EN: FeatureText = {
       limits: ['"Provider for each role" serves for the color and the usage estimate; it does not yet choose the model that answers.'],
     },
     {
+      key: "codev:set-cost-preset",
+      title: "Cost and performance of Co-Dev",
+      where: ["Settings › Cost and performance", '"Agents: cost and quality" tab › "Cost and performance settings"'],
+      what: "The parameters that change what Co-Dev spends and how much it works: three profiles (Economy, Balanced, Thorough) and each value on its own. They count for new Co-Dev conversations.",
+      howTo: [
+        'Choose a profile; or change a single value, and the profile becomes "Custom".',
+        "Effort: how much the model thinks before it acts. Lower it for simple tasks.",
+        "Limit per turn: Co-Dev stops before a turn costs more than that.",
+        "Tool output and summary of the conversation: how much is sent again with each request to the model.",
+      ],
+      flow: [
+        "What you choose goes with the conversation when it starts (`Tuning`) and is saved with it: resuming keeps the same values. What you do not choose keeps the original value.",
+        "The limit per turn also counts the sub-agents, and only works with a model whose price is known.",
+      ],
+      tips: [
+        'Change one value at a time and see the effect in "Agents: cost and quality".',
+        "Cutting the tool output nearly always saves, but the agent may have to ask for the part that was cut, and that turn costs more.",
+      ],
+      limits: ["An agent of your account (Claude Code, Codex…) does not use these values: it has its own model and effort, in Settings › Agents."],
+    },
+    {
       key: "desktop:gateway-settings",
       title: "Use the organization's AI gateway",
       where: ['Settings › Models › "Organisation\'s AI gateway" and the "Gateway" card', "Co-Dev chat › model list (with the Gateway active, the routes)"],
@@ -556,6 +577,7 @@ export const CODEV_NOTES_EN: FeatureText = {
       ],
       tips: [
         'A conversation in an account agent appears on the Co-Devs strip, in "Sessions" and in the "Needs you" box like the others.',
+        '"/resume" brings the conversation back to the issue it was on: what you accept and the end of the issue count for it. If the issue is no longer in the Project, the conversation continues without an issue and says so.',
         '"/resume" also shows the conversations with account agents of this folder, with the agent name. The conversation is kept in its program; those of an issue restart from the Project.',
         "/backlog, /project, /debug, /pricing and architecture requests run in this agent, without an API key: the proposals appear in the conversation or in the Studio, and /debug uses the IDE debugger in your view. Launching a program in the debugger always asks you.",
         'With "/plan" the agent only investigates: dxtutor refuses every edit and, at the end, asks you with "Approve plan" and "Keep planning". It starts only after you approve. Until then, a command that may change something is refused and said in the conversation; the ones that only read still ask you.',

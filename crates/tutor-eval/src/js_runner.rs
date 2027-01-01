@@ -105,25 +105,25 @@ impl LanguageRunner for JsRunner {
 
         ctx.with(|ctx| {
             // 1) Arnês (fidedigno).
-            eval_unit(&ctx, HARNESS).context("carregar o arnês de testes JS")?;
+            eval_unit(&ctx, HARNESS).context(crate::text::js_harness())?;
 
             // 2) Código do aluno. Um erro aqui (sintaxe/execução de topo) é uma falha
             //    de correcção legível, não um pânico.
             if let Err(e) = eval_unit(&ctx, student_code) {
-                let raw = format!("erro ao carregar o código do aluno:\n{e}");
+                let raw = crate::text::code_not_loaded(&e);
                 return Ok(Correctness {
                     passed: false,
-                    summary: "não carregou (erro de sintaxe/execução)".to_string(),
+                    summary: crate::text::not_loaded(),
                     raw,
                 });
             }
 
             // 3) Testes da fase (chamam `test(...)`, que captura as falhas internamente).
             if let Err(e) = eval_unit(&ctx, &phase.tests) {
-                let raw = format!("erro ao correr os testes da fase:\n{e}");
+                let raw = crate::text::tests_error(&e);
                 return Ok(Correctness {
                     passed: false,
-                    summary: "os testes da fase não correram".to_string(),
+                    summary: crate::text::tests_not_run(),
                     raw,
                 });
             }
@@ -132,9 +132,9 @@ impl LanguageRunner for JsRunner {
             let json: String = ctx
                 .eval("JSON.stringify(globalThis.__results)")
                 .catch(&ctx)
-                .map_err(|e| anyhow!("ler os resultados dos testes: {e}"))?;
+                .map_err(|e| anyhow!(crate::text::results_unread(&e)))?;
             let results: Vec<TestResult> =
-                serde_json::from_str(&json).context("desserializar os resultados dos testes JS")?;
+                serde_json::from_str(&json).context(crate::text::results_bad())?;
 
             Ok(summarize(&results))
         })
@@ -144,7 +144,7 @@ impl LanguageRunner for JsRunner {
         let probe = phase
             .probe
             .as_ref()
-            .ok_or_else(|| anyhow!("fase {} não tem sonda de complexidade", phase.id))?;
+            .ok_or_else(|| anyhow!(crate::text::no_probe(&phase.id)))?;
 
         // Programa da sonda: preâmbulo + aluno + gerador + invólucros de medição.
         // `__gen(n)` produz a entrada (não cronometrada); `__call()` corre o código do
@@ -166,13 +166,13 @@ impl LanguageRunner for JsRunner {
 
         let start = Instant::now();
         let samples = ctx.with(|ctx| -> Result<Vec<Sample>> {
-            eval_unit(&ctx, &program).context("carregar o programa da sonda JS")?;
+            eval_unit(&ctx, &program).context(crate::text::js_probe_load())?;
 
             let mut samples = Vec::with_capacity(probe.sizes.len());
             for &n in &probe.sizes {
                 // Aquecimento (não medido).
                 eval_unit(&ctx, &format!("globalThis.__input = __gen({n});"))
-                    .with_context(|| format!("gerar entrada de tamanho {n}"))?;
+                    .with_context(|| crate::text::probe_input(n))?;
                 eval_unit(&ctx, "globalThis.__sink = __call();")
                     .with_context(|| format!("aquecer a chamada em n={n}"))?;
 
@@ -181,7 +181,7 @@ impl LanguageRunner for JsRunner {
                 let mut best = u128::MAX;
                 for _ in 0..BEST_OF {
                     eval_unit(&ctx, &format!("globalThis.__input = __gen({n});"))
-                        .with_context(|| format!("gerar entrada de tamanho {n}"))?;
+                        .with_context(|| crate::text::probe_input(n))?;
                     let t = Instant::now();
                     eval_unit(&ctx, "globalThis.__sink = __call();")
                         .with_context(|| format!("cronometrar a chamada em n={n}"))?;
@@ -202,8 +202,7 @@ impl LanguageRunner for JsRunner {
         match samples {
             Ok(s) => Ok(s),
             Err(e) if start.elapsed() >= PROBE_TIMEOUT => Err(anyhow!(
-                "a sonda JS excedeu o tempo limite ({}s) — possível ciclo infinito: {e}",
-                PROBE_TIMEOUT.as_secs()
+                crate::text::js_probe_timeout(PROBE_TIMEOUT.as_secs(), &e)
             )),
             Err(e) => Err(e),
         }
@@ -238,11 +237,11 @@ impl LanguageRunner for JsRunner {
 
 /// Constrói um `Runtime` + `Context` com limite de memória e interrupção por prazo.
 fn new_engine(timeout: Duration) -> Result<(Runtime, Context)> {
-    let rt = Runtime::new().context("criar o Runtime QuickJS")?;
+    let rt = Runtime::new().context(crate::text::js_runtime())?;
     rt.set_memory_limit(MEMORY_LIMIT);
     let deadline = Instant::now() + timeout;
     rt.set_interrupt_handler(Some(Box::new(move || Instant::now() >= deadline)));
-    let ctx = Context::full(&rt).context("criar o Context QuickJS")?;
+    let ctx = Context::full(&rt).context(crate::text::js_context())?;
     Ok((rt, ctx))
 }
 
@@ -263,18 +262,18 @@ fn summarize(results: &[TestResult]) -> Correctness {
     // Passa se houve testes e todos passaram.
     let passed = total > 0 && failed.is_empty();
 
-    let summary = format!("{passed_count} passaram, {} falharam", failed.len());
+    let summary = crate::text::tests_counted(passed_count, failed.len());
 
     let mut raw = String::new();
     for r in results {
         if r.ok {
             raw.push_str(&format!("ok    {}\n", r.name));
         } else {
-            raw.push_str(&format!("FALHA {}: {}\n", r.name, r.err));
+            raw.push_str(&format!("FAIL  {}: {}\n", r.name, r.err));
         }
     }
     if total == 0 {
-        raw.push_str("(nenhum teste correu)\n");
+        raw.push_str(&format!("({})\n", crate::text::no_test_ran()));
     }
 
     Correctness {
@@ -292,7 +291,7 @@ fn diagnostic_from_exception(v: &Value) -> Diagnostic {
     let message = obj
         .and_then(|o| o.get::<_, String>("message").ok())
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "erro de JavaScript".to_string());
+        .unwrap_or_else(crate::text::js_error);
     let stack = obj
         .and_then(|o| o.get::<_, String>("stack").ok())
         .unwrap_or_default();

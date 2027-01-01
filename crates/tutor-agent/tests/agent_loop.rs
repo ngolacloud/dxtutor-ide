@@ -653,6 +653,36 @@ fn huge_results_are_clipped_keeping_head_and_tail() {
     );
 }
 
+/// The person's choice (Settings › Cost and performance): a tool's result enters the conversation cut to it, and every
+/// request after it carries the shorter one.
+#[test]
+fn the_person_chooses_how_much_of_a_result_is_kept() {
+    let sent = |max: Option<usize>| {
+        let log: Log = Default::default();
+        let mut h = harness(
+            vec![
+                resp(
+                    StopReason::ToolUse,
+                    vec![call("t1", "bash", json!({"x": "x".repeat(20_000)}))],
+                ),
+                resp(StopReason::EndTurn, vec![text("ok")]),
+            ],
+            vec![probe("bash", true, 0, &log)],
+        );
+        if let Some(m) = max {
+            h.agent.cfg.max_result_chars = m;
+        }
+        let mut t = Transcript::new();
+        run(&h, &mut t, Some("vai"), &mut allow).0.unwrap();
+        let last = h.provider.requests().pop().unwrap();
+        let result = last.messages.last().unwrap().content[0]["content"].to_string();
+        result.chars().count()
+    };
+    let (whole, cut) = (sent(None), sent(Some(8_000)));
+    assert!(whole > 20_000, "{whole}");
+    assert!((8_000..9_000).contains(&cut), "{cut}");
+}
+
 #[test]
 fn events_serialize_for_the_ui() {
     let e = AgentEvent::Stream {
@@ -732,6 +762,17 @@ fn a_long_context_is_compacted_on_the_client_and_requests_start_from_the_summary
         .iter()
         .any(|e| matches!(e, AgentEvent::Notice { text } if text.contains("context compacted"))));
 
+    // the summary is a request too: its tokens are in the turn's count
+    let counted: Vec<u64> = evs
+        .iter()
+        .filter_map(|e| match e {
+            AgentEvent::Usage { turn, .. } => Some(turn.input_tokens),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(counted.len(), 3, "one per request: {counted:?}");
+    assert_eq!(counted[2], counted[0] * 3);
+
     // a new turn: compacted again from the person's message — the summary goes in that message
     let (r, _) = run(&h, &mut t, Some("e agora?"), &mut allow);
     assert_eq!(r.unwrap(), TurnOutcome::Done { truncated: false });
@@ -791,9 +832,9 @@ fn compact_now_summarizes_everything_and_claude_is_left_to_the_server() {
     h.agent.compact_now(&mut u, &mut |e| evs.push(e)).unwrap();
     assert_eq!(u.len(), 3);
     assert_eq!(h.provider.requests().len(), n);
-    assert!(evs
-        .iter()
-        .any(|e| matches!(e, AgentEvent::Notice { text } if text == "nada a compactar")));
+    assert!(evs.iter().any(
+        |e| matches!(e, AgentEvent::Notice { text } if text.starts_with("nothing to compact"))
+    ));
 }
 
 // ───── H5d: pre_tool hooks before the human ─────
@@ -884,7 +925,7 @@ fn a_subagent_stop_hook_adds_to_the_report_of_its_role() {
     let mut t = Transcript::new();
     run(&h, &mut t, Some("faz"), &mut allow).0.unwrap();
     let res = results_of(&t.messages()[2]);
-    assert_eq!(res[0].1, "task:1\n\n[hook do projecto] confirma no código");
+    assert_eq!(res[0].1, "task:1\n\n[project hook] confirma no código");
 }
 
 #[cfg(unix)]
@@ -1339,4 +1380,87 @@ fn the_plan_and_the_tasks_go_with_the_summary_of_the_context() {
     let sent = h.provider.requests()[1].messages.last().unwrap().clone();
     assert_eq!(sent.content[0]["type"], "tool_result");
     assert_eq!(sent.content[1]["text"], "[ ] falta o lexer");
+}
+
+/// The real request body of every request, in order: what the API would refuse fails here.
+fn bodies(h: &Harness) -> Vec<Value> {
+    h.provider
+        .requests()
+        .iter()
+        .map(|r| tutor_agent::anthropic::body(r).expect("the API takes the request"))
+        .collect()
+}
+
+#[test]
+fn a_harness_note_after_an_answer_makes_requests_the_api_takes() {
+    let h = harness(
+        vec![
+            resp(StopReason::EndTurn, vec![text("Feito.")]),
+            resp(StopReason::EndTurn, vec![text("Corrigido.")]),
+            resp(StopReason::EndTurn, vec![text("De nada.")]),
+        ],
+        vec![],
+    );
+    let mut t = Transcript::new();
+    run(&h, &mut t, Some("corrige"), &mut allow).0.unwrap();
+    // what the host does when the checks broke: a note, and the turn goes on without a message of the person's
+    t.push(Message::system("os testes falham"));
+    run(&h, &mut t, None, &mut allow).0.unwrap();
+    run(&h, &mut t, Some("obrigado"), &mut allow).0.unwrap();
+    let b = bodies(&h);
+    assert!(b[1]["messages"][2].to_string().contains("os testes falham"));
+    assert_eq!(b[2]["messages"][2], b[1]["messages"][2], "same prefix");
+}
+
+#[test]
+fn a_turn_stopped_before_its_first_answer_does_not_end_the_conversation() {
+    let h = harness(
+        vec![
+            Err(ProviderError::Cancelled),
+            resp(StopReason::EndTurn, vec![text("Sim.")]),
+        ],
+        vec![],
+    );
+    let mut t = Transcript::new();
+    t.push(Message::user_text("faz isto"));
+    t.push(Message::system("Modo: Auto."));
+    assert_eq!(
+        run(&h, &mut t, None, &mut allow).0.unwrap(),
+        TurnOutcome::Cancelled
+    );
+    run(&h, &mut t, Some("afinal, aquilo"), &mut allow)
+        .0
+        .unwrap();
+    assert_eq!(bodies(&h).len(), 2);
+}
+
+#[test]
+fn the_journal_gets_the_turn_as_it_goes_with_every_call_answered() {
+    let log: Log = Default::default();
+    let mut h = harness(
+        vec![
+            resp(
+                StopReason::ToolUse,
+                vec![call("t1", "read", json!({"x": "a.rs"}))],
+            ),
+            resp(StopReason::EndTurn, vec![text("Feito.")]),
+        ],
+        vec![probe("read", true, 0, &log)],
+    );
+    let seen: Arc<Mutex<Vec<Vec<Role>>>> = Default::default();
+    let s2 = seen.clone();
+    h.agent.journal = Some(Arc::new(move |t| {
+        s2.lock()
+            .unwrap()
+            .push(t.messages().iter().map(|m| m.role).collect());
+    }));
+    let mut t = Transcript::new();
+    run(&h, &mut t, Some("lê a.rs"), &mut allow).0.unwrap();
+    assert_eq!(
+        *seen.lock().unwrap(),
+        [
+            vec![Role::User],
+            vec![Role::User, Role::Assistant, Role::User]
+        ]
+    );
 }

@@ -52,6 +52,19 @@ tutor_text::texts! {
     or() { en: "or", pt: "ou" }
     architect() { en: "Architect", pt: "Arquitecto" }
 
+    // ── ADR-0021 R3: the reviewer's switch, and a person's review ──
+    reviewer_off_reason() { en: "turning the reviewer off needs a reason", pt: "desligar o revisor precisa de um motivo" }
+    reviewer_project_choice() { en: "the project has the reviewer either on or off", pt: "o projecto tem o revisor ligado ou desligado" }
+    issue_without_sprint(key) { en: "{key} is in no sprint", pt: "{key} não está em nenhuma sprint" }
+    not_done_unaudited(why) { en: "not done: the audit log did not record it ({why})", pt: "não foi feito: o registo de auditoria não o gravou ({why})" }
+    own_review(assignee) {
+        en: "the issue is yours ({assignee}): someone else on the team reviews it, or the Co-Dev reviewer is turned on",
+        pt: "a issue é tua ({assignee}): revê-a outra pessoa da equipa, ou liga-se o revisor Co-Dev",
+    }
+    refusal_needs_why() { en: "say what is wrong with the change", pt: "diz o que está mal na alteração" }
+    review_moved_on(key) { en: "{key} has a newer review: look at it first", pt: "{key} tem uma revisão mais recente: vê-a primeiro" }
+    nothing_waits_for_a_person(key, why) { en: "no change of {key} waits for a person's review now: {why}", pt: "nenhuma alteração de {key} espera agora pela revisão de uma pessoa: {why}" }
+
     // ── who may do it: the acts (each starts a refusal) ──
     act_ready() { en: "approving Ready (the Definition of Ready)", pt: "aprovar o Ready (a Definition of Ready)" }
     act_done() { en: "marking an issue as Done", pt: "marcar uma issue como Done" }
@@ -60,6 +73,8 @@ tutor_text::texts! {
     act_delegate_issue() { en: "delegating the autonomy of this issue", pt: "delegar a autonomia desta issue" }
     act_delegate_sprint() { en: "delegating the autonomy of a sprint", pt: "delegar a autonomia de uma sprint" }
     act_accept_risk() { en: "accepting a security risk", pt: "aceitar um risco de segurança" }
+    act_reviewer_switch() { en: "turning the Co-Dev reviewer on or off", pt: "ligar ou desligar o revisor Co-Dev" }
+    act_person_review() { en: "reviewing in the reviewer's place", pt: "rever no lugar do revisor" }
     act_deviation() { en: "approving a deviation from the architect's rules", pt: "aprovar um desvio às regras do arquitecto" }
     act_change(file) { en: "approving a change to {file}", pt: "aprovar uma alteração a {file}" }
     act_change_rules() { en: "changing the architect's rules", pt: "alterar as regras do arquitecto" }

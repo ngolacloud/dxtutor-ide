@@ -111,7 +111,7 @@
   .sec-empty{color:var(--fg-muted);font-size:var(--fs-md);padding:4px var(--gut) 12px;line-height:1.55}
 
   /* bottom panel */
-  .panel{border-top:1px solid var(--seam);background:var(--bg-panel);display:flex;flex-direction:column;min-height:0}
+  .panel{position:relative;border-top:1px solid var(--seam);background:var(--bg-panel);display:flex;flex-direction:column;min-height:0}
   .panel-tabs{display:flex;align-items:center;padding:0 8px;border-bottom:1px solid var(--seam);height:34px;flex:none}
   .ptab{padding:0 11px;height:34px;display:flex;align-items:center;gap:6px;font-size:var(--fs-md);color:var(--fg-dim);position:relative}
   .ptab:hover{color:var(--fg)} .ptab.on{color:var(--fg)}
@@ -146,6 +146,12 @@
   .rsz:hover,.rsz.drag{background:var(--accent-soft)}
   #rsz-side{left:calc(var(--act-w,48px) + var(--side-x) - 2px)}
   #rsz-agent{right:calc(var(--agent-x) - 2px)}
+  /* a régua do painel inferior (features/panel-size.ts): dentro dele, para o seguir em qualquer alinhamento */
+  #rsz-panel{position:absolute;top:0;left:0;right:0;height:5px;cursor:row-resize;z-index:30;touch-action:none;outline:none}
+  #rsz-panel:hover,#rsz-panel.drag{background:var(--accent-soft)}#rsz-panel:focus-visible{background:var(--accent)}
+  /* maximizado: o painel fica com o espaço do editor; os separadores continuam à vista */
+  body.panel-max:not(.lay-zen) .edit{grid-template-rows:36px 0 0 minmax(0,1fr)}
+  body.panel-max:not(.lay-zen) :is(.breadcrumbs,.ebody){visibility:hidden;overflow:hidden;border:0;padding:0}
   .hidden{display:none!important}
   .cmd-center{position:absolute;left:50%;transform:translateX(-50%);width:min(600px,38vw);height:24px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-ctl);color:var(--fg-muted);font-size:var(--fs-md);white-space:nowrap;overflow:hidden}
   .cmd-center:hover{border-color:var(--border-strong);color:var(--fg)}

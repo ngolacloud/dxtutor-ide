@@ -31,11 +31,12 @@ import { makeOutput } from "./application/output";
 import { makeTerminals, TASKS_CHANNEL } from "./application/terminals";
 import { makeProblems } from "./application/problems-service";
 import type { Clock, WorkspacePort } from "./application/ports";
-import { tauriPorts, tauriProblems, tauriPty, openExternal, onLspStatus, onLspLog, lspLogBacklog } from "./infrastructure/tauri";
+import { tauriPorts, tauriProblems, tauriPty, openExternal, openSystemTerminal, onLspStatus, onLspLog, lspLogBacklog } from "./infrastructure/tauri";
 import { LSP_CHANNEL, lspLogLevel, lspLogText, newLines, type LspLogLine } from "./domain/lsp-log";
 import { PANEL_LSP_LOG_MESSAGES } from "./ui/lsp-log-messages";
 import * as L from "./infrastructure/legacy-bridge";
 import { mountTerminalView, isAppKey, type TerminalView } from "./ui/terminal-view";
+import { optionIsMeta, setOptionIsMeta } from "./ui/terminal-options";
 import { renderProblems, problemCounts } from "./ui/problems-view";
 import { renderOutput } from "./ui/output-view";
 import { renderServices, type ServicesModel } from "./ui/services-view";
@@ -225,7 +226,7 @@ function boot(): void {
     const b = (action: string, icon: string, title: string, on = "") => `<button data-action="${action}"${on ? ` data-on="${on}"` : ""} title="${title}">${icon}</button>`;
     let left = "";
     if (pt === "terminal") {
-      left = b("xt-new", L.svg("plus"), tip("newTerminal")) + b("xt-profiles", L.svg("chev"), tip("profiles")) + b("xt-split", L.svg("split"), tip("split")) + b("xt-kill", L.svg("trash"), tip("kill")) + b("xt-clear", L.svg("collapse"), tip("clearTerminal"));
+      left = b("xt-new", L.svg("plus"), tip("newTerminal")) + b("xt-profiles", L.svg("chev"), tip("profiles")) + b("xt-split", L.svg("split"), tip("split")) + b("xt-kill", L.svg("trash"), tip("kill")) + b("xt-clear", L.svg("collapse"), tip("clearTerminal")) + b("xt-system", L.svg("popout"), tip("systemTerminal"));
     } else if (pt === "problems") {
       const tg = (k: keyof ProblemFilter, ic: string, t: string) => `<button class="pt-tg${filter[k] ? " on" : ""}" data-action="pb-sev" data-on="${k}" title="${t}">${ic}</button>`;
       const scope = filter.scope ? `<button class="pt-scope" data-action="pb-clear-scope" title="${L.esc(scopeText("pbScopeTitle", { n: filter.files?.length ?? 0 }))}">${L.esc(scopeText("pbScope", { scope: filter.scope }))} ✕</button>` : "";
@@ -236,8 +237,23 @@ function boot(): void {
     } else if (pt === "services") {
       left = b("sv-refresh", L.svg("refresh"), tip("refresh"));
     }
-    tools.innerHTML = left + `<span class="pt-sep"></span>` + b("panel-close", L.svg("close"), tip("close"));
+    const max = L.panelMaximized();
+    tools.innerHTML = left + `<span class="pt-sep"></span>` + b("panel-max", L.svg(max ? "win-restore" : "win-max"), tip(max ? "restore" : "maximize")) + b("panel-close", L.svg("close"), tip("close"));
   }
+
+  L.onPanelMax(drawToolbar);
+
+  /* a pasta onde a pessoa está no terminal, se for desta pasta; senão a raiz (o backend recusa as outras) */
+  async function systemTerminal(): Promise<void> {
+    const r = L.root(), here = terminals.get(terminals.active() ?? "")?.cwd;
+    if (!r) { L.toast(tip("noFolder")); return; }
+    try {
+      await openSystemTerminal(r, here && (here === r || here.startsWith(r.replace(/\/$/, "") + "/")) ? here : r);
+    } catch (e) {
+      L.toast(tip("systemFailed", { error: String(e) }));
+    }
+  }
+  L.addCommand(tip("cmdSystemTerminal"), () => void systemTerminal());
 
   /* ───── menu de perfis (shells do SO) ───── */
   let menu: HTMLElement | null = null;
@@ -250,8 +266,9 @@ function boot(): void {
     const r = anchor.getBoundingClientRect();
     menu = document.createElement("div");
     menu.className = "menu-pop show xt-menu";
+    const option = (action: string, label: string, on: boolean) => `<div class="mi" role="menuitemcheckbox" aria-checked="${on}" data-action="${action}"><span>${L.esc(label)}</span><span class="key">${on ? "✓" : ""}</span></div>`;
     const items = shells.map((s) => `<div class="mi" data-action="xt-new-shell" data-on="${L.esc(s.path)}">${ICON_TERMINAL}<span>${L.esc(s.name)}</span><span class="key">${L.esc(s.path)}${s.default ? " · default" : ""}</span></div>`);
-    menu.innerHTML = (items.length ? items.join("") : `<div class="mi"><span>No shells found</span></div>`) + `<div class="mi-sep"></div><div class="mi" data-action="xt-split"><span>Split Terminal</span><span class="key">Ctrl+Shift+5</span></div><div class="mi" data-action="xt-kill-all"><span>Kill All Terminals</span></div>`;
+    menu.innerHTML = (items.length ? items.join("") : `<div class="mi"><span>No shells found</span></div>`) + `<div class="mi-sep"></div><div class="mi" data-action="xt-split"><span>Split Terminal</span><span class="key">Ctrl+Shift+5</span></div><div class="mi" data-action="xt-kill-all"><span>Kill All Terminals</span></div>` + (L.os() === "macos" ? `<div class="mi-sep"></div>${option("xt-meta", tip("optionMeta"), optionIsMeta())}` : "");
     document.body.appendChild(menu);
     const w = menu.offsetWidth, h = menu.offsetHeight;
     menu.style.left = `${Math.max(8, Math.min(r.left, document.documentElement.clientWidth - w - 8))}px`;
@@ -278,9 +295,12 @@ function boot(): void {
     "xt-split": { on: "click", run: (e) => { closeMenu(); view.showShared(false); terminals.split(e.on || terminals.active()); requestAnimationFrame(() => view.focus()); } },
     "xt-kill": { on: "click", run: (e) => { const id = e.on || terminals.active(); if (id) void terminals.kill(id); } },
     "xt-kill-all": { on: "click", run: () => { closeMenu(); terminals.list().map((t) => t.id).forEach((id) => void terminals.kill(id)); } },
+    "xt-system": { on: "click", run: () => void systemTerminal() },
+    "xt-meta": { on: "click", run: () => { closeMenu(); setOptionIsMeta(!optionIsMeta()); view.options(); } },
     "xt-clear": { on: "click", run: () => view.clear() },
     "xt-focus": { on: "click", run: (e) => { view.showShared(false); terminals.focus(e.on); requestAnimationFrame(() => view.focus()); } },
     "xt-shared": { on: "click", run: () => view.showShared(true) },
+    "panel-max": { on: "click", run: () => L.togglePanelMax() },
     "panel-close": { on: "click", run: () => L.togglePanel() },
     "pb-open": { on: "click", run: (e) => { const i = e.on.lastIndexOf("|"); L.openFile(e.on.slice(0, i), parseInt(e.on.slice(i + 1), 10) || 1); } },
     "pb-toggle": { on: "click", run: (e) => { if (collapsed.has(e.on)) collapsed.delete(e.on); else collapsed.add(e.on); drawProblemsAll(); } },
@@ -405,7 +425,7 @@ function boot(): void {
 
   /* ───── títulos (processo em primeiro plano) e portas, enquanto o painel está à vista ───── */
   setInterval(() => {
-    if (L.panelHidden()) return;
+    if (document.hidden || L.panelHidden()) return;
     if (activeTab() === "terminal") terminals.list().forEach((t) => void terminals.refreshInfo(t.id));
     if (visible("services")) void refreshPorts();
   }, 2500);

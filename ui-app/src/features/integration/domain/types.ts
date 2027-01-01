@@ -168,6 +168,8 @@ export interface Review {
   /** quantos achados o secret scan do que o candidato traz deu (`null`: não correu) */
   scanFindings: number | null;
   verdict: Verdict | null;
+  /** R3: a revisão que uma pessoa deu, com o revisor desligado */
+  person: PersonReview | null;
   reviewer: string | null;
   tokensIn: number;
   tokensOut: number;
@@ -198,7 +200,40 @@ export interface ReviewState {
   session: string | null;
   /** R2: o que os achados da revisão ainda pedem (`null`: sem veredicto) */
   followUp: FollowUp | null;
+  /** R3: o interruptor do revisor, do projecto e da sprint da issue */
+  reviewer: ReviewerSwitch;
 }
+
+/** R3 (ADR-0021): a revisão de uma pessoa no lugar do revisor. */
+export interface PersonReview {
+  by: string;
+  at: number;
+  approved: boolean;
+  note: string;
+}
+
+/** R3: uma escolha registada (quem, quando e porquê). */
+export interface ReviewerChoice {
+  on: boolean;
+  by: string;
+  at: number;
+  reason: string;
+}
+
+export interface ReviewerSwitch {
+  /** o que vale para a issue */
+  on: boolean;
+  /** `null`: ninguém escolheu, está ligado */
+  project: ReviewerChoice | null;
+  /** a sprint da issue; `own: null`: segue o projecto */
+  sprint: { id: string; name: string; own: ReviewerChoice | null } | null;
+}
+
+export type ReviewerScope = "project" | "sprint";
+
+/** R3: há uma alteração à espera da revisão de uma pessoa, ou já revista por uma (pode mudar de ideias até integrar). */
+export const personReviews = (s: ReviewState): boolean =>
+  !!s.review && s.review.state !== "integrated" && s.gate.checks.ok && ["awaiting_person", "person_ok", "person_refused"].includes(s.gate.reviewer.code);
 
 /** R2 (ADR-0021): o destino dos achados do revisor. */
 export interface FollowUp {
@@ -376,6 +411,7 @@ export function parseReview(v: unknown): Review | null {
     security: parseSecurity(o.security),
     scanFindings: scan && Array.isArray(scan.findings) ? scan.findings.length : null,
     verdict: parseVerdict(o.verdict),
+    person: parsePersonReview(o.person),
     reviewer: strOr(o.reviewer),
     tokensIn: num(o.tokensIn),
     tokensOut: num(o.tokensOut),
@@ -410,7 +446,25 @@ export function parseState(v: unknown): ReviewState | null {
     uncommitted: strs(o.uncommitted),
     session: strOr(o.session),
     followUp: parseFollowUp(o.followUp),
+    reviewer: parseReviewerSwitch(o.reviewer) ?? { on: true, project: null, sprint: null },
   };
+}
+
+export function parsePersonReview(v: unknown): PersonReview | null {
+  const o = obj(v);
+  return o && str(o.by) ? { by: str(o.by), at: num(o.at), approved: o.approved === true, note: str(o.note) } : null;
+}
+
+const parseChoice = (v: unknown): ReviewerChoice | null => {
+  const o = obj(v);
+  return o && typeof o.on === "boolean" ? { on: o.on, by: str(o.by), at: num(o.at), reason: str(o.reason) } : null;
+};
+
+export function parseReviewerSwitch(v: unknown): ReviewerSwitch | null {
+  const o = obj(v);
+  if (!o || typeof o.on !== "boolean") return null;
+  const sp = obj(o.sprint);
+  return { on: o.on, project: parseChoice(o.project), sprint: sp && str(sp.id) ? { id: str(sp.id), name: str(sp.name), own: parseChoice(sp.own) } : null };
 }
 
 function parseFollowUp(v: unknown): FollowUp | null {

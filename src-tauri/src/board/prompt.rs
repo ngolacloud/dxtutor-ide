@@ -31,6 +31,7 @@ pub fn issue_prompt_from(
     };
     let data = tutor_agent::issue_prompt::IssueData {
         key: i.key.clone(),
+        uid: i.uid.clone(),
         title: i.title.clone(),
         kind: i.kind.clone(),
         story_as: i.story_as.clone(),
@@ -45,13 +46,14 @@ pub fn issue_prompt_from(
         method: Some(methodology(&p, i, now_ms())),
         requirements: issue_requirement_refs(i, Path::new(root)),
     };
-    Ok(tutor_agent::issue_prompt::render_in(
-        dir,
-        Path::new(root),
-        &data,
-        lang,
-        &syntax_outline,
-    ))
+    let mut r =
+        tutor_agent::issue_prompt::render_in(dir, Path::new(root), &data, lang, &syntax_outline);
+    // ADR-0022 W1: work that began goes on from what is recorded, whoever takes it up (another session, another engine)
+    if let Some(s) = situation(st, root, key) {
+        r.text = format!("{}\n\n{s}\n", r.text.trim_end());
+        r.tokens = r.text.chars().count().div_ceil(4);
+    }
+    Ok(r)
 }
 
 /// E2b: the requirements of the issue (linked by hand, then the ones its text names) as the project's `docs/spec` has

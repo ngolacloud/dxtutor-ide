@@ -5,11 +5,12 @@
 
 import { groupShortcuts, type Shortcut } from "../domain/shortcut-groups";
 import { esc, svg } from "../../../core";
+import { row, segmented } from "./settings-parts";
 import type { SETTINGS_PAGE_MESSAGES } from "./settings-page-messages";
 
 type T = (k: keyof typeof SETTINGS_PAGE_MESSAGES.en, p?: Record<string, string | number>) => string;
 
-export const SETTINGS_CATS = ["general", "models", "codev", "agents", "shortcuts"] as const;
+export const SETTINGS_CATS = ["general", "models", "codev", "cost", "agents", "shortcuts"] as const;
 export type SettingsCat = (typeof SETTINGS_CATS)[number];
 /** A categoria pedida; o que não for uma (um evento de clique, por exemplo) é a primeira. */
 export const settingsCat = (v: unknown): SettingsCat => SETTINGS_CATS.find((c) => c === v) ?? "general";
@@ -25,13 +26,9 @@ export interface SettingsData {
   policy: string[][];
   roles: Array<{ id: string; label: string; desc: string; col: string; provider: string }>;
   shortcuts: Shortcut[];
+  /** Custo e desempenho, já desenhada (ui/cost-settings.ts). */
+  cost: string;
 }
-
-const row = (label: string, sub: string, control: string): string =>
-  `<div class="set-row"><div class="set-l"><b>${label}</b>${sub ? `<span>${sub}</span>` : ""}</div><div class="set-c">${control}</div></div>`;
-
-const segmented = (action: string, xs: Array<{ id: string; on: boolean; html: string }>): string =>
-  `<div class="set-seg">${xs.map((x) => `<button class="${x.on ? "on" : ""}" aria-pressed="${x.on}" data-action="${action}" data-on="${esc(x.id)}">${x.html}</button>`).join("")}</div>`;
 
 function provider(t: T, p: SettingsData["providers"][number]): string {
   const id = esc(p.id);
@@ -84,6 +81,8 @@ function body(t: T, d: SettingsData, cat: SettingsCat): string {
           ),
         )
         .join("")}</div>`;
+    case "cost":
+      return d.cost;
     case "agents":
       return `<div class="cdv-acp-engine-host"></div><div class="cdv-agents-config-host"></div>`;
     case "shortcuts":
@@ -97,11 +96,11 @@ function body(t: T, d: SettingsData, cat: SettingsCat): string {
   }
 }
 
-const SUB: Partial<Record<SettingsCat, "generalSub" | "modelsSub" | "codevSub" | "shortcutsSub">> = { general: "generalSub", models: "modelsSub", codev: "codevSub", shortcuts: "shortcutsSub" };
+const SUB: Partial<Record<SettingsCat, "generalSub" | "modelsSub" | "codevSub" | "costSub" | "shortcutsSub">> = { general: "generalSub", models: "modelsSub", codev: "codevSub", cost: "costSub", shortcuts: "shortcutsSub" };
 
 export function settingsPageHtml(t: T, d: SettingsData): string {
-  // os agentes da conta só existem na app desktop
-  const cats = SETTINGS_CATS.filter((c) => c !== "agents" || d.desktop);
+  // os agentes da conta e o agente que estes parâmetros afinam só existem na app desktop
+  const cats = SETTINGS_CATS.filter((c) => (c !== "agents" && c !== "cost") || d.desktop);
   const cat = cats.includes(d.cat) ? d.cat : "general";
   return `<div class="page set"><nav class="set-nav" aria-label="${t("nav")}">${cats
     .map((c) => `<button class="${c === cat ? "on" : ""}"${c === cat ? ' aria-current="page"' : ""} data-action="set-cat" data-on="${c}">${t(c)}</button>`)

@@ -41,7 +41,7 @@ strip_comments() {
 }
 
 # Baseline esperada (Etapa 0 — MIGRATION §2/§3). Actualizar DELIBERADAMENTE.
-EXPECT_TOTAL=460
+EXPECT_TOTAL=467
 # @ts-nocheck: contamos a DIRECTIVA real (linha-comentário `// @ts-nocheck`), não
 # a palavra por substring (A6 antigo contava 24 com `grep -rl`, inflado por 13
 # ficheiros que só a mencionam em prosa/JSDoc). Baseline = 0 desde a U4j5b do ADR-0004
@@ -245,8 +245,13 @@ EXPECT_TSNOCHECK=0
 # A página acordada com trabalho (só o auto-teste o chama): awake.rs (novo) com selftest_unseen: 455 + 1 = 456.
 # ADR-0010 A7 (retomar as conversas dos agentes da conta): commands/agents.rs ganha agents_acp_sessions (21→22): 456 + 1 = 457.
 # ADR-0023 T2 (a língua do texto que nasce no Rust): commands/language.rs (novo) com ui_language_set: 457 + 1 = 458.
-# ADR-0021 R2 (os achados do revisor têm destino): commands/codev_review.rs ganha codev_review_return e codev_review_open_issues (7→9): 458 + 2 = 460.
-declare -A EXPECT_PER_FILE=( [awake.rs]=1 [commands/language.rs]=1 [commands/update.rs]=2 [lib.rs]=0 [commands/review.rs]=3 [commands/codeintel.rs]=11 [commands/tests.rs]=10 [commands/git.rs]=53 [commands/codev.rs]=5 [commands/codev_agent.rs]=30 [commands/codev_worktree.rs]=9 [commands/agents.rs]=22 [commands/codev_review.rs]=9 [commands/codev_autonomy.rs]=6 [commands/dictation.rs]=4 [commands/search.rs]=6 [commands/agent.rs]=16 [commands/assistant.rs]=8 [commands/debug_cmds.rs]=38 [commands/hood.rs]=5 [commands/ops.rs]=6 [commands/codebase.rs]=2 [commands/devcontainer.rs]=8 [commands/sandbox.rs]=3 [commands/scaffold.rs]=6 [commands/pair.rs]=4 [commands/plugins.rs]=3 [commands/study.rs]=17 [commands/missions.rs]=4 [bridge.rs]=16 [fsops.rs]=4 [lsp.rs]=29 [pty.rs]=7 [commands/panel.rs]=2 [commands/protect.rs]=5 [commands/iac.rs]=3 [commands/vault.rs]=10 [commands/deploy.rs]=8 [commands/deploy_green.rs]=7 [commands/runbook.rs]=6 [commands/platform.rs]=11 [commands/metrics.rs]=6 [commands/lsp_install.rs]=2 [commands/llm_policy.rs]=3 [commands/notify.rs]=1 [commands/preview.rs]=1 [commands/git_ai.rs]=2 [commands/schedules.rs]=6 [commands/worktree_resources.rs]=3 [board.rs]=29 [commands/git_bisect.rs]=4 [board_file.rs]=3 )
+# «Custo e qualidade» (o que cada turno dos agentes custou e como acabou): agent_turns.rs (novo) com agent_costs: 458 + 1 = 459.
+# ADR-0022 W7/W8 (o workflow desenhado): workflows.rs (novo) com workflow_load e workflow_save: + 2.
+# O terminal como o do sistema: pty.rs ganha pty_ack (7→8, a página diz o que já desenhou) e system_terminal.rs (novo)
+# com open_system_terminal: + 2 = 463.
+# ADR-0021 R2 (os achados do revisor têm destino): commands/codev_review.rs ganha codev_review_return e codev_review_open_issues (7→9): 463 + 2 = 465.
+# ADR-0021 R3 (o interruptor do revisor): commands/codev_review.rs ganha codev_reviewer_set e codev_review_person (9→11): 465 + 2 = 467.
+declare -A EXPECT_PER_FILE=( [system_terminal.rs]=1 [awake.rs]=1 [agent_turns.rs]=1 [workflows.rs]=2 [commands/language.rs]=1 [commands/update.rs]=2 [lib.rs]=0 [commands/review.rs]=3 [commands/codeintel.rs]=11 [commands/tests.rs]=10 [commands/git.rs]=53 [commands/codev.rs]=5 [commands/codev_agent.rs]=30 [commands/codev_worktree.rs]=9 [commands/agents.rs]=22 [commands/codev_review.rs]=11 [commands/codev_autonomy.rs]=6 [commands/dictation.rs]=4 [commands/search.rs]=6 [commands/agent.rs]=16 [commands/assistant.rs]=8 [commands/debug_cmds.rs]=38 [commands/hood.rs]=5 [commands/ops.rs]=6 [commands/codebase.rs]=2 [commands/devcontainer.rs]=8 [commands/sandbox.rs]=3 [commands/scaffold.rs]=6 [commands/pair.rs]=4 [commands/plugins.rs]=3 [commands/study.rs]=17 [commands/missions.rs]=4 [bridge.rs]=16 [fsops.rs]=4 [lsp.rs]=29 [pty.rs]=8 [commands/panel.rs]=2 [commands/protect.rs]=5 [commands/iac.rs]=3 [commands/vault.rs]=10 [commands/deploy.rs]=8 [commands/deploy_green.rs]=7 [commands/runbook.rs]=6 [commands/platform.rs]=11 [commands/metrics.rs]=6 [commands/lsp_install.rs]=2 [commands/llm_policy.rs]=3 [commands/notify.rs]=1 [commands/preview.rs]=1 [commands/git_ai.rs]=2 [commands/schedules.rs]=6 [commands/worktree_resources.rs]=3 [board.rs]=29 [commands/git_bisect.rs]=4 [board_file.rs]=3 )
 
 echo "== A1 · comandos registados em generate_handler! =="
 # Extrai o bloco generate_handler!, remove comentários //, apanha os identificadores
@@ -265,7 +270,7 @@ fi
 
 echo "== A2 · #[tauri::command] por ficheiro =="
 sum=0
-for f in lib.rs awake.rs commands/language.rs commands/update.rs commands/review.rs commands/codeintel.rs commands/tests.rs commands/git.rs commands/codev.rs commands/codev_agent.rs commands/codev_worktree.rs commands/agents.rs commands/codev_review.rs commands/codev_autonomy.rs commands/dictation.rs commands/search.rs commands/agent.rs commands/assistant.rs commands/debug_cmds.rs commands/hood.rs commands/ops.rs commands/codebase.rs commands/devcontainer.rs commands/sandbox.rs commands/scaffold.rs commands/pair.rs commands/plugins.rs commands/study.rs commands/missions.rs bridge.rs fsops.rs lsp.rs pty.rs commands/panel.rs commands/protect.rs commands/iac.rs commands/vault.rs commands/deploy.rs commands/deploy_green.rs commands/runbook.rs commands/platform.rs commands/metrics.rs commands/lsp_install.rs commands/llm_policy.rs commands/notify.rs commands/preview.rs commands/git_ai.rs commands/schedules.rs commands/worktree_resources.rs board.rs commands/git_bisect.rs board_file.rs; do
+for f in lib.rs system_terminal.rs agent_turns.rs workflows.rs awake.rs commands/language.rs commands/update.rs commands/review.rs commands/codeintel.rs commands/tests.rs commands/git.rs commands/codev.rs commands/codev_agent.rs commands/codev_worktree.rs commands/agents.rs commands/codev_review.rs commands/codev_autonomy.rs commands/dictation.rs commands/search.rs commands/agent.rs commands/assistant.rs commands/debug_cmds.rs commands/hood.rs commands/ops.rs commands/codebase.rs commands/devcontainer.rs commands/sandbox.rs commands/scaffold.rs commands/pair.rs commands/plugins.rs commands/study.rs commands/missions.rs bridge.rs fsops.rs lsp.rs pty.rs commands/panel.rs commands/protect.rs commands/iac.rs commands/vault.rs commands/deploy.rs commands/deploy_green.rs commands/runbook.rs commands/platform.rs commands/metrics.rs commands/lsp_install.rs commands/llm_policy.rs commands/notify.rs commands/preview.rs commands/git_ai.rs commands/schedules.rs commands/worktree_resources.rs board.rs commands/git_bisect.rs board_file.rs; do
   # `grep -c` imprime 0 E sai com status 1 quando não há matches (ex. lib.rs após o 13º
   # grupo sair), por isso NÃO encadeamos `|| echo 0` (duplicaria para "0\n0" e partia a
   # aritmética); normalizamos o vazio para 0 à parte.
@@ -361,7 +366,7 @@ fi
 # O resíduo strangler `features/<f>.ts` (publica os shims window.*) está FORA
 # desta subárvore e não é governado por A7/A8 — é transitório (ADR, passo 6).
 # A7/A8 cobrem CADA feature nesta lista (codev + ext; a próxima acrescenta-se aqui).
-FEATURES="codev ext codereview scm debug board visualizer infra learn panel arch testing lsp project hood ops codebase comments welcome protect vault deploy newproject integration titlebar layout runner editing explorer-menu agents sessions preview quota update worktrees inbox schedules jump"
+FEATURES="codev ext codereview scm debug board visualizer infra learn panel arch testing lsp project hood ops codebase comments welcome protect vault deploy newproject integration titlebar layout runner editing explorer-menu agents sessions preview quota costs workflow update worktrees inbox schedules jump help"
 FEAT_ROOT=ui-app/src/features
 
 echo "== A7 · domínio não importa application/ui/infrastructure =="
@@ -466,7 +471,7 @@ echo "== A10 · comandos síncronos (correm na thread da UI) só os da lista =="
 # a um par ou ao assistente em curso, o ditado, as gravações com debounce do quadro e dos breakpoints, parar o
 # depurador ou um processo) e os puros e baratos. Um comando novo nasce `async`; esta lista só encolhe.
 SYNC_ALLOW="
-pty_write pty_resize pty_kill pty_info
+pty_write pty_resize pty_kill
 pair_send pair_stop
 codev_agent_send codev_agent_approve codev_agent_review codev_agent_override codev_agent_set_mode
 codev_agent_cancel codev_agent_set_plan codev_agent_live
@@ -528,6 +533,16 @@ if [ -z "$a12" ]; then
   pass "nenhum git pelo exec fora do auto-teste"
 else
   bad "git pelo exec (usa um comando git_*):"; printf '%s\n' "$a12" | sed 's/^/       /'
+fi
+
+echo
+echo "== A13 · nenhum texto português novo no Rust fora dos catálogos (ADR-0023 T8) =="
+# O que a pessoa lê sai na língua da interface: o texto vive num text.rs (`tutor_text::texts!`), em inglês e português. As
+# frases sem acentos também contam. A lista dos ficheiros que ainda têm português (quase tudo texto do modelo) só encolhe.
+if a13=$(bash scripts/rust-pt.sh); then
+  pass "só os $(grep -cE '^[a-z]' scripts/rust-pt-allow.txt) ficheiros da lista têm texto em português"
+else
+  bad "português no Rust (põe-no no text.rs da área, ou acerta scripts/rust-pt-allow.txt):"; printf '%s\n' "$a13" | sed 's/^/       /'
 fi
 
 echo

@@ -164,6 +164,13 @@ function openBoard(): void {
   openLegacyBoard();
 }
 
+/** «Plan and start a sprint» (palette): sprints live in the folder's Project — Planning starts them, and its issues go to
+ *  Co-Dev. Without a Project (browser) it is the old board, whose own button says that no agent runs there. */
+function openSprints(): void {
+  if (services.project && (agentAvailable() || projectAvailable())) return services.project.openProject("planning");
+  openLegacyBoard();
+}
+
 /* A5 (PROJ-01) and ADR-0014 P4b2: what the Studio generates goes, as proposals, to the inbox of the folder's Project
    (desktop), where a human accepts or dismisses each one. Only in the browser do the issues stay on the board above. */
 async function genBacklog(): Promise<void> {
@@ -332,7 +339,7 @@ VIEW.board = boardView;
    quem o importa vê sempre o backlog a sério. ── */
 export {
   mkIssue, openBoard, setStage, autoTest, rejectIssue, dropIssue, newIssue, genBacklog, genBacklogIssues, renderBoardView,
-  runIssueCosted as runIssue, delegateOwned as delegate, runSprintGuarded as runSprint, approveExplained as approveIssue,
+  openSprints, runIssueCosted as runIssue, delegateOwned as delegate, runSprintGuarded as runSprint, approveExplained as approveIssue,
   BL, STAGES,
 };
 services.board = {

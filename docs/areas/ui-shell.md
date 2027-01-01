@@ -142,6 +142,16 @@ em «Amazon RDS», em cinzento). Abre nas aplicações: sem uma não há o que c
   dos menus (`MENUS`), corre o comando numa página limpa (o `localStorage` também: os breakpoints ficam lá), abre-a
   outra vez, carrega na tecla e compara o que se vê; uma tecla sem efeito também falha. Tecla nova num menu ou na paleta
   = este e2e verde (`CI=1 npx playwright test -c ui-app/e2e/playwright.config.ts shortcuts`).
+- **Uma só tabela (2026-12-31):** cada tecla da app tem uma linha em `app/shortcut-table.ts` (as teclas, o tema e o sítio
+  onde valem); saem dela a lista das Definições e a página `reference/shortcuts` do site, nas duas línguas. O
+  `tests/shortcut-table.test.ts` reprova duas acções com a mesma tecla no mesmo sítio, uma tecla da paleta ou de um menu
+  que falte, a página do site por actualizar, uma tecla sem dono e dois listeners com a mesma tecla.
+- **Ctrl+W, Ctrl+Tab (2026-12-31):** o Ctrl/⌘+W fecha o separador à vista; sem nenhum, fecha a janela (`services.frame.close`:
+  o Auto Save grava primeiro), mas nunca com a tecla presa. No menu Window do macOS o «Fechar» do sistema, que traz sempre
+  o ⌘W, deu lugar a um item nosso com ⇧⌘W. Ctrl+Tab e Ctrl+Shift+Tab mudam de separador, com Control também no Mac.
+- **Ctrl+Alt não é Ctrl:** um listener de Ctrl+letra exclui o `altKey` (o Ctrl+Alt+P do PairCode abria também a paleta).
+- **A paleta inteira corre num teste:** `tests/palette.run.test.ts` arranca a app do browser e corre cada comando; um que
+  rebente, ou que não mude nem diga nada, falha.
 - **Ctrl+L** abre ou fecha a conversa do Co-Dev (`toggleChat`, `features/codev.ts`); com o foco num terminal real a
   tecla é da shell (limpa o ecrã), como no VS Code.
 - **Zoom da janela, só no desktop** (como o VS Code): Ctrl+= / Ctrl++ / Ctrl+- / Ctrl+0 (e o teclado numérico) e
@@ -363,10 +373,17 @@ mostra o texto como vem.
   português do lado inglês). Já lá estão as permissões (`tutor_agent::permissions::text`), o turno, os checkpoints e os erros do
   provedor (`tutor_agent::text`) e a sessão do Co-Dev (`codev_agent/text.rs`), e a actividade e as regras do Project (`tutor_board::project::said`, gravadas
   como código: `docs/areas/project.md`), os outros erros dele (`tutor_board::project::text`) e os comandos do quadro, os papéis e as regras do
-  arquitecto (`board/text.rs`, `tutor_agent::text`). As notas que só o modelo lê ficam de fora.
+  arquitecto (`board/text.rs`, `tutor_agent::text`). As worktrees têm o seu (`tutor_eval::gitwork::text`); a revisão, a autonomia, o
+  pull request e a análise de segurança estão no `codev_review/text.rs`; os agentes da conta, o MCP, os plugins e os agendados no
+  `agents/text.rs`; os hooks e o cliente MCP no `tutor_agent::text`. Correr, medir e avaliar código fica no `tutor_eval::text` (o avaliador no
+  contentor recebe a língua em `DXTUTOR_LANG`), o resto do git no `gitwork::text`, as dicas no `tutor_llm::text`, e os servidores de
+  linguagem e o PairCode no `text.rs` de cada um. As notas que só o modelo lê ficam de fora.
 - Nenhum código decide pelo texto: compara um código (o «bloqueada» do registo usa `permissions::text::is_no_request`; a
   medição pergunta `codev_agent::unsandboxed`). A excepção é o cartão «sem chave» (`provider-errors.ts`), que ainda reconhece a frase:
   muda-se dos dois lados.
+- O A13 do `arch:check` reprova um texto português novo fora dos catálogos, com ou sem acentos (`scripts/rust-pt.sh`; `--list` mostra
+  os que há). Um texto para a pessoa vai para o `text.rs` da área. O `scripts/rust-pt-allow.txt` só encolhe: `*` nos ficheiros que
+  só falam com o modelo, o número exacto nos outros. Prova-se com `bash scripts/rust-pt.test.sh`.
 - Um teste em português usa `tutor_text::with(Lang::PtAo, …)`, só na thread dele; nunca o `set`, que é do processo inteiro.
 - Testes: `cargo test -p tutor-text`, `cargo test -p tutor-agent the_reasons_come_in`, passos `backendLanguage` e `acpTools` do auto-teste.
 
@@ -577,3 +594,16 @@ vezes: logo e no frame seguinte, porque a largura dos títulos ainda muda depois
 barra. Vault, Deploy, Dependências e Onboarding usam a página do Ops: a mesma margem, o título e a frase por baixo.
 
 O cabeçalho de um painel lateral (`.side-hd`) tem sempre 42 px, com ou sem botões: o título não salta ao trocar de painel.
+
+## A ajuda dentro da app (`ui-app/src/features/help/`, 2026-12-31)
+
+O separador «Help» (menu Help e paleta) mostra as notas das features (`features/<f>/notes.ts` e `notes.en.ts`), as mesmas de
+que sai a documentação do site: procura, um tema com as acções dele, todas as dicas e uma dica por dia.
+
+- As notas carregam-se num `import()` (`infrastructure/legacy-bridge.ts`), só quando o separador abre. Nenhum módulo do
+  arranque pode importar `app/notes/registry` nem um `notes.ts`: voltavam ao pacote principal.
+- `app/notes/registry.en.ts` é o par inglês do registo; o `tests/help.test.ts` reprova uma feature ou uma acção que esteja
+  só num deles. Uma feature nova com notas entra nos dois.
+- As dicas vêm do campo `tips` das notas: nenhuma se escreve só para a ajuda.
+- Ao escrever só se redesenha a coluna dos resultados: a caixa fica com o cursor.
+- O «About» diz a versão da barra de estado (`currentBuild`, `app/build-info.ts`).

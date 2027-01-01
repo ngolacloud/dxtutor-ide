@@ -999,6 +999,13 @@ fn container_args(
         "-v".into(),
         format!("{}:{COURSE_MOUNT}:ro", env.plugin_dir.display()),
     ];
+    // A língua da interface (o avaliador fala inglês sem isto; um avaliador antigo ignora-a). ADR-0023
+    if tutor_text::current() == tutor_text::Lang::PtAo {
+        args.extend([
+            "-e".into(),
+            format!("{}={}", tutor_text::LANG_ENV, tutor_text::current().code()),
+        ]);
+    }
     // Com o SELinux (Fedora, RHEL) o contentor não lê uma pasta do HOME; `:z` mudaria as etiquetas dela no anfitrião.
     if rt.name != "delonix" {
         args.extend(["--security-opt".into(), "label=disable".into()]);

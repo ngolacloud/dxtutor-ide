@@ -19,6 +19,7 @@
    `../index.ts`.) */
 
 import type { DictationMissing } from "../domain/dictation";
+import type { ResumedIssue } from "../domain/agent-map";
 import type { DebugStep } from "../domain/debug-steps";
 import type { TurnDiffInfo, TurnFileDiff } from "../domain/turn-diff";
 import type {
@@ -320,6 +321,8 @@ export interface AgentGateway {
     debug?: boolean;
     /** A2 (toolset 23, `/pricing`): a pricing session — only these carry the `pricing` tool. */
     pricing?: boolean;
+    /** ADR-0022 (`/workflow`): only these carry the `workflow_propose` tool. */
+    workflow?: boolean;
     /** H2: the project of the workspace the session works in (relative; `null`: the whole workspace). */
     project?: string | null;
     /** Multi Co-Dev (phase 3): the issue's session works in its worktree (the backend finds it). */
@@ -384,6 +387,8 @@ export interface UsageDetail {
 }
 
 export interface AgentChatDeps {
+  /** ADR-0022 W1: a issue em que ficou uma sessão retomada, como o backend a repôs (`null`: nenhuma). */
+  resumed?(session: string): Promise<ResumedIssue | null>;
   /** Asks the human before something that cannot be undone from the chat (RF-G07: discarding a stopped turn). */
   confirm?(message: string): Promise<boolean>;
   /** Multi Co-Dev (fase 3): onde a sessão trabalha, quando não é a árvore principal («⎇ ramo · worktree»):

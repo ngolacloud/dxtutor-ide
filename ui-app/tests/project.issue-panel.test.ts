@@ -37,6 +37,21 @@ describe("the criteria with Co-Dev's answers", () => {
   });
 });
 
+describe("the stable id (ADR-0022 W1)", () => {
+  const bar = (over: Record<string, unknown>): string => {
+    const st = { status: "ready", project: project(over), error: null, view: "board", selected: "P-1", detail: null, reports: null, filters: { q: "", quick: [], me: "" }, swim: "epic", prompt: null, drift: null, sprintPlan: null } as unknown as ProjectState;
+    const host = document.createElement("div");
+    host.innerHTML = renderProject(st, NOW);
+    return host.querySelector(".pj-issue .pj-key")!.textContent!;
+  };
+  it("shows beside the key while the issue is in activity, and only then", () => {
+    const uid = "k7f3q9x2ma";
+    for (const state of ["progress", "review", "accept"]) expect(bar({ uid, state })).toBe(`P-1 · ${uid}`);
+    for (const state of ["todo", "done"]) expect(bar({ uid, state })).toBe("P-1");
+    expect(bar({ state: "progress" })).toBe("P-1"); // a store of before the ids
+  });
+});
+
 describe("the panel across repaints", () => {
   it("shows each criterion once with its proof, and keeps the sections the person opened — per issue", () => {
     let paint = (): void => undefined;

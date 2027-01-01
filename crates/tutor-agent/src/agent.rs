@@ -70,6 +70,9 @@ pub struct AgentConfig {
     pub deferred: Vec<String>,
     /// H7: the server's compaction threshold (`None`: its default) — a long-context session ([`crate::session`]).
     pub compaction_at: Option<u64>,
+    /// The most characters of a tool's result that enter the conversation, and are paid again in every request after
+    /// it. `read` has its own limits, with a note that says how to go on, and is never cut by a lower one.
+    pub max_result_chars: usize,
 }
 
 impl AgentConfig {
@@ -90,6 +93,7 @@ impl AgentConfig {
             web_search: None,
             deferred: vec![],
             compaction_at: None,
+            max_result_chars: MAX_RESULT_CHARS,
         }
     }
 }
@@ -547,6 +551,9 @@ pub type Anchor = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 /// S4b: given a call that ran without error (its name and input), a note for its result ([`Agent::advisor`]).
 pub type Advisor = Arc<dyn Fn(&str, &Value) -> Option<String> + Send + Sync>;
 
+/// Keeps the transcript somewhere safe while a turn runs ([`Agent::journal`]).
+pub type Journal = Arc<dyn Fn(&Transcript) + Send + Sync>;
+
 pub struct Agent {
     provider: Arc<dyn Provider>,
     tools: Vec<Arc<dyn Tool>>,
@@ -566,6 +573,9 @@ pub struct Agent {
     /// The state the harness keeps by itself (the approved plan, the task list): it goes with every summary of the
     /// context, so what is left to do never depends on what the summary remembered. `None`: nothing.
     pub anchor: Option<Anchor>,
+    /// Called before each request of a turn, when every call in the transcript has its result: what it saves can be
+    /// resumed, so a crash in a long turn loses at most the step being run. `None`: nothing.
+    pub journal: Option<Journal>,
     /// The next [`Agent::run_turn`] goes on with a turn that already has its checkpoint (the host gave the model one more
     /// go): no other is taken, so undoing the turn undoes all of it. Each run clears it.
     pub has_checkpoint: AtomicBool,
@@ -696,17 +706,21 @@ fn add_usage(t: &mut Usage, u: &Usage) {
 /// Corta um resultado demasiado grande, mantendo o início e o fim, e diz ao modelo como
 /// pedir menos de cada vez.
 pub fn clip(s: String) -> String {
+    clip_to(s, MAX_RESULT_CHARS)
+}
+
+pub fn clip_to(s: String, max: usize) -> String {
     let n = s.chars().count();
-    if n <= MAX_RESULT_CHARS {
+    if n <= max {
         return s;
     }
-    let head: String = s.chars().take(MAX_RESULT_CHARS * 4 / 5).collect();
-    let tail: String = s.chars().skip(n - MAX_RESULT_CHARS / 5).collect();
+    let head: String = s.chars().take(max * 4 / 5).collect();
+    let tail: String = s.chars().skip(n - max / 5).collect();
     format!(
         "{head}\n…[resultado truncado: {} de {n} caracteres omitidos do meio. Pede menos de cada \
          vez: `read` com offset/limit, `grep` com path/glob ou mode=\"count\", ou filtra a saída do \
          comando (`| tail -n 80`, `| grep erro`)]…\n{tail}",
-        n - MAX_RESULT_CHARS
+        n - max
     )
 }
 
@@ -728,6 +742,7 @@ impl Agent {
             hunks: None,
             advisor: None,
             anchor: None,
+            journal: None,
             has_checkpoint: AtomicBool::new(false),
             last_prompt: Default::default(),
             inbox: Default::default(),
@@ -819,12 +834,15 @@ impl Agent {
     }
 
     /// H5b: the summary of `messages[..cut]` (as a request would send them), by the session's own model, with no
-    /// stream to the UI. `None` when the model gave no text.
+    /// stream to the UI. `None` when the model gave no text. It is a request like the others: its tokens go into `turn`
+    /// and to the UI, or the cost and the limits of the turn would miss the dearest prompt of a long conversation.
     fn summarize(
         &self,
         messages: &[Message],
         cut: usize,
         keep: Option<&str>,
+        turn: &mut Usage,
+        events: &mut dyn FnMut(AgentEvent),
     ) -> Result<Option<String>, ProviderError> {
         let mut msgs = request_view(&messages[..cut], None);
         // H7: what the project's `pre_compact` hooks say the summary must keep
@@ -858,6 +876,11 @@ impl Agent {
         let r = self
             .provider
             .stream(&req, &mut |_| !cancel.load(Ordering::Relaxed))?;
+        add_usage(turn, &r.usage);
+        events(AgentEvent::Usage {
+            request: r.usage,
+            turn: *turn,
+        });
         let text = Message::assistant(r.content).text();
         Ok((!text.trim().is_empty()).then(|| {
             let text = text.trim();
@@ -873,6 +896,7 @@ impl Agent {
     fn maybe_compact(
         &self,
         t: &Transcript,
+        turn: &mut Usage,
         events: &mut dyn FnMut(AgentEvent),
     ) -> Option<(String, usize)> {
         let limit = self.cfg.client_compaction_at?;
@@ -893,7 +917,7 @@ impl Agent {
                 return None;
             }
         };
-        match self.summarize(t.messages(), cut, keep.as_deref()) {
+        match self.summarize(t.messages(), cut, keep.as_deref(), turn, events) {
             Ok(Some(s)) => {
                 self.last_prompt.store(0, Ordering::Relaxed);
                 events(AgentEvent::Notice {
@@ -955,7 +979,7 @@ impl Agent {
         let n = t.len();
         if latest_compaction(t.messages()).is_some_and(|(i, _, _)| i + 1 == n) || n == 0 {
             events(AgentEvent::Notice {
-                text: "nada a compactar".into(),
+                text: text::nothing_to_compact(),
             });
             events(AgentEvent::Done {
                 outcome: outcome.clone(),
@@ -975,7 +999,13 @@ impl Agent {
             }
         };
         let summary = self
-            .summarize(t.messages(), n, keep.as_deref())
+            .summarize(
+                t.messages(),
+                n,
+                keep.as_deref(),
+                &mut Usage::default(),
+                events,
+            )
             .map_err(AgentError::Provider)?
             .ok_or_else(|| AgentError::UnexpectedStop("the summary came back empty".into()))?;
         t.push(Message::assistant(vec![
@@ -1038,9 +1068,12 @@ impl Agent {
             if self.cancelled() {
                 return Ok(self.finish(TurnOutcome::Cancelled, events, &mut tracker, approve));
             }
+            if let Some(save) = &self.journal {
+                save(transcript);
+            }
             // H5b: a compaction found now stays pending until its answer arrives (it goes into that message)
             if pending.is_none() {
-                pending = self.maybe_compact(transcript, events);
+                pending = self.maybe_compact(transcript, &mut turn, events);
             }
             let req = self.request(
                 transcript,
@@ -1238,8 +1271,7 @@ impl Agent {
             events(AgentEvent::Notice { text });
         }
         if let Some(fb) = feedback {
-            out.content
-                .push_str(&format!("\n\n[hook do projecto] {fb}"));
+            out.content.push_str(&crate::text::hook_feedback(&fb));
         }
         if let (Some(before), Some(t), Some(files)) = (before, tracker, self.hunks.as_deref()) {
             let writer = crate::bash_review::Writer::Hook;
@@ -1679,7 +1711,7 @@ impl Agent {
                         events(AgentEvent::Notice { text });
                     }
                     if let Some(fb) = feedback {
-                        o.content.push_str(&format!("\n\n[hook do projecto] {fb}"));
+                        o.content.push_str(&crate::text::hook_feedback(&fb));
                     }
                 }
                 // S4b: what the host's security analysis says of the lines a write put in a file
@@ -1689,7 +1721,12 @@ impl Agent {
                         o.content.push_str(&note);
                     }
                 }
-                let content = clip(o.content);
+                let max = if c.name == "read" {
+                    MAX_RESULT_CHARS
+                } else {
+                    self.cfg.max_result_chars
+                };
+                let content = clip_to(o.content, max);
                 events(AgentEvent::ToolResult {
                     id: c.id.clone(),
                     name: c.name.clone(),

@@ -612,12 +612,12 @@ fn write_support(root: &Path, support: &std::collections::BTreeMap<String, Strin
 /// Human-readable summary from the exit result and a light scan for a compile error.
 fn summarize(raw: &str, passed: bool) -> String {
     if passed {
-        return "testes passaram".to_string();
+        return crate::text::tests_passed();
     }
     if raw.contains("error:") || raw.contains("error[") {
-        return "não compilou (erro de compilação)".to_string();
+        return crate::text::not_compiled();
     }
-    "testes falharam".to_string()
+    crate::text::tests_failed()
 }
 
 /// Parse `path:line:col: severity: message` lines (the GCC/Clang family's format). Lines without

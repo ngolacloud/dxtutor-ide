@@ -17,12 +17,15 @@ import { services } from "../../../app/services";
 import { setProblemsOverride } from "../../diagnostics";
 import { setDrawStackOverride, stackCount, stackState, dxRun, dxStop } from "../../stack";
 import { agSend } from "../../codev";
-import { setPanelTab as shellSetPanelTab, togglePanel as shellTogglePanel } from "../../shell";
+import { setPanelTab as shellSetPanelTab, togglePanel as shellTogglePanel, togglePanelMax } from "../../shell";
+import { maximizePanel, onPanelMax, panelMaximized } from "../../panel-size";
+import { CMD } from "../../../app/commands";
 import { workspaceStore } from "../../../app/store/workspace";
 import { pairState } from "../../../app/pair-state";
 import { dxr } from "../../../app/dxr";
 
-export { esc, svg, toast };
+export { esc, svg, toast, togglePanelMax, onPanelMax, panelMaximized };
+export const addCommand = (label: string, run: () => void): void => { CMD.push([label, "", run]); };
 
 
 /** O contrato que o `bridge.ts` consome em `DXR.term`. */
@@ -67,6 +70,7 @@ export const extraEnv = (): Record<string, string> => {
 const fsKey = (rel: string): string => String(workspaceStore.root ?? "") + rel;
 export const hasFile = (rel: string): boolean => !!workspaceStore.files && !!workspaceStore.files[fsKey(rel)];
 export const openFile = (rel: string, line?: number): void => {
+  maximizePanel(false); // quem segue uma ligação quer ver o ficheiro, mesmo que já fosse o separador activo
   try {
     services.tabs!.openPath(fsKey(rel), line);
   } catch {

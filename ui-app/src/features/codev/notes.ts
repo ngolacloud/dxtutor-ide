@@ -9,7 +9,7 @@ export const CODEV_NOTES: FeatureNotes = {
   summary:
     "Quando o Co-Dev cria ou edita código, escreve-o no próprio editor: abre o ficheiro, escreve só as linhas que mudam, no sítio delas (as antigas riscadas, as novas a aparecer), e no fim aceitas ou rejeitas cada bloco com as diferenças à vista. Nada fica no ficheiro sem o teu «Aceitar».",
   code: ["ui-app/src/features/codev/application/codev-sessions.ts", "ui-app/src/features/codev/ui/session-view.ts", "ui-app/src/features/codev/ui/codevs-view.ts", "ui-app/src/features/codev/domain/scope-overlap.ts", "ui-app/src/features/codev/domain/agent-map.ts", "ui-app/src/features/codev/application/agent-map.ts", "ui-app/src/features/codev/ui/agent-map-view.ts", "ui-app/src/features/codev/application/hunk-review.ts", "ui-app/src/features/codev/application/local-proposals.ts", "ui-app/src/features/codev/domain/proposal.ts", "crates/tutor-agent/src/hunks.rs", "ui-app/src/features/codev/domain/backlog.ts", "ui-app/src/features/codev/ui/backlog-view.ts", "src-tauri/src/backlog.rs", "crates/tutor-board/src/project/backlog.rs", "ui-app/src/platform/desktop/gateway.ts", "crates/tutor-llm/src/gateway.rs", "crates/tutor-board/src/project/spec.rs", "crates/tutor-board/src/project/reverse.rs", "src-tauri/src/ide_tool.rs", "src-tauri/src/debug_tool.rs", "crates/tutor-eval/src/dapprobe.rs", "ui-app/src/features/codev/domain/debug.ts", "src-tauri/src/pricing_tool.rs", "crates/tutor-board/src/project/pricing.rs", "ui-app/src/features/codev/domain/pricing-command.ts", "ui-app/src/features/codev/domain/turn-diff.ts", "ui-app/src/features/codev/ui/turn-diff-panel.ts", "crates/tutor-agent/src/checkpoint.rs", "ui-app/src/features/comments/domain/diff-comment.ts", "ui-app/src/features/comments/application/diff-comments.ts", "ui-app/src/features/comments/ui/diff-hooks.ts", "ui-app/src/features/comments/ui/diff-view.ts", "ui-app/src/app/drag.ts", "ui-app/src/features/codev/ui/composer.ts", "ui-app/src/features/codev/domain/engine-reason.ts", "ui-app/src/features/codev/domain/auto-project.ts", "ui-app/src/features/codev/application/auto-project.ts", "src-tauri/src/codev_project.rs"],
-  updated: "2026-12-20",
+  updated: "2026-12-31",
   actions: [
     {
       title: "Especificar antes do código (/spec)",
@@ -292,6 +292,27 @@ export const CODEV_NOTES: FeatureNotes = {
       covers: ["codev:set-cat", "codev:set-find", "codev:set-prov-open"],
     },
     {
+      title: "Custo e desempenho do Co-Dev",
+      where: ["Definições › Custo e desempenho", "separador «Agentes: custo e qualidade» › «Definições de custo e desempenho»"],
+      what: "Os parâmetros que mudam o que o Co-Dev gasta e quanto trabalha: três perfis (Económico, Equilibrado, Rigoroso) e cada valor à parte. Valem para as conversas novas do Co-Dev.",
+      howTo: [
+        "Escolhe um perfil; ou muda só um valor, e o perfil passa a «À medida».",
+        "Esforço: quanto o modelo pensa antes de agir. Baixa-o em tarefas simples.",
+        "Limite por volta: o Co-Dev pára antes de uma volta custar mais do que isso.",
+        "Saída das ferramentas e resumo da conversa: quanto volta a ir em cada pedido ao modelo.",
+      ],
+      flow: [
+        "O que escolhes vai com a conversa quando ela começa (`Tuning`) e fica gravado com ela: retomá-la mantém os mesmos valores. O que não escolhes fica com o valor de origem.",
+        "O limite por volta conta também os sub-agentes, e só funciona com um modelo de preço conhecido.",
+      ],
+      tips: [
+        "Muda um valor de cada vez e vê o efeito em «Agentes: custo e qualidade».",
+        "Cortar a saída das ferramentas quase sempre poupa, mas o agente pode ter de pedir a parte cortada, e essa volta sai mais cara.",
+      ],
+      limits: ["Um agente da tua conta (Claude Code, Codex…) não usa estes valores: tem o seu modelo e o seu esforço, em Definições › Agentes."],
+      covers: ["codev:set-cost-preset", "codev:set-effort", "codev:set-light", "codev:set-tuning", "codev:open-costs"],
+    },
+    {
       title: "Usar o gateway de IA da organização",
       where: ["Definições › Modelos › «Gateway de IA da organização» e o cartão «Gateway»", "chat do Co-Dev › lista de modelos (com o Gateway activo, as rotas)"],
       what:
@@ -567,6 +588,7 @@ export const CODEV_NOTES: FeatureNotes = {
       ],
       tips: [
         "A conversa num agente da conta aparece na faixa dos Co-Devs, nas «Sessions» e na caixa «Precisa de ti» como as outras.",
+        "«/retomar» devolve a conversa à issue em que estava: o que aceitares e o fim da issue contam para ela. Se a issue já não está no Project, a conversa continua sem issue e diz-to.",
         "«/retomar» mostra também as conversas com os agentes da conta desta pasta, com o nome do agente. A conversa fica guardada no programa dele; as de uma issue recomeçam pelo Project.",
         "O /backlog, o /project, o /debug, o /pricing e os pedidos de arquitectura correm neste agente, sem chave de API: as propostas aparecem na conversa ou no Studio, e o /debug usa o depurador do IDE à tua vista. Lançar um programa no depurador pergunta-te sempre.",
         "Com o «/plano» o agente só investiga: o dxtutor recusa cada edição e, no fim, pergunta-te com «Aprovar plano» e «Continuar a planear». Só depois de aprovares é que ele começa. Até lá, um comando que possa mudar alguma coisa é recusado e dito na conversa; os que só lêem continuam a perguntar-te.",

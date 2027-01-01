@@ -356,6 +356,31 @@ test("/retomar: lista as conversas, abre a escolhida com resume (sem criar outra
   expect(t.gateway.send).toHaveBeenLastCalledWith("sess-b", "e agora?", { kind: "chat" });
 });
 
+test("/retomar: a conversa volta à issue dela, e a issue da conversa anterior não fica (ADR-0022 W1)", async () => {
+  const at: { now: { key: string; project: string | null; worktree: boolean } | null } = { now: { key: "DX-9", project: "apps/web", worktree: true } };
+  const t = setup("sess-b", { resumed: vi.fn(async () => at.now) });
+  const start = t.gateway.start as ReturnType<typeof vi.fn>;
+  t.setScript((s) => t.emit(done(), s));
+  await t.chat.issue({ key: "DX-1", text: "faz", scope: ["src/**"], template: "v1" });
+  expect(t.chat.issueKey()).toBe("DX-1");
+  const saved = [{ id: "sess-b", title: "pagar", messages: 6, model: "m", created: 1, updated: 1, issue: "DX-2" }];
+  (t.gateway.sessions as ReturnType<typeof vi.fn>).mockResolvedValue(saved);
+  start.mockResolvedValue("sess-b");
+  await t.chat.resumeMenu();
+  // the key it has now (another one than when it was saved)
+  expect(t.chat.issueKey()).toBe("DX-9");
+  expect(t.calls).toContain("text Conversa retomada na issue DX-9. Continua a escrever — o agente tem o histórico completo e o ponto da situação.");
+  t.setScript(() => t.emit(done(), "sess-b"));
+  await t.chat.send("continua");
+  expect(t.gateway.send).toHaveBeenLastCalledWith("sess-b", "continua", expect.objectContaining({ kind: "issue", issue: "DX-9" }));
+  expect((t.gateway.send as ReturnType<typeof vi.fn>).mock.lastCall![2]).not.toHaveProperty("scope");
+  // the issue left the Project: no issue, and it is said
+  at.now = null;
+  await t.chat.resumeMenu();
+  expect(t.chat.issueKey()).toBeNull();
+  expect(t.calls).toContain("note issue A issue DX-2 já não está no Project: esta conversa continua sem issue.");
+});
+
 test("/retomar sem sessões ou cancelado não abre nada", async () => {
   const t = setup("");
   await t.chat.resumeMenu();
@@ -368,6 +393,7 @@ test("/retomar sem sessões ou cancelado não abre nada", async () => {
 });
 
 test("parse e rótulos das sessões", () => {
+  expect(describeSession({ id: "a", title: "pagar", messages: 1, model: "m", created: 1, updated: 2, issue: "DX-2" }, 2, ptCopy)).toMatch(/^DX-2 · pagar · /);
   expect(parseSessions([{ id: "a", title: "t", messages: 1, model: "m", created: 1, updated: 2 }, { id: 3 }, null]).length).toBe(1);
   expect(parseSessions("nada")).toEqual([]);
   expect(parseHistory([{ role: "user", text: "olá" }, { role: "system", text: "x" }])).toEqual([{ role: "user", text: "olá", tools: [] }]);

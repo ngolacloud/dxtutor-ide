@@ -25,7 +25,7 @@ fn last(st: &ProjectStore, at: &Place, key: &str) -> Result<Review, String> {
     st.review_latest(&at.board, key)
         .map_err(|e| e.message)?
         .filter(|r| r.verdict.is_some())
-        .ok_or_else(|| format!("{key} has no verdict of the reviewer"))
+        .ok_or_else(|| text::no_verdict_of(key))
 }
 
 /// What the review found, without the project's secrets: it goes to the store, the exported board and a prompt.
@@ -84,25 +84,23 @@ pub fn send_back(
     lang: ReplyLang,
 ) -> Result<SentBack, String> {
     if is_running(at, key) {
-        return Err(format!("a review of {key} is running"));
+        return Err(text::review_of_running(key));
     }
     let f = facts(db, at, key)?;
     let r = last(&store(db)?, at, key)?;
     if r.state != "reviewed" {
-        return Err(format!("the newest review of {key} is «{}»", r.state));
+        return Err(text::review_unfinished(key, &r.state));
     }
     let serious = found(at, &r, true);
     if serious.is_empty() {
-        return Err(format!("the newest review of {key} has no serious finding"));
+        return Err(text::no_serious_finding(key));
     }
     if !f
         .tips
         .as_ref()
         .is_ok_and(|t| board_tips(t).head == r.tips.head)
     {
-        return Err(format!(
-            "the branch of {key} moved since the review: review it again"
-        ));
+        return Err(text::branch_moved_on(key));
     }
     let what = format!("return {key} to its Co-Dev: {}", labels(&serious));
     let scope = format!("review #{}", r.id);

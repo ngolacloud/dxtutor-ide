@@ -29,6 +29,8 @@ export interface PtyPort {
   kill(id: string): Promise<boolean>;
   shells(): Promise<ShellProfile[]>;
   info(id: string): Promise<PtyInfo>;
+  /** A vista já desenhou `units` (UTF-16) da saída: o backend pode ler mais (sem isto, pára de ler o programa). */
+  ack(id: string, units: number): Promise<void>;
   onData(cb: (id: string, data: string) => void): Promise<Unlisten>;
   onExit(cb: (id: string, code: number) => void): Promise<Unlisten>;
 }

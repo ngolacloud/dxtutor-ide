@@ -51,10 +51,88 @@ pub(super) fn start_work(s: &Session, key: &str, origin: Option<&Origin>) -> Res
         .map(|_| ())
 }
 
+/// ADR-0022 W1: the session works on `key` from now on, here and in its file: a resume is still about it.
+pub(super) fn work_on(s: &Session, key: &str) {
+    *s.issue_key.lock().unwrap() = Some(key.to_string());
+    let saved = crate::board::saved_issue(
+        s.change_log.as_deref(),
+        &s.board_root.display().to_string(),
+        key,
+    );
+    if let Some(l) = s.log.lock().unwrap().as_mut() {
+        // without the Project at hand the id is not known: the one already written is not lost
+        if saved.uid.is_empty() && l.issue().is_some_and(|i| i.key == key) {
+            return;
+        }
+        if let Err(e) = l.set_issue(Some(saved)) {
+            eprintln!("[codev] the issue of session {} was not saved: {e}", s.id);
+        }
+    }
+}
+
+/// What a session starts with of its issue.
+#[derive(Default)]
+pub(super) struct Work {
+    pub issue: Option<session::SessionIssue>,
+    /// On a resume: it was the session's work already (the person started it, or accepted it), so it still is.
+    pub bound: Option<crate::ide_tool::WorkBinding>,
+    /// What the model is told with the next request.
+    pub note: Option<String>,
+}
+
+/// The issue of a session that starts: the one asked for, or — on a resume without one — the one it was saved with,
+/// found by its id in the Project of now. One that is not there any more is not replaced by whoever has its key.
+pub(super) fn resumed_issue(
+    spec: &StartSpec,
+    meta: &SessionMeta,
+    resumed: bool,
+) -> Result<Work, String> {
+    let db = spec.change_log.as_deref();
+    let board = board_root(Path::new(&meta.root), meta.project.as_deref())?
+        .display()
+        .to_string();
+    if let Some(k) = spec.issue_key.as_deref().filter(|k| !k.trim().is_empty()) {
+        return Ok(Work {
+            issue: Some(crate::board::saved_issue(db, &board, k)),
+            ..Work::default()
+        });
+    }
+    let Some(saved) = meta.issue.as_ref().filter(|_| resumed) else {
+        return Ok(Work::default());
+    };
+    // a store that does not open now is not an issue that is gone: the conversation keeps what it was saved with
+    let found = crate::board::find_saved(db, &board, saved).unwrap_or_else(|e| {
+        eprintln!(
+            "[codev] the issue of session {} was not checked: {e}",
+            meta.id
+        );
+        Some(saved.clone())
+    });
+    let Some(now) = found else {
+        return Ok(Work {
+            note: Some(crate::board::issue_gone_note(&saved.key)),
+            ..Work::default()
+        });
+    };
+    let note = db
+        .and_then(|db| tutor_board::project::ProjectStore::open(db).ok())
+        .and_then(|st| crate::board::situation(&st, &board, &now.key));
+    Ok(Work {
+        bound: Some(crate::ide_tool::WorkBinding::Issue {
+            key: now.key.clone(),
+            summary: String::new(),
+        }),
+        issue: Some(now),
+        note,
+    })
+}
+
 /// Toolset 26: the session works on `key` from now on (the person accepted it after `project.start`): the flow
 /// tools (`finish_issue`, the criteria, the DoD) and the guided gate are about it, as for a request made for it.
 pub(super) fn adopt_issue(s: &Session, key: &str) {
-    *s.issue_key.lock().unwrap() = Some(key.to_string());
+    work_on(s, key);
+    // RF-T03: from now on the turn's cost is this issue's, and its budget holds
+    *s.budget.lock().unwrap() = budget_for(s, key);
     if let Some(p) = project_of(s) {
         if let Some(i) = p.issues.iter().find(|i| i.key == key) {
             *s.flow.criteria.lock().unwrap() =

@@ -1094,3 +1094,72 @@ fn findings_that_do_not_block_open_issues_and_the_integration_goes_on() {
         "{got:?}"
     );
 }
+
+/* ───── ADR-0021 R3: with the reviewer off, it waits for a person ───── */
+
+#[test]
+fn with_the_reviewer_off_it_waits_for_a_person_and_goes_on_after_their_review() {
+    let w = World::new();
+    w.approve();
+    delegate(&w, &["review", "follow", "integrate"]);
+    rv::set_reviewer(
+        &w.db,
+        &w.at(),
+        &w.key,
+        rv::Scope::Project,
+        Some(false),
+        "small team",
+        None,
+    )
+    .unwrap();
+    let r = rig(&w, None);
+    let before = head(&w);
+    let step = review_now(&r.rt, &w.at(), &w.key, Trigger::SessionFinished).unwrap();
+    assert_eq!(
+        (step.outcome.as_str(), step.code.as_str()),
+        ("stopped", "awaiting_person")
+    );
+    // nor does it integrate when the functional approval arrives first
+    let s = integrate_now(&r.rt, &w.at(), &w.key, Trigger::FunctionalApproved).unwrap();
+    assert_eq!(s.code, "awaiting_person");
+    assert_eq!(head(&w), before);
+    let id = w.state().review.unwrap().id;
+    rv::person_review(&w.db, &w.at(), &w.key, id, false, "no test", None).unwrap();
+    let s = integrate_now(&r.rt, &w.at(), &w.key, Trigger::PersonReviewed).unwrap();
+    assert_eq!(s.code, "person_refused");
+    assert_eq!(head(&w), before);
+    rv::person_review(&w.db, &w.at(), &w.key, id, true, "", None).unwrap();
+    let s = integrate_now(&r.rt, &w.at(), &w.key, Trigger::PersonReviewed).unwrap();
+    assert_eq!(s.code, "integrated");
+    assert_ne!(head(&w), before);
+}
+
+#[test]
+fn turning_the_reviewer_on_again_makes_the_same_tips_reviewable() {
+    let w = World::new();
+    w.approve();
+    delegate(&w, &["review"]);
+    let set = |on: bool| {
+        rv::set_reviewer(
+            &w.db,
+            &w.at(),
+            &w.key,
+            rv::Scope::Project,
+            Some(on),
+            "a reason",
+            None,
+        )
+        .unwrap()
+    };
+    set(false);
+    let r = rig(&w, Some(vec![verdict_call("v1", all_met()), say("done")]));
+    let go = || {
+        review_now(&r.rt, &w.at(), &w.key, Trigger::Committed)
+            .unwrap()
+            .code
+    };
+    assert_eq!(go(), "awaiting_person");
+    assert_eq!(go(), "already_reviewed");
+    set(true);
+    assert_eq!(go(), "reviewed");
+}

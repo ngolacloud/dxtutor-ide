@@ -407,6 +407,10 @@ O que o Co-Dev está a fazer não depende da memória do modelo; o harness guard
   revisão diz «X não está no plano que aprovaste», mesmo com «permitir sempre»; num plano que veio de um pedido anterior,
   a alteração é recusada e o modelo tem de propor outro. O Automático não é travado: só leva a marca do chat
   (`plan-order.ts`). O que um comando escreveu só se diz.
+- **A issue volta com a sessão** (ADR-0022 W1): o `SessionMeta.issue` (chave e id) muda reescrevendo só a primeira linha do
+  ficheiro (`SessionLog::set_issue`; nunca um tipo de linha novo, que uma app mais antiga cortava). Ao retomar sem dizer qual,
+  o `resumed_issue` procura-a pelo id: se a chave mudou, fica a nova; se saiu do Project, a sessão fica sem issue e di-lo,
+  nunca com outra que tenha a mesma chave. A UI lê-a do `codev_agent_live` depois do `/retomar`.
 - **As tarefas e o plano voltam** numa sessão retomada e num «Rewind to here» (`state_of` lê-os da conversa gravada) e
   vão com cada resumo do contexto, o nosso e o do servidor (`Agent.anchor`).
 - **Um turno que acaba com tarefas por fazer** recebe uma nota, uma só vez: continua, actualiza a lista ou diz o que falta
@@ -439,6 +443,15 @@ antes do turno falha:
 - Cada tentativa são pedidos ao modelo: contam para o orçamento da issue e para o `--max-cost`/`--max-requests` da CLI.
 Testes: `cargo test -p dxtutor-ide --lib codev_agent::tests::auto_`, `an_issue_whose_work_was_undone`,
 `tests/codev.agent-chat.test.ts` (Automático), passo `codevCourse` do auto-teste.
+- **As notas do harness no histórico (2026-12-31).** O histórico só cresce e uma nota (`Role::System`) fica onde foi escrita.
+  A API da Anthropic só aceita `system` depois de uma mensagem da pessoa e no fim ou antes de uma resposta: é o
+  `anthropic::wire_messages` que lhe dá a forma certa (fora dali vai como texto da pessoa em `<system-note>`). GOTCHA: um teste
+  com um provedor falso não vê isto; uma nota nova prova-se com o `anthropic::body` (`tests/agent_loop.rs`, `bodies`).
+- **O turno grava-se enquanto corre:** o `Agent::journal` chama o `SessionLog::sync` antes de cada pedido, com todas as
+  chamadas já respondidas. Uma linha cortada por um crash é reescrita na gravação seguinte (`torn`).
+- **Orçamento (RF-T03):** vale também para a issue aceite na conversa (`project.next`/`project.start`, em `adopt_issue`). Um
+  modelo sem preço em `cost.rs` não começa uma issue com orçamento (`budget_refusal`); um modelo local não custa nada. Um
+  modelo novo entra no `PRICES` do `cost.rs` e do `domain/pricing.ts`.
 
 ### A verificação final em todos os modos (`codev_agent/verify.rs`, o ciclo em `turn.rs`)
 

@@ -123,6 +123,11 @@ pub struct StartSpec {
     /// Toolset 23 (A2): a pricing session (the UI opens one for `/pricing`): it gets the `pricing` tool (measured
     /// facts, the estimate's arithmetic, the check of the estimate's sources). Saved with the session (`scopes`).
     pub pricing: bool,
+    /// ADR-0022: a conversation that draws the project's workflows (`/workflow`): it gets `workflow_propose`. Saved
+    /// with the session (`scopes`).
+    pub workflow: bool,
+    /// Where the workflows it proposes are shown (`None`: no window).
+    pub workflow_show: Option<crate::workflows::Emit>,
     /// H7: the `preview` tool of the desktop app (it asks the window for a screenshot of a localhost page). `Some`
     /// gives a NEW session the scope `preview` (recorded); a session with the scope resumed without it (the headless
     /// agent) gets [`crate::preview_tool::PreviewTool::headless`], so its tool list stays the same.
@@ -162,6 +167,8 @@ pub struct StartSpec {
     /// architect) run on the provider's light model ([`crate::git_ai::light_model`]). Saved with the session (`scopes`)
     /// when the provider has a lighter model; ignored on a resume.
     pub light_subagents: bool,
+    /// The person's cost and performance settings; saved with the session, ignored on a resume.
+    pub tuning: session::Tuning,
 }
 
 /// The light model of the session's read-only sub-agents: the provider's (Haiku, a Flash) when the session recorded the
@@ -339,6 +346,8 @@ struct Session {
     trust_store: Option<PathBuf>,
     /// H2: the project of the workspace (relative), from the session's meta.
     project: Option<String>,
+    /// The provider of the conversation (`claude`, `ollama`…), from the session's meta.
+    provider: String,
     agent: Agent,
     transcript: Mutex<Transcript>,
     busy: AtomicBool,
@@ -346,7 +355,7 @@ struct Session {
     /// tool_use_id → (canal onde a UI responde, regra sugerida para «permitir sempre»)
     pending: Mutex<HashMap<String, Pending>>,
     /// O registo em disco (`None` se não foi possível criá-lo — a sessão funciona na mesma).
-    log: Mutex<Option<SessionLog>>,
+    log: Arc<Mutex<Option<SessionLog>>>,
     /// O último modo anunciado ao modelo (mensagem `system` a meio da conversa).
     announced: Mutex<Option<Mode>>,
     /// Modo plano e lista de tarefas (partilhados com as ferramentas e a política).
@@ -390,6 +399,10 @@ struct Session {
     /// The budget of the current issue request (RF-T03): the tightest of the issue's and the
     /// sprint's, with what was spent before this turn.
     budget: Mutex<Option<Budget>>,
+    /// The person's limit for each turn (USD).
+    turn_usd: Option<f64>,
+    /// ADR-0022: what the workflow the person turned on says for this conversation, when it is news.
+    workflow: Option<crate::workflows::Teller>,
     /// Who drove the PairCode session at the last human decision (RF-P04; `None` outside one).
     driver: Mutex<Option<String>>,
     /// RF-A03/A04: tool_use_id → the architect's rules a call under review breaks …
@@ -466,8 +479,8 @@ pub fn set_driver(id: &str, driver: Option<String>) {
 }
 
 mod budget;
-use budget::budget_for;
 pub use budget::{budget_check, Budget};
+use budget::{budget_for, budget_refusal, priced_model};
 
 /// A checkpoint as the UI lists it: whether the conversation can go back with the files.
 #[derive(Debug, Clone, serde::Serialize)]
@@ -685,10 +698,26 @@ pub fn start(
                 scopes,
                 worktree: worktree.map(|w| w.display().to_string()),
                 project,
+                issue: None, // below, with the Project of the session's folder
+                tuning: spec.tuning.clone().within_limits(),
             };
             (meta, Transcript::new(), None)
         }
     };
+    // ADR-0022 W1: the issue the session works on — the request's, or, on a resume, the one it was saved with
+    let mut meta = meta;
+    let mut log = log;
+    let work = resumed_issue(&spec, &meta, log.is_some())?;
+    if let (Some(l), Some(i)) = (log.as_mut(), &work.issue) {
+        // its key may be another one today (an issue that is not in the Project stays written: it may come back)
+        if let Err(e) = l.set_issue(Some(i.clone())) {
+            eprintln!(
+                "[codev] the issue of session {} was not saved: {e}",
+                meta.id
+            );
+        }
+    }
+    meta.issue = work.issue.clone();
     // Multi Co-Dev (phase 3): the tools work in the session's worktree, when it has one; the
     // project (database, audit log, roles, permissions, claims) stays `root`
     let work_root = match meta.worktree.as_deref() {
@@ -725,7 +754,6 @@ pub fn start(
     let mut web_domains = vec![];
     let (sandbox, net_proxy) =
         session_sandbox(&root, &work_root, &spec, &mut notes, &mut web_domains);
-    let mut meta = meta;
     let new_session = log.is_none();
     let mcp_clients = Mutex::new(mcp::catalog::Clients::new());
     let connected = if meta.toolset >= 3 {
@@ -768,7 +796,7 @@ pub fn start(
         })
         .collect();
     // sem registo em disco a sessão funciona na mesma (só não se retoma)
-    let log = match log {
+    let mut log = match log {
         Some(l) => Some(l),
         None => dir.as_ref().and_then(|d| SessionLog::create(d, &meta).ok()),
     };
@@ -779,6 +807,20 @@ pub fn start(
     acfg.client_compaction_at = client_compaction_at(&meta.provider);
     if meta.has_long_context() {
         acfg.compaction_at = Some(LONG_CONTEXT_COMPACT_AT);
+    }
+    let tuning = &meta.tuning;
+    if let Some(at) = tuning.compact_at {
+        // on the server with Claude, here with the others: the same setting
+        match &mut acfg.client_compaction_at {
+            Some(here) => *here = at,
+            None => acfg.compaction_at = Some(at),
+        }
+    }
+    if let Some(n) = tuning.max_requests {
+        acfg.max_iterations = n;
+    }
+    if let Some(n) = tuning.result_chars {
+        acfg.max_result_chars = n;
     }
     // the human's review pauses often pass 5 minutes: the prefix (tools + system) lives an hour
     if meta.provider == "claude" {
@@ -834,7 +876,6 @@ pub fn start(
     };
     place.learn();
     let redactor = place.redactor();
-    let mut log = log;
     if let Some(l) = log.as_mut() {
         l.set_redactor(redactor.clone());
     }
@@ -855,7 +896,10 @@ pub fn start(
         provider: provider.clone(),
         model: meta.model.clone(),
         light_model: subagent_light_model(&meta),
-        effort: acfg.effort,
+        effort: match tuning.subagent_effort.as_deref() {
+            Some(e) => parse_effort(Some(e)),
+            None => acfg.effort,
+        },
         lang: meta.lang(),
     };
     let tools = agent_tools(
@@ -884,6 +928,11 @@ pub fn start(
                 Path::new(&place.board),
                 spec.change_log.as_deref(),
             ))
+            .chain(session_workflow_tool(
+                &meta,
+                spec.change_log.as_deref(),
+                spec.workflow_show.as_ref(),
+            ))
             .chain(session_preview_tool(&meta, spec.preview.as_ref()))
             .chain(session_browser_tool(&meta))
             .chain(mcp_tools)
@@ -893,6 +942,14 @@ pub fn start(
     agent.checkpoints = checkpoints;
     agent.hunks = files;
     agent.anchor = Some(course::anchor(&flow));
+    // the conversation is saved as the turn goes, not only when it ends (a turn may wait hours for a review)
+    let log = Arc::new(Mutex::new(log));
+    let journal = log.clone();
+    agent.journal = Some(Arc::new(move |t| {
+        if let Some(l) = journal.lock().unwrap().as_mut() {
+            let _ = l.sync(t);
+        }
+    }));
     // S4b: what a write puts in a file goes through our security rules, and the model sees the findings; an
     // issue ends (finish_issue) only without a high finding in its work that no person accepted
     agent.advisor = Some(crate::codev_security::advisor(work_root.clone()));
@@ -941,11 +998,14 @@ pub fn start(
             first_notes.push(format!("[hook session_start do projecto]\n{c}"));
         }
     }
+    // ADR-0022 W1: whoever takes up an issue goes on from what is recorded, not from what the model remembers
+    first_notes.extend(work.note);
     let id = meta.id.clone();
+    let board_dir = board_root(&root, meta.project.as_deref())?;
     let s = Session {
         id: id.clone(),
         project_root: root.clone(),
-        board_root: board_root(&root, meta.project.as_deref())?,
+        board_root: board_dir.clone(),
         worktree: meta.worktree.as_ref().map(PathBuf::from),
         trust_store: spec.trust_store.clone(),
         project: meta.project.clone(),
@@ -954,7 +1014,8 @@ pub fn start(
         busy: AtomicBool::new(false),
         policy: Mutex::new(policy),
         pending: Mutex::new(HashMap::new()),
-        log: Mutex::new(log),
+        log,
+        provider: meta.provider.clone(),
         announced: Mutex::new(None),
         flow,
         interrupted: AtomicBool::new(interrupted),
@@ -970,11 +1031,21 @@ pub fn start(
         sandbox: sandbox.clone(),
         review: Mutex::new(HashMap::new()),
         change_log: spec.change_log.clone(),
-        issue_key: Mutex::new(spec.issue_key.clone().filter(|k| !k.trim().is_empty())),
+        issue_key: Mutex::new(work.issue.map(|i| i.key)),
         cp_marks: Mutex::new(HashMap::new()),
         origin: Mutex::new(None),
         redactor,
         budget: Mutex::new(None),
+        turn_usd: meta.tuning.turn_usd,
+        // a conversation that draws the workflows does not follow the ones it is changing
+        workflow: (!meta.has_workflow()).then(|| {
+            crate::workflows::teller(
+                root.clone(),
+                board_dir,
+                spec.change_log.clone(),
+                spec.trust_store.clone(),
+            )
+        }),
         driver: Mutex::new(None),
         violating: Mutex::new(HashMap::new()),
         overrides: Mutex::new(HashMap::new()),
@@ -987,7 +1058,7 @@ pub fn start(
         toolset: meta.toolset,
         lang: meta.lang(),
         unguided: spec.unguided,
-        bound: Mutex::new(None),
+        bound: Mutex::new(work.bound),
     };
     sessions().lock().unwrap().insert(id.clone(), Arc::new(s));
     Ok(id)
@@ -997,7 +1068,7 @@ mod session_tools;
 pub use session_tools::{million_context, LONG_CONTEXT_COMPACT_AT};
 use session_tools::{
     session_browser_tool, session_debug_tool, session_host_tools, session_preview_tool,
-    session_pricing_tool, session_scopes, worktree_of,
+    session_pricing_tool, session_scopes, session_workflow_tool, worktree_of,
 };
 
 /// Do the commands of the session `id` run without the OS sandbox (turned off, or none on this machine)?
@@ -1071,7 +1142,9 @@ pub fn turn_file(
 
 mod issue_flow;
 pub use issue_flow::is_red_run;
-use issue_flow::{adopt_issue, project_of, settle_flow, start_work, tdd_observe, TddTrace};
+use issue_flow::{
+    adopt_issue, project_of, resumed_issue, settle_flow, start_work, tdd_observe, work_on, TddTrace,
+};
 
 /// A new audit row with the session, the current request and the mode filled in.
 fn audit_entry(s: &Session, event: &str) -> tutor_board::project::AuditEntry {
@@ -1226,6 +1299,18 @@ pub fn rewind(id: &str, cp: u32, conversation: bool) -> Result<String, String> {
         return Err(text::rewind_files_only());
     }
     let msg = cps.restore(cp)?;
+    if let Some(db) = &s.change_log {
+        let session = audit_entry(&s, "rewind").session;
+        let root = s.board_root.display().to_string();
+        // «Cost & quality»: the work of those turns was thrown away
+        let undone = tutor_board::project::ProjectStore::open(db).and_then(|mut st| {
+            st.undo_agent_turns(&root, &session, cp)
+                .map_err(|e| e.message)
+        });
+        if let Err(e) = undone {
+            eprintln!("agent_turns: {e}");
+        }
+    }
     match (conversation, mark) {
         (true, Some(n)) => {
             let mut t = s.transcript.lock().unwrap();

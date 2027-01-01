@@ -52,6 +52,8 @@ dentro do OWASP Top 10). Regras do S1, todas no Rust e com testes:
   nunca aceita: pára (`security`) e espera que uma pessoa aceite e peça a revisão outra vez. A chave de um achado é
   estável (regra, ficheiro, sha256 do texto da linha). Testes: `cargo test -p tutor-eval secscan`, `-p tutor-board
   integration`, `-p dxtutor-ide codev_review codev_autonomy`, `tests/integration.test.ts`.
+- **Só uma pessoa desliga o revisor (ADR-0021 R3),** com motivo, papel e auditoria (`review.reviewer`), e a revisão de uma
+  pessoa (`review.person`) toma o lugar dele. Nenhum dos dois é uma `Op`, uma acção delegável ou uma ferramenta de um agente.
 - **Compilar o candidato corre código dele** (`build.rs`, macros): só por `Ctx::compile`, dentro de
   `OsSandbox::for_candidate` — sem rede, só a pasta temporária escrevível, o resto da pasta de dados da app escondido.
   Nunca o `OsSandbox::for_project` (deixa escrever no checkout e nas caches, e não esconde uma pasta que contém o projecto).

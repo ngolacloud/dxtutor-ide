@@ -442,6 +442,15 @@ fn review(f: &Facts) -> Step {
             r.reviewer.clone().unwrap_or_default(),
         ],
     ));
+    // ADR-0021 R3: a person's review, in the reviewer's place
+    if let Some(p) = &r.person {
+        items.push(item(
+            "PERSON_REVIEW",
+            Some(p.approved),
+            p.by.clone(),
+            vec![p.at.to_string()],
+        ));
+    }
     if let Some(v) = &r.verdict {
         let met = v.criteria.iter().filter(|c| c.status == "met").count();
         items.push(item(
@@ -519,6 +528,7 @@ mod tests {
 
     fn issue() -> Issue {
         Issue {
+            uid: String::new(),
             key: "PRJ-1".into(),
             title: "Checkout".into(),
             kind: "story".into(),
@@ -621,6 +631,7 @@ mod tests {
             conflicts: vec![],
             scan: None,
             verdict: None,
+            person: None,
             reviewer: None,
             tokens_in: 0,
             tokens_out: 0,

@@ -217,7 +217,7 @@ export function parseAgentError(payload: unknown, unknown = "erro desconhecido")
   return { session: payload.session, error: str(payload.error) ? payload.error : unknown };
 }
 
-const OWN_TOOLS = ["arch_propose", "backlog_propose", "project_propose", "debugger", "pricing"];
+const OWN_TOOLS = ["arch_propose", "backlog_propose", "project_propose", "debugger", "pricing", "workflow_propose"];
 /** Rótulo curto de uma chamada para a linha de ferramenta: `$ cargo test`, `src/a.rs`, … */
 export function describeCall(name: string, input: Record<string, unknown>, command?: string | null): string {
   const s = (k: string): string => (str(input[k]) ? (input[k] as string) : "");
@@ -245,6 +245,8 @@ export function describeCall(name: string, input: Record<string, unknown>, comma
       return (input.staged === true ? "--staged " : "") + s("path");
     case "backlog_propose":
       return `${s("title")} → .dxtutor/backlog.json (${Array.isArray(input.issues) ? input.issues.length : 0} issues)`;
+    case "workflow_propose":
+      return Array.isArray(input.workflows) ? input.workflows.map((w) => (isObj(w) && str(w.name) ? w.name : "")).filter(Boolean).join(", ") : "";
     case "ide": {
       const a = input.args && typeof input.args === "object" ? (input.args as Record<string, unknown>) : {};
       // H4: the Platform/SRE/DevOps actions name a runbook step, an incident, a folder or a namespace
@@ -324,6 +326,8 @@ export interface SessionSummary {
   updated: number;
   /** ADR-0010 A7: o agente da conta com quem foi a conversa (omisso: o agente v2) */
   agent?: string;
+  /** ADR-0022 W1: a issue em que a conversa trabalhava (a chave que tinha) */
+  issue?: string | null;
 }
 
 /** Uma entrada do histórico simplificado de uma sessão retomada. */
@@ -375,7 +379,7 @@ export function ago(thenSecs: number, nowSecs: number, copy: WhenCopy): string {
 /** Rótulo de uma sessão na lista de retoma (texto simples). */
 export function describeSession(s: SessionSummary, nowSecs: number, copy: WhenCopy): string {
   const t = s.title.length > 60 ? s.title.slice(0, 59) + "…" : s.title;
-  return copy("sessionLine", { title: s.agent ? `${t} · ${s.agent}` : t, when: ago(s.updated, nowSecs, copy), n: s.messages });
+  return copy("sessionLine", { title: [...(s.issue ? [s.issue] : []), t, ...(s.agent ? [s.agent] : [])].join(" · "), when: ago(s.updated, nowSecs, copy), n: s.messages });
 }
 
 /** Uma tarefa da lista do agente (`todo_write`). */

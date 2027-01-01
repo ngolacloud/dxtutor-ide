@@ -42,7 +42,7 @@ fn issue_branch(db: &Path, at: &Place, key: &str) -> Result<(String, bool), Stri
         .issues
         .iter()
         .find(|i| i.key == key)
-        .ok_or_else(|| format!("a issue {key} não existe"))?;
+        .ok_or_else(|| tutor_board::project::text::no_issue(key))?;
     let recorded = |b: &Option<String>| {
         b.as_deref()
             .map(str::trim)
@@ -203,7 +203,33 @@ pub fn plan(
     let name = worktree_name(db, base, &at, key);
     let p = wt::plan_with(Path::new(root), base, &name, &branch, opts)?;
     not_of_another_project(db, root, board, key, recorded, &p)?;
+    if p.exists {
+        not_of_another_issue(db, board, key, &p.path)?;
+    }
     Ok(p)
+}
+
+/// ADR-0022 W1: is the worktree at `path` of the issue that has `key` now? One made for another issue that had the
+/// same key (the Project was imported again, on another machine's numbers) is refused: its work is not this one's.
+fn not_of_another_issue(db: &Path, board: &str, key: &str, path: &str) -> Result<(), String> {
+    let now = crate::board::saved_issue(Some(db), board, key);
+    match wt::issue_of(Path::new(path)) {
+        Some((_, uid)) if !now.uid.is_empty() && uid != now.uid => Err(
+            crate::codev_agent::text::worktree_of_another_issue(key, uid),
+        ),
+        _ => Ok(()),
+    }
+}
+
+/// The worktree `w` is of the issue `key` from now on: checked, and written in it when it does not say yet.
+pub fn keep_issue(db: &Path, board: &str, key: &str, w: &WorktreeInfo) -> Result<(), String> {
+    not_of_another_issue(db, board, key, &w.path)?;
+    let now = crate::board::saved_issue(Some(db), board, key);
+    let top = Path::new(&w.path);
+    if !now.uid.is_empty() && wt::issue_of(top).is_none() {
+        wt::set_issue(top, &now.key, &now.uid)?;
+    }
+    Ok(())
 }
 
 /// Two Projects of a workspace may have the same key: the branch another Project recorded on its own `key`
@@ -221,9 +247,10 @@ fn not_of_another_project(
     let roots = repo_roots(&st, root)?;
     let here = Path::new(board);
     let refused = |other: &str| {
-        Err(format!(
-            "a worktree e o ramo {} são da {key} de outro projecto do workspace ({other}): dá à issue outro ramo, ou integra e limpa essa worktree primeiro",
-            plan.branch
+        Err(crate::codev_review::text::wt_of_another_project(
+            &plan.branch,
+            key,
+            other,
         ))
     };
     if plan.exists {
@@ -311,17 +338,17 @@ pub fn create_reporting(
     if !p.available {
         return Err(p
             .reason
-            .unwrap_or_else(|| "sem worktrees nesta pasta".into()));
+            .unwrap_or_else(crate::codev_review::text::wt_none_here));
     }
     if p.exists {
-        return wt::find(dir, base, &name)?.ok_or_else(|| format!("a worktree de {key} sumiu"));
+        let w =
+            wt::find(dir, base, &name)?.ok_or_else(|| crate::codev_review::text::wt_gone(key))?;
+        keep_issue(db, board, key, &w)?;
+        return Ok(w);
     }
     if p.command != command.trim() {
         // nothing runs, so nothing to record: the human approves the new plan instead
-        return Err(format!(
-            "o repositório mudou desde a aprovação: os comandos são agora\n{}",
-            p.command
-        ));
+        return Err(crate::codev_review::text::wt_repo_changed(&p.command));
     }
     let scope = format!("worktree {} · branch {}", p.path, p.branch);
     record(
@@ -335,7 +362,7 @@ pub fn create_reporting(
         None,
         decided_at,
     )
-    .map_err(|e| format!("não foi feito: o registo de auditoria não o gravou ({e})"))?;
+    .map_err(|e| crate::board::text::audit_failed(&e))?;
     let r = wt::create_with_progress(dir, base, &name, &branch, command, opts, on);
     // the real path: how the worktree is found again (`owner_by_log`)
     let scope = match &r {
@@ -358,6 +385,10 @@ pub fn create_reporting(
         decided_at,
     );
     let info = r?;
+    // the worktree is made: one that could not be marked works as those of before the ids
+    if let Err(e) = keep_issue(db, board, key, &info) {
+        eprintln!("[codev] the worktree of {key} was not marked: {e}");
+    }
     if !recorded {
         // the issue keeps the branch its Co-Dev works on (as «Create branch» does)
         let op = serde_json::from_value(
@@ -466,9 +497,7 @@ pub fn remove(
     if let Ok(Some(w)) = find_any(base, root, key) {
         board = board_of(db, root, &w);
         if let Some(s) = session_in(&w.path) {
-            return Err(format!(
-                "a worktree de {key} é a da sessão Co-Dev {s}, que está aberta: fecha-a primeiro"
-            ));
+            return Err(crate::codev_review::text::wt_session_open(key, &s));
         }
     }
     let scope = format!("worktree of {key}");
@@ -483,14 +512,14 @@ pub fn remove(
         None,
         decided_at,
     )
-    .map_err(|e| format!("não foi feito: o registo de auditoria não o gravou ({e})"))?;
+    .map_err(|e| crate::board::text::audit_failed(&e))?;
     let r = wt::remove(Path::new(root), base, key, Some(command));
     let (outcome, reason) = match &r {
         Ok(x) if x.removed => ("ok", None),
         Ok(x) => (
             "failed",
             Some(format!(
-                "fica: alterações por commitar ({})",
+                "kept: uncommitted changes ({})",
                 x.dirty.join(", ")
             )),
         ),
@@ -513,9 +542,7 @@ pub fn remove(
 /// A file of the worktree of `key`, read-only (never a state file, as in the editor).
 pub fn file(base: &Path, root: &str, key: &str, path: &str) -> Result<FilePair, String> {
     if crate::workspace::is_state_file(path) {
-        return Err(format!(
-            "{path} é um ficheiro de estado: guarda segredos, não se abre no IDE"
-        ));
+        return Err(crate::codev_review::text::wt_state_file(path));
     }
     wt::file(Path::new(root), base, key, path)
 }
@@ -533,6 +560,12 @@ pub fn commit(
     let at = match &found {
         Some(w) => issue_of(db, root, w),
         None => Place::workspace(root),
+    };
+    // ADR-0022 W1: the commit says its issue by the id that does not change (only when the Project has it)
+    let saved = crate::board::saved_issue(Some(db), &at.board, &at.key_of(key));
+    let message = &match saved.uid.is_empty() {
+        true => message.to_string(),
+        false => crate::board::with_issue_line(message, &saved.key, &saved.uid),
     };
     let r = wt::commit(Path::new(root), base, key, message);
     // ADR-0014 P2b: the commit links to the issue on the worktree's branch (only with a Project; never creates one)
@@ -941,12 +974,56 @@ mod tests {
         assert!(
             plan(&db, &base, &root, &web, &root_key, &Default::default())
                 .unwrap_err()
-                .contains("outro projecto")
+                .contains("another project of the workspace")
         );
     }
 
     /// The same key with the same title in two projects: two branches; and a worktree made under the plain
     /// key, before projects had their own name, is still its project's.
+    /// ADR-0022 W1: the worktree says its issue by the id, its commits too, and another issue with the key does not
+    /// get it.
+    #[test]
+    fn a_worktree_is_of_an_issue_by_its_id_and_its_commits_say_it() {
+        let (_r, data, db, root) = setup();
+        let i = store(&db).unwrap().load(&root, 2).unwrap().issues[0].clone();
+        let base = data.path().join("worktrees");
+        let p = plan(&db, &base, &root, &root, &i.key, &Default::default()).unwrap();
+        let w = create(
+            &db,
+            &base,
+            &root,
+            &root,
+            &i.key,
+            &p.command,
+            Some(5),
+            &Default::default(),
+        )
+        .unwrap();
+        let top = Path::new(&w.path);
+        assert_eq!(wt::issue_of(top), Some((i.key.clone(), i.uid.clone())));
+        assert!(
+            w.dirty.is_empty(),
+            "the mark is not a change of the project"
+        );
+        std::fs::write(top.join("a.txt"), "a\n").unwrap();
+        commit(&db, &base, &root, &w.key, "feat: a").unwrap();
+        let log = std::process::Command::new("git")
+            .args(["-C", &w.path, "log", "-1", "--format=%B"])
+            .output()
+            .unwrap();
+        let body = String::from_utf8_lossy(&log.stdout).trim().to_string();
+        assert_eq!(body, format!("feat: a\n\nIssue: {} {}", i.key, i.uid));
+        let mut st = store(&db).unwrap();
+        let text = st
+            .export_board(&root)
+            .unwrap()
+            .unwrap()
+            .replace(&i.uid, "zzzzzzzzzz");
+        st.import_board(&root, &text, &|_| Ok(())).unwrap();
+        let e = plan(&db, &base, &root, &root, &i.key, &Default::default()).unwrap_err();
+        assert!(e.contains(&i.uid), "{e}");
+    }
+
     #[test]
     fn the_same_key_and_title_in_two_projects_never_share_a_branch() {
         let (r, data, db, root) = setup();
@@ -1164,11 +1241,13 @@ mod tests {
     fn an_unknown_issue_or_a_folder_without_git_never_gets_a_worktree() {
         let (_r, data, db, root) = setup();
         let base = data.path().join("worktrees");
-        assert!(
-            plan(&db, &base, &root, &root, "NOPE-1", &Default::default())
-                .unwrap_err()
-                .contains("não existe")
-        );
+        let refused = |lang| {
+            tutor_text::with(lang, || {
+                plan(&db, &base, &root, &root, "NOPE-1", &Default::default()).unwrap_err()
+            })
+        };
+        assert_eq!(refused(tutor_text::Lang::En), "issue NOPE-1 does not exist");
+        assert_eq!(refused(tutor_text::Lang::PtAo), "a issue NOPE-1 não existe");
         let plain = tempfile::tempdir().unwrap();
         let proot = plain.path().display().to_string();
         let mut st = ProjectStore::open(&db).unwrap();
