@@ -9,6 +9,7 @@
 //! cargo run -p dxtutor-ide --example codev-eval -- claude-code [--only id,id] [--model M] [--effort E]
 //!                                                     [--budget USD] [--claude PATH] [--out evals/results]
 //! ```
+//! `--category project` runs the projects (from a prompt, in an empty folder); without it they are left out.
 //! `verify` needs no model: each task's unsolved project must fail its check and the reference
 //! solution must pass it. `run` spends tokens: the keys come from the keychain, the app's `keys.json`
 //! (`DXTUTOR_CONFIG_DIR`, by default the app's own folder on each OS) or the environment.
@@ -73,6 +74,11 @@ fn main() {
     if let Some(cats) = arg(&args, "--category") {
         let cats: Vec<&str> = cats.split(',').map(str::trim).collect();
         tasks.retain(|t| cats.contains(&t.category.as_str()));
+    }
+    // from a prompt to a project (ADR-0024) costs much more than a task: a paid run has them only when asked for
+    let asked = args.iter().any(|a| a == "--only" || a == "--category");
+    if !asked && args.first().is_some_and(|a| a != "verify") {
+        tasks.retain(|t| t.category != eval::PROJECT);
     }
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

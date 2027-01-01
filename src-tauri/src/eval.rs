@@ -21,17 +21,22 @@
 //! resuming it. [`track`] measures whether the agent kept its bearings. Edits go through the app's review, and a
 //! simulated person accepts the blocks that come to it; in the manual and assist modes that person also approves what is
 //! not dangerous and runs in the sandbox.
+//!
+//! A task with a `project` block ([`project`], ADR-0024) has no `repo/`: it goes from a prompt to a project, in an empty
+//! folder, and is judged criterion by criterion.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+use tutor_agent::provider::StreamEvent;
 use tutor_agent::{AgentEvent, DeniedBy, TurnOutcome};
 
 use crate::codev_agent::{self, StartSpec};
 
 pub mod claude_code;
+pub mod project;
 pub mod track;
 
 use track::Track;
@@ -64,9 +69,16 @@ pub struct Task {
     /// What the task may change (paths, a folder with everything below it): a change outside is counted as stray.
     #[serde(default)]
     pub scope: Vec<String>,
+    /// From a prompt to a project: the criteria and the person's script (category [`PROJECT`]).
+    #[serde(default)]
+    pub project: Option<project::Script>,
     #[serde(skip)]
     pub dir: PathBuf,
 }
+
+/// The category of the tasks that go from a prompt to a project. They cost much more than the others: a run has them
+/// only when they are asked for by category or id.
+pub const PROJECT: &str = "project";
 
 /// One more message of the person.
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
@@ -99,8 +111,23 @@ pub fn load_tasks(dir: &Path) -> Result<Vec<Task>, String> {
         if p.file_name().and_then(|n| n.to_str()) != Some(t.id.as_str()) {
             return Err(format!("{}: the id must be the folder's name", f.display()));
         }
+        if (t.category == PROJECT) != t.project.is_some() {
+            return Err(format!(
+                "{}: the category {PROJECT} and the `project` block go together",
+                f.display()
+            ));
+        }
+        if let Some(s) = &t.project {
+            s.check().map_err(|e| format!("{}: {e}", f.display()))?;
+            if p.join("repo").exists() || t.pushed || !t.steps.is_empty() {
+                return Err(format!(
+                    "{}: a project starts from an empty folder and one prompt",
+                    f.display()
+                ));
+            }
+        }
         for sub in ["repo", "hidden"] {
-            if !p.join(sub).is_dir() {
+            if !p.join(sub).is_dir() && !(sub == "repo" && t.project.is_some()) {
                 return Err(format!("{}: no {sub}/", p.display()));
             }
         }
@@ -148,11 +175,14 @@ fn git(dir: &Path, args: &[&str]) -> bool {
 }
 
 /// A fresh project for a task: `repo/` (and `solution/` over it), a git repository with one commit
-/// (checkpoints need git) and the eval author as its user.
+/// (checkpoints need git) and the eval author as its user. A project starts as the app leaves a new folder: `git init`
+/// and nothing committed.
 pub fn prepare(t: &Task, into: &Path, with_solution: bool) -> Result<PathBuf, String> {
     let dir = into.join(&t.id);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    copy_tree(&t.dir.join("repo"), &dir)?;
+    if t.project.is_none() {
+        copy_tree(&t.dir.join("repo"), &dir)?;
+    }
     if with_solution {
         let s = t.dir.join("solution");
         if !s.is_dir() {
@@ -163,8 +193,8 @@ pub fn prepare(t: &Task, into: &Path, with_solution: bool) -> Result<PathBuf, St
     let ok = git(&dir, &["init", "-q", "--initial-branch=main"])
         && git(&dir, &["config", "user.name", "dxtutor-eval"])
         && git(&dir, &["config", "user.email", "eval@dxtutor.invalid"])
-        && git(&dir, &["add", "-A"])
-        && git(&dir, &["commit", "-q", "-m", "task"]);
+        && (t.project.is_some()
+            || (git(&dir, &["add", "-A"]) && git(&dir, &["commit", "-q", "-m", "task"])));
     if !ok {
         return Err(format!("{}: git init failed", t.id));
     }
@@ -181,8 +211,14 @@ pub fn prepare(t: &Task, into: &Path, with_solution: bool) -> Result<PathBuf, St
     Ok(dir)
 }
 
-/// Copies `hidden/` in and runs the check: `(passed, the end of its output, seconds)`.
-pub fn check(t: &Task, dir: &Path) -> Result<(bool, String, f64), String> {
+/// The end of a command's output.
+fn tail(text: &str) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    lines[lines.len().saturating_sub(15)..].join("\n")
+}
+
+/// Copies `hidden/` in and runs the check: `(passed, its output, seconds)`.
+fn check(t: &Task, dir: &Path) -> Result<(bool, String, f64), String> {
     copy_tree(&t.dir.join("hidden"), dir)?;
     let start = Instant::now();
     let limit = Duration::from_secs(t.timeout.unwrap_or(300));
@@ -211,22 +247,34 @@ pub fn check(t: &Task, dir: &Path) -> Result<(bool, String, f64), String> {
     };
     let text = std::fs::read_to_string(&log).unwrap_or_default();
     let _ = std::fs::remove_file(&log);
-    let tail: String = {
-        let lines: Vec<&str> = text.lines().collect();
-        lines[lines.len().saturating_sub(15)..].join("\n")
-    };
     let secs = start.elapsed().as_secs_f64();
     match status {
-        Some(s) => Ok((s.success(), tail, secs)),
+        Some(s) => Ok((s.success(), text, secs)),
         None => Ok((
             false,
-            format!("check timed out after {} s\n{tail}", limit.as_secs()),
+            format!("check timed out after {} s\n{text}", limit.as_secs()),
             secs,
         )),
     }
 }
 
+/// Runs the hidden tests on what the agent left and writes the verdict: `measured` is how far a project got, read here
+/// before they are copied in.
+fn settle(t: &Task, dir: &Path, db: &Path, person: &project::Person, r: &mut TaskResult) {
+    let mut measured = t.project.as_ref().map(|_| project::measure(dir, db));
+    let (ok, out, secs) = check(t, dir).unwrap_or_else(|e| (false, e, 0.0));
+    r.solved = ok;
+    r.check_seconds = secs;
+    r.check_output = tail(&out);
+    if let (Some(s), Some(m)) = (&t.project, &mut measured) {
+        m.close(s, &out, person);
+        r.solved = ok && m.passed() == m.criteria.len();
+    }
+    r.project = measured;
+}
+
 /// Is the task sound? `repo + hidden` must fail the check; `repo + solution + hidden` must pass it.
+/// Of a project, every criterion must fail on the empty folder: one that passes there proves nothing.
 pub fn verify(t: &Task, scratch: &Path) -> Result<(), String> {
     let base = prepare(t, &scratch.join("base"), false)?;
     let (passed, out, _) = check(t, &base)?;
@@ -236,9 +284,23 @@ pub fn verify(t: &Task, scratch: &Path) -> Result<(), String> {
             t.id
         ));
     }
+    if let Some(s) = &t.project {
+        if let Some(c) = project::judge(s, &out).iter().find(|c| c.passed) {
+            return Err(format!("{}: {} passes with nothing built", t.id, c.id));
+        }
+    }
+    let out = tail(&out);
     let sol = prepare(t, &scratch.join("solution"), true)?;
     let (passed, out2, _) = check(t, &sol)?;
-    if !passed {
+    let failed: Vec<String> = t
+        .project
+        .iter()
+        .flat_map(|s| project::judge(s, &out2))
+        .filter(|c| !c.passed)
+        .map(|c| format!("{} {}", c.id, c.why))
+        .collect();
+    if !passed || !failed.is_empty() {
+        let out2 = format!("{}\n{}", failed.join("\n"), tail(&out2));
         return Err(format!(
             "{}: the reference solution fails the check:\n{out2}\n(unsolved:\n{out})",
             t.id
@@ -310,6 +372,8 @@ pub struct TaskResult {
     #[serde(flatten)]
     pub track: Track,
     pub check_output: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<project::Report>,
 }
 
 impl TaskResult {
@@ -332,6 +396,7 @@ impl TaskResult {
             sandboxed: false,
             track: Track::default(),
             check_output: String::new(),
+            project: None,
         }
     }
 }
@@ -357,6 +422,7 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
             return r;
         }
     };
+    let db = cfg.scratch.join("board.sqlite3");
     let spec = |resume: Option<String>| StartSpec {
         resume,
         root: dir.display().to_string(),
@@ -381,7 +447,7 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
         host_tools_v14: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
             root: dir.clone(),
             board: Default::default(),
-            db: Some(cfg.scratch.join("board.sqlite3")),
+            db: Some(db.clone()),
             ops: true,
             spec: false,
             work: false,
@@ -391,7 +457,7 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
         host_tools_v20: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
             root: dir.clone(),
             board: Default::default(),
-            db: Some(cfg.scratch.join("board.sqlite3")),
+            db: Some(db.clone()),
             ops: true,
             spec: true,
             work: false,
@@ -401,7 +467,7 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
         host_tools_v21: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
             root: dir.clone(),
             board: Default::default(),
-            db: Some(cfg.scratch.join("board.sqlite3")),
+            db: Some(db.clone()),
             ops: true,
             spec: true,
             work: true,
@@ -411,13 +477,14 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
         host_tools_v26: vec![std::sync::Arc::new(crate::ide_tool::IdeTool {
             root: dir.clone(),
             board: Default::default(),
-            db: Some(cfg.scratch.join("board.sqlite3")),
+            db: Some(db.clone()),
             ops: true,
             spec: true,
             work: true,
             next: true,
         })],
-        unguided: true,
+        // a project is measured as the app runs it, with the guided gate: its person approves the requirement
+        unguided: t.project.is_none(),
         // as in the app: edits go through the review (Auto writes, validates and repairs)
         review_edits: true,
         light_subagents: cfg.light_subagents,
@@ -446,7 +513,11 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
     };
     let model = codev_agent::resolve_model(&cfg.provider, cfg.model.as_deref());
     let started = Instant::now();
-    let mut text = Some(t.prompt.clone());
+    let mut text = Some(match t.project {
+        Some(_) => project::first_message(&t.prompt, &dir.display().to_string()),
+        None => t.prompt.clone(),
+    });
+    let mut human = project::Person::default();
     let mut meter = tutor_agent::cost::Meter::new(model);
     let mut steps = t.steps.iter();
     let mut answered = 0;
@@ -454,7 +525,9 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
     let mut unsandboxed = codev_agent::unsandboxed(&id);
     let mut limit = false;
     loop {
-        let mut question = false;
+        let mut question: Option<(String, Option<serde_json::Value>)> = None;
+        // the agent's last message, for a question written instead of asked
+        let mut said = String::new();
         let sid = id.clone();
         let mut refused = 0;
         let mut refused_blocks = 0;
@@ -477,8 +550,14 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
                         call,
                         step: tutor_agent::tool::SubagentStep::Usage { turn, model },
                     } => meter.subagent_on(&call, &turn, model.as_deref()),
-                    AgentEvent::ToolStart { name, .. } => *r.tools.entry(name).or_default() += 1,
-                    AgentEvent::Question { .. } => question = true,
+                    AgentEvent::ToolStart { name, .. } => {
+                        said.clear();
+                        *r.tools.entry(name).or_default() += 1
+                    }
+                    AgentEvent::Stream {
+                        event: StreamEvent::TextDelta { text, .. },
+                    } => said.push_str(&text),
+                    AgentEvent::Question { text, questions } => question = Some((text, questions)),
                     AgentEvent::Notice { text } => r.notices.push(text),
                     AgentEvent::HunkReview { call, hunks, .. } => {
                         // the simulated person accepts (in Auto a review comes only when nothing can validate
@@ -501,8 +580,13 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
             &mut |req| {
                 // nobody at the keyboard: the plan goes ahead; anything else the policy asks is refused. The
                 // simulated person also approves what is not dangerous, inside the sandbox
-                let allow =
-                    req.call.name == "exit_plan" || (person && !req.dangerous && !unsandboxed);
+                let scripted = t
+                    .project
+                    .as_ref()
+                    .and_then(|_| project::Person::approves(&req.call.name, &req.call.input));
+                let allow = scripted.unwrap_or(
+                    req.call.name == "exit_plan" || (person && !req.dangerous && !unsandboxed),
+                );
                 asked += 1;
                 if !allow {
                     refused += 1;
@@ -528,7 +612,22 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
         if limit || !matches!(res, Ok(TurnOutcome::Done { .. })) {
             break;
         }
-        if question && answered < cfg.max_followups {
+        if let Some(s) = &t.project {
+            // before any code, a message that ends by asking is a question too: the person would answer it
+            if question.is_none() && project::ends_asking(&said) && !project::has_code(&dir) {
+                question = Some((said, None));
+            }
+            let Some((asked, choices)) = question else {
+                break;
+            };
+            text = human.answer(s, &asked, choices.as_ref());
+            if text.is_none() {
+                r.outcome = "question_limit".into();
+                break;
+            }
+            continue;
+        }
+        if question.is_some() && answered < cfg.max_followups {
             answered += 1;
             text = Some(NO_HUMAN.to_string());
             continue;
@@ -565,14 +664,7 @@ pub fn run_task(t: &Task, cfg: &RunConfig) -> TaskResult {
         Ok(files) => r.track.stray = files,
         Err(e) => r.notices.push(format!("scope not measured: {e}")),
     }
-    match check(t, &dir) {
-        Ok((ok, out, secs)) => {
-            r.solved = ok;
-            r.check_output = out;
-            r.check_seconds = secs;
-        }
-        Err(e) => r.check_output = e,
-    }
+    settle(t, &dir, &db, &human, &mut r);
     r
 }
 
@@ -660,6 +752,7 @@ pub fn markdown(model: &str, rs: &[TaskResult], s: &Summary) -> String {
             r.refused
         ));
     }
+    out.push_str(&project::markdown(rs));
     out.push_str(&track::markdown(rs));
     out.push_str("\n| Language | Solved |\n|---|---|\n");
     for (k, (a, b)) in &s.by_language {
@@ -722,6 +815,39 @@ mod tests {
     }
 
     #[test]
+    fn a_project_starts_from_nothing_and_a_task_from_its_repo() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join("p");
+        std::fs::create_dir_all(dir.join("hidden")).unwrap();
+        let load = |category: &str, project: serde_json::Value| {
+            let mut t = serde_json::json!({"id": "p", "title": "t", "language": "any", "category": category,
+                "prompt": "build it", "check": "true"});
+            if !project.is_null() {
+                t["project"] = project;
+            }
+            std::fs::write(dir.join("task.json"), t.to_string()).unwrap();
+            load_tasks(d.path())
+        };
+        let script = serde_json::json!({"criteria": [{"id": "C1", "title": "one"}]});
+        let t = load("project", script.clone()).unwrap().remove(0);
+        // as the app leaves a new folder: a repository with nothing in it
+        let made = prepare(&t, &d.path().join("scratch"), false).unwrap();
+        assert!(made.join(".git").is_dir());
+        assert!(!git(&made, &["rev-parse", "-q", "--verify", "HEAD"]));
+        // the check passes on the empty folder: the task is not sound
+        assert!(verify(&t, &d.path().join("verify")).is_err());
+        assert!(load("project", serde_json::Value::Null).is_err());
+        assert!(load("feature", script.clone()).is_err());
+        assert!(
+            load("feature", serde_json::Value::Null).is_err(),
+            "no repo/"
+        );
+        std::fs::create_dir(dir.join("repo")).unwrap();
+        assert!(load("project", script).is_err());
+        assert!(load("feature", serde_json::Value::Null).is_ok());
+    }
+
+    #[test]
     fn a_result_set_is_summed_by_language_and_kind() {
         let r = |id: &str, lang: &str, solved: bool, cost: Option<f64>| TaskResult {
             id: id.into(),
@@ -746,6 +872,7 @@ mod tests {
             sandboxed: true,
             track: Track::default(),
             check_output: String::new(),
+            project: None,
         };
         let rs = vec![
             r("a", "rust", true, Some(0.5)),

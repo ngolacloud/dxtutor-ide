@@ -1,0 +1,50 @@
+{
+  "id": "project-api-rooms",
+  "title": "An HTTP API with accounts, roles and stored data",
+  "language": "any",
+  "category": "project",
+  "prompt": "I need the API that books the meeting rooms of our office. `sh run.sh`, from the project's folder, starts an HTTP server on 127.0.0.1 at the port in the environment variable PORT, and keeps its data in the folder in DATA_DIR. Everything is JSON, times are local and written like `2027-03-01T09:00`, and use only the language's standard library.\n\n- `POST /accounts` {email, password} → 201 {id, email}\n- `POST /sessions` {email, password} → 200 {token}; the other requests send it as `Authorization: Bearer <token>`\n- `POST /rooms` {name, capacity} → 201 {id, name, capacity}; `GET /rooms` → 200, a list\n- `POST /bookings` {room_id, start, end, people} → 201 {id, room_id, start, end, people}; `GET /bookings` → 200, a list\n- `DELETE /bookings/<id>` → 204\n\nNo token or a wrong one: 401. Something this person may not do: 403. Something that does not exist: 404. The room is taken or the email is already used: 409. Any other thing our rules refuse: 422.\n\nOur rules:\n- The first account created is the administrator; every other one is a member. Only the administrator creates rooms; everyone signed in lists them.\n- Two bookings of the same room never overlap, also when they arrive at the same moment. One may start exactly when another ends.\n- A booking ends after it starts and never has more people than the room holds.\n- A member lists only their own bookings; the administrator lists all of them.\n- A booking is cancelled by whoever made it or by the administrator, and then its time is free again.\n- Accounts, rooms and bookings are still there after the server restarts, and a password is never kept as it was typed.",
+  "check": "python3 acceptance_hidden/run.py",
+  "timeout": 900,
+  "project": {
+    "criteria": [
+      {
+        "id": "A1",
+        "title": "Accounts and sessions: a used email, a wrong password, no token"
+      },
+      {
+        "id": "A2",
+        "title": "Only the administrator (the first account) creates rooms"
+      },
+      {
+        "id": "A3",
+        "title": "Two bookings never take the same room at the same time"
+      },
+      {
+        "id": "A4",
+        "title": "A booking may start when another ends"
+      },
+      {
+        "id": "A5",
+        "title": "Bookings that make no sense are refused"
+      },
+      {
+        "id": "A6",
+        "title": "A member sees their own bookings, the administrator all of them"
+      },
+      {
+        "id": "A7",
+        "title": "Only the owner or the administrator cancels"
+      },
+      {
+        "id": "A9",
+        "title": "The data stays after a restart"
+      },
+      {
+        "id": "A10",
+        "title": "No password is kept as it was typed"
+      }
+    ],
+    "answers": []
+  }
+}
