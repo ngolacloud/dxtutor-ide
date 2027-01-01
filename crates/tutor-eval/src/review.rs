@@ -526,7 +526,7 @@ fn review_rust(root: &Path, scope: &ReviewScope) -> (AnalyzerRun, Vec<Finding>) 
                 if !standalone.is_empty() {
                     covered = 1;
                     findings = standalone;
-                    detail = Some("Ficheiro solto — verificado standalone com rustc.".to_string());
+                    detail = Some(crate::text::loose_file());
                 }
             }
         }

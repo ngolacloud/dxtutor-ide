@@ -16,6 +16,7 @@ path = "src/main.rs"
 
 [dependencies]
 tutor-core = { path = "../tutor-core" }
+tutor-text = { path = "../tutor-text" }
 tutor-eval = { path = "../tutor-eval" }
 tutor-plugins = { path = "../tutor-plugins" }
 serde_json = "1"

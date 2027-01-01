@@ -100,7 +100,7 @@ fn check_name(root: &Path, b: &str) -> Result<(), String> {
         || b.contains(':')
         || git(root, &["check-ref-format", "--branch", b]).is_err()
     {
-        return Err(format!("not a branch name: {b:?}"));
+        return Err(crate::gitwork::text::bad_branch(format_args!("{b:?}")));
     }
     Ok(())
 }
@@ -198,16 +198,14 @@ pub fn plan(
     draft: bool,
 ) -> Result<PrPlan, String> {
     let branch = trimmed(root, &["symbolic-ref", "--quiet", "--short", "HEAD"])
-        .ok_or("HEAD is detached: check out a branch to propose it")?;
+        .ok_or_else(crate::gitwork::text::detached_propose)?;
     check_name(root, &branch)?;
     let head = trimmed(root, &["rev-parse", "--verify", "HEAD^{commit}"])
-        .ok_or("this branch has no commit yet")?;
+        .ok_or_else(crate::gitwork::text::this_no_commit)?;
     let remote = publish::remote_for(root, &branch)?;
     let default = remote_default(root, &remote).unwrap_or_default();
     if publish::NEVER.contains(&branch.as_str()) || (!default.is_empty() && branch == default) {
-        return Err(format!(
-            "{branch} is a default branch: create a branch for the work and propose that"
-        ));
+        return Err(crate::gitwork::text::propose_default(&branch));
     }
     let status = gh::status_with(gh_program);
     let open = if status.installed && status.signed_in {
@@ -253,13 +251,11 @@ pub fn plan(
         .map(|o| o.branch.clone());
     let base = match base.map(str::trim).filter(|b| !b.is_empty()) {
         Some(b) => b.to_string(),
-        None => suggested.ok_or(format!(
-            "{remote} has no branch this one can go into: fetch first"
-        ))?,
+        None => suggested.ok_or(crate::gitwork::text::no_base(&remote))?,
     };
     check_name(root, &base)?;
     if base == branch {
-        return Err(format!("{branch} cannot be proposed into itself"));
+        return Err(crate::gitwork::text::into_itself(&branch));
     }
     let rbase = format!("{remote}/{base}");
     if trimmed(
@@ -273,9 +269,7 @@ pub fn plan(
     )
     .is_none()
     {
-        return Err(format!(
-            "{remote} has no branch {base} here: fetch first, or push {base} before stacking on it"
-        ));
+        return Err(crate::gitwork::text::no_such_base_stack(&remote, &base));
     }
     if !bases.iter().any(|o| o.branch == base) {
         bases.push(BaseOption {
@@ -288,9 +282,7 @@ pub fn plan(
     let range = format!("{rbase}..HEAD");
     let total = count(root, &range);
     if total == 0 {
-        return Err(format!(
-            "{branch} has no commit that {base} does not have: commit the work first"
-        ));
+        return Err(crate::gitwork::text::nothing_new(&branch, &base));
     }
     let commits = git(
         root,
@@ -375,35 +367,26 @@ pub fn create(
 ) -> Result<Opened, String> {
     let title = title.trim();
     if title.is_empty() {
-        return Err("a pull request needs a title".into());
+        return Err(crate::gitwork::text::needs_title());
     }
     let p = plan(root, gh_program, Some(base), title, draft)?;
     if p.display != expected.trim() {
-        return Err(format!(
-            "the commands changed since they were approved: they are now\n{}",
-            p.display
-        ));
+        return Err(crate::gitwork::text::commands_changed(&p.display));
     }
     if let Some(e) = &p.existing {
-        return Err(format!(
-            "{} already has the open pull request #{}: {}",
-            p.branch, e.number, e.url
-        ));
+        return Err(crate::gitwork::text::pr_open(&p.branch, e.number, &e.url));
     }
     if !p.gh.installed {
         return Err(p.gh.notes.clone());
     }
     if !p.gh.signed_in {
-        return Err(
-            "gh is not signed in: run `gh auth login` yourself (dxtutor never logs in for you)"
-                .into(),
-        );
+        return Err(crate::gitwork::text::gh_signed_out());
     }
     let from = trimmed(
         root,
         &["merge-base", &format!("{}/{}", p.remote, p.base), &p.head],
     )
-    .ok_or("the branch and its base have no common commit")?;
+    .ok_or_else(crate::gitwork::text::no_common_commit)?;
     let allowed = tutor_protect::scan::guard_commit(
         root,
         &tutor_protect::scan::Scope::Between(&from, &p.head),

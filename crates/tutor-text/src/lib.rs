@@ -16,6 +16,14 @@ pub enum Lang {
 }
 
 impl Lang {
+    /// The code [`Lang::from_ui`] reads back.
+    pub fn code(self) -> &'static str {
+        match self {
+            Lang::En => "en",
+            Lang::PtAo => "ptAO",
+        }
+    }
+
     /// The page's code (`en`, `ptAO`); an unknown one is English, the default.
     pub fn from_ui(code: &str) -> Self {
         if code.trim().to_ascii_lowercase().starts_with("pt") {
@@ -44,6 +52,9 @@ pub fn current() -> Lang {
 pub fn set(lang: Lang) {
     PORTUGUESE.store(lang == Lang::PtAo, Ordering::Relaxed);
 }
+
+/// The variable that tells a program of ours, started in a container, which language to speak.
+pub const LANG_ENV: &str = "DXTUTOR_LANG";
 
 /// Runs `f` in `lang`, on this thread only (the tests run in parallel: they never touch the process's language).
 pub fn with<T>(lang: Lang, f: impl FnOnce() -> T) -> T {

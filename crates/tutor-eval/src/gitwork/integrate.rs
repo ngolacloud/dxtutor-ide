@@ -45,11 +45,10 @@ pub struct Tips {
 /// The default branch: the branch the project folder has checked out. Refused: a detached HEAD,
 /// a branch with no commit.
 pub fn target(root: &Path) -> Result<String, String> {
-    let b = trimmed(root, &["symbolic-ref", "--quiet", "--short", "HEAD"]).ok_or(
-        "the project folder is not on a branch (detached HEAD): check out the default branch first",
-    )?;
+    let b = trimmed(root, &["symbolic-ref", "--quiet", "--short", "HEAD"])
+        .ok_or_else(crate::gitwork::text::folder_detached)?;
     commit_of(root, &format!("refs/heads/{b}"))
-        .ok_or_else(|| format!("the branch {b} has no commit yet"))?;
+        .ok_or_else(|| crate::gitwork::text::branch_no_commit_yet(&b))?;
     Ok(b)
 }
 
@@ -70,7 +69,7 @@ fn check_branch(root: &Path, branch: &str) -> Result<(), String> {
         || branch.starts_with('-')
         || git(root, &["check-ref-format", "--branch", branch]).is_err()
     {
-        return Err(format!("not a branch name: {branch:?}"));
+        return Err(crate::gitwork::text::bad_branch(format_args!("{branch:?}")));
     }
     Ok(())
 }
@@ -81,14 +80,12 @@ pub fn tips(root: &Path, branch: &str) -> Result<Tips, String> {
     check_branch(root, branch)?;
     let target = target(root)?;
     if target == branch {
-        return Err(format!(
-            "the project folder has {branch} checked out: there is no other branch to integrate it into"
-        ));
+        return Err(crate::gitwork::text::same_branch(branch));
     }
     let base = commit_of(root, &format!("refs/heads/{target}"))
-        .ok_or_else(|| format!("the branch {target} has no commit"))?;
+        .ok_or_else(|| crate::gitwork::text::branch_no_commit(&target))?;
     let head = commit_of(root, &format!("refs/heads/{branch}"))
-        .ok_or_else(|| format!("the branch {branch} does not exist"))?;
+        .ok_or_else(|| crate::gitwork::text::branch_missing(branch))?;
     Ok(Tips {
         target,
         base,
@@ -195,13 +192,13 @@ pub fn merge_tree(root: &Path, base: &str, head: &str) -> Result<Merge, String> 
         .env("LC_ALL", "C")
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| format!("could not start git: {e}"))?;
+        .map_err(|e| crate::gitwork::text::git_not_started(&e))?;
     let text = String::from_utf8_lossy(&o.stdout).to_string();
     match o.status.code() {
         Some(0) => {
             let tree = text.lines().next().unwrap_or("").trim().to_string();
             if tree.len() < 40 || !tree.chars().all(|c| c.is_ascii_hexdigit()) {
-                return Err(format!("git merge-tree gave no tree: {text:?}"));
+                return Err(crate::gitwork::text::no_tree(format_args!("{text:?}")));
             }
             Ok(Merge::Clean { tree })
         }
@@ -274,9 +271,11 @@ pub fn prepare(
     git(root, &["update-ref", &format!("{REVIEW_NS}{key}"), &commit])?;
     discard(root, base, key)?;
     let top = location(root, base, key)?;
-    let parent = top.parent().ok_or("the integration folder has no parent")?;
+    let parent = top
+        .parent()
+        .ok_or_else(crate::gitwork::text::integration_no_parent)?;
     std::fs::create_dir_all(parent)
-        .map_err(|e| format!("could not create {}: {e}", parent.display()))?;
+        .map_err(|e| crate::gitwork::text::cannot_create(parent.display(), &e))?;
     git(
         root,
         &[
@@ -306,10 +305,10 @@ pub fn discard(root: &Path, base: &Path, key: &str) -> Result<(), String> {
     if top.exists() {
         // only ever inside this repository's integration folder
         if !canon(&top).starts_with(&here) {
-            return Err(format!("{} is not an integration worktree", top.display()));
+            return Err(crate::gitwork::text::not_integration(top.display()));
         }
         std::fs::remove_dir_all(&top)
-            .map_err(|e| format!("could not remove {}: {e}", top.display()))?;
+            .map_err(|e| crate::gitwork::text::cannot_remove(top.display(), &e))?;
     }
     git(root, &["worktree", "prune"])?;
     Ok(())
@@ -453,30 +452,27 @@ pub fn integrate(root: &Path, key: &str, t: &Tips, commit: &str) -> Result<Strin
     let key = check_key(key)?;
     let now = tips(root, &t.branch)?;
     if now.target != t.target {
-        return Err(format!(
-            "the project folder is on {} now, not {}: review again",
-            now.target, t.target
-        ));
+        return Err(crate::gitwork::text::folder_moved(&now.target, &t.target));
     }
     if now.base != t.base {
-        return Err(format!("{} moved since the review: review again", t.target));
+        return Err(crate::gitwork::text::moved_since(&t.target));
     }
     if now.head != t.head {
-        return Err(format!("{} moved since the review: review again", t.branch));
+        return Err(crate::gitwork::text::moved_since(&t.branch));
     }
     if !git(root, &["merge-base", "--is-ancestor", &t.base, commit])
         .map(|_| true)
         .unwrap_or(false)
     {
-        return Err(format!("{commit} does not follow {}", t.target));
+        return Err(crate::gitwork::text::not_follow(commit, &t.target));
     }
     git(root, &["merge", "--ff-only", "--no-edit", commit])?;
     let landed = commit_of(root, &format!("refs/heads/{}", t.target));
     if landed.as_deref() != Some(commit) {
-        return Err(format!(
-            "{} is at {} after the merge, not {commit}",
-            t.target,
-            landed.unwrap_or_default()
+        return Err(crate::gitwork::text::at_after_merge(
+            &t.target,
+            landed.unwrap_or_default(),
+            commit,
         ));
     }
     let _ = git(root, &["update-ref", "-d", &format!("{REVIEW_NS}{key}")]);
