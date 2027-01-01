@@ -10,7 +10,8 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { openTerminal } from "../../../app/adopted-styles";
 import "@xterm/xterm/css/xterm.css";
-import { isAppKey, sendAltArrow, themeFromTokens } from "../../panel/ui/terminal-view";
+import { terminalKeyDown, themeFromTokens } from "../../panel/ui/terminal-view";
+import { optionIsMeta } from "../../panel/ui/terminal-options";
 import type { Agents } from "../application/agents-service";
 import type { AgentRun } from "../domain/agents";
 
@@ -81,20 +82,13 @@ export function makeAgentTerminals(agents: Agents, text: { warn: (r: AgentRun) =
       lineHeight: 1.15,
       scrollback: 10000,
       theme: themeFromTokens(),
-      macOptionIsMeta: true,
+      macOptionIsMeta: optionIsMeta(),
       drawBoldTextInBrightColors: false,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.onData((s) => { if (agents.get(r.id)?.exitedAt === null) void agents.write(r.id, s).catch(() => {}); });
-    term.attachCustomKeyEventHandler((e) => {
-      if (e.type !== "keydown") return true;
-      const c = e.ctrlKey || e.metaKey;
-      if (c && e.shiftKey && e.code === "KeyC") { if (term.hasSelection()) document.execCommand("copy"); e.preventDefault(); return false; }
-      if (c && e.shiftKey && e.code === "KeyV") { e.preventDefault(); void navigator.clipboard?.readText().then((t) => t && term.paste(t)).catch(() => {}); return false; }
-      if (isAppKey(e)) return false;
-      return !sendAltArrow(term, e);
-    });
+    term.attachCustomKeyEventHandler((e) => terminalKeyDown(term, e));
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => fitNow(r.id)) : null;
     observer?.observe(host);
     const v: View = { el, term, fit, host, opened: false, seen: 0, observer };

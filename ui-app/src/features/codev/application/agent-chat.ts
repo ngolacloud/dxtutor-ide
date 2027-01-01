@@ -121,7 +121,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
   let backlogScope = false;
   /** A1 (toolset 22): this conversation is a debugging session (`/debug`): it carries the `debug` tool.
    *  A2 (toolset 23): a pricing session (`/pricing`): it carries the `pricing` tool. */
-  let toolScope: "debug" | "pricing" | null = null;
+  let toolScope: "debug" | "pricing" | "workflow" | null = null;
   /** Multi Co-Dev (fase 3): a sessão desta issue trabalha na worktree dela (o backend resolve-a). */
   let inWorktree = false;
   /** O fecho da última sessão (o backend pode demorar: espera que o turno pare). */
@@ -694,6 +694,13 @@ export function makeAgentChat(deps: AgentChatDeps) {
     return send(q);
   }
 
+  /** `/workflow <request>` (ADR-0022): always a new conversation, with the `workflow_propose` tool. */
+  function workflow(q: string): Promise<boolean> {
+    reset();
+    toolScope = "workflow";
+    return send(q);
+  }
+
   /** A proposal of this session's backlog tools: in the card of the turn that made it (or a card of its own). */
   function showProposal(p: BacklogProposal): void {
     const card = turn?.card ?? presenter.thinking(deps.speaker());
@@ -744,6 +751,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
     backlog,
     debug,
     pricing,
+    workflow,
     showProposal,
     askForm,
     /** A modebar mudou: vale a partir da próxima decisão da sessão em curso. */

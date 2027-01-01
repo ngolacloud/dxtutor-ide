@@ -71,11 +71,13 @@ pub async fn codev_agent_start(
     backlog: Option<bool>,
     debug: Option<bool>,
     pricing: Option<bool>,
+    workflow: Option<bool>,
     project: Option<String>,
     worktree: Option<bool>,
     web_search: Option<bool>,
     long_context: Option<bool>,
     light_subagents: Option<bool>,
+    tuning: Option<tutor_agent::session::Tuning>,
 ) -> Result<String, String> {
     let dir = crate::config_dir(&app).map_err(|e| e.to_string())?;
     // Multi Co-Dev (fase 3): a sessão da issue trabalha na worktree dela — a que a app criou (com
@@ -98,6 +100,11 @@ pub async fn codev_agent_start(
             "backlog://proposal",
             serde_json::json!({ "session": sid.get(), "proposal": p }),
         );
+    });
+    let (em, sid) = (app.clone(), session_id.clone());
+    let workflow_show: crate::workflows::Emit = std::sync::Arc::new(move |mut p| {
+        p["session"] = serde_json::json!(sid.get());
+        let _ = em.emit(crate::workflows::EVENT, p);
     });
     // H7: the `preview` tool asks this window for a screenshot of a localhost page (`codev-agent://preview`); the
     // capture is WebKitGTK's or WKWebView's, so only on Linux and macOS
@@ -226,6 +233,8 @@ pub async fn codev_agent_start(
         debug: debug.unwrap_or(false),
         // A2 (toolset 23): `/pricing` opens a pricing session, with the `pricing` tool
         pricing: pricing.unwrap_or(false),
+        workflow: workflow.unwrap_or(false),
+        workflow_show: Some(workflow_show),
         // H2: the workspace's current project (its commands, instructions and boundaries)
         project,
         worktree,
@@ -240,6 +249,7 @@ pub async fn codev_agent_start(
         long_context: long_context.unwrap_or(false),
         // the person's choice in the composer (on by default): the read-only sub-agents on the light model
         light_subagents: light_subagents.unwrap_or(false),
+        tuning: tuning.unwrap_or_default(),
         ..Default::default()
     };
     let id = tauri::async_runtime::spawn_blocking(move || {

@@ -598,7 +598,35 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (root, scope, target)
     );
     ALTER TABLE integration_reviews ADD COLUMN person TEXT NOT NULL DEFAULT 'null';",
-    // 30 — ADR-0022 W1: the issue's stable id (`project::uid`), and the id of the issue each audit row is about (the
+    // 30 — what each turn of an agent cost and how it ended (`project::turns`, «Cost & quality»): the Co-Dev's and
+    // the ones of the agents of the person's account. The earlier turns are not here: nothing recorded their outcome.
+    // `IF NOT EXISTS`: see [`finish_early_turns`].
+    "CREATE TABLE IF NOT EXISTS agent_turns (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        root        TEXT NOT NULL,
+        at          INTEGER NOT NULL,
+        session     TEXT NOT NULL,
+        issue_key   TEXT,
+        agent       TEXT NOT NULL,
+        model       TEXT NOT NULL,
+        effort      TEXT NOT NULL,
+        mode        TEXT NOT NULL,
+        outcome     TEXT NOT NULL,
+        tokens_in   INTEGER NOT NULL,
+        tokens_out  INTEGER NOT NULL,
+        cache_read  INTEGER NOT NULL,
+        cache_write INTEGER NOT NULL,
+        cost_usd    REAL,
+        cost_source TEXT NOT NULL,
+        accepted    INTEGER NOT NULL,
+        rejected    INTEGER NOT NULL,
+        checks      TEXT NOT NULL,
+        repairs     INTEGER NOT NULL,
+        checkpoint  INTEGER,
+        undone      INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_agent_turns ON agent_turns (root, at);",
+    // 31 — ADR-0022 W1: the issue's stable id (`project::uid`), and the id of the issue each audit row is about (the
     // key is a counter of this store: another machine's may give the same one to another issue). The issues that
     // exist get theirs in Rust, right after ([`UID_VERSION`]); the audit rows of before keep none.
     "ALTER TABLE issues ADD COLUMN uid TEXT NOT NULL DEFAULT '';
@@ -606,7 +634,7 @@ const MIGRATIONS: &[&str] = &[
 ];
 
 /// The migration that adds `issues.uid`: the issues of before get theirs in the same transaction.
-const UID_VERSION: u32 = 30;
+const UID_VERSION: u32 = 31;
 
 /// The schema version this code expects.
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -647,6 +675,7 @@ pub fn migrate(conn: &mut Connection) -> Result<(), String> {
         if v == 1 {
             set_legacy_aside(&tx).map_err(|e| format!("migration 1 (legacy board): {e}"))?;
         }
+        finish_early_turns(&tx, from).map_err(|e| format!("migration {from}: {e}"))?;
         tx.execute_batch(sql)
             .map_err(|e| format!("migration {v}: {e}"))?;
         if v == 1 {
@@ -661,6 +690,29 @@ pub fn migrate(conn: &mut Connection) -> Result<(), String> {
         )
         .map_err(|e| e.to_string())?;
         tx.commit().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// The builds of the branch that brought `agent_turns` had it as version 27, then 29, before the merge moved it to the
+/// end. A store one of them opened counts versions it does not have: it gets those here, and keeps its turns.
+fn finish_early_turns(tx: &rusqlite::Transaction, from: u32) -> rusqlite::Result<()> {
+    if !(27..30).contains(&from) || !has_table(tx, "agent_turns")? {
+        return Ok(());
+    }
+    let said: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM pragma_table_info('activity') WHERE name = 'said')",
+        [],
+        |r| r.get(0),
+    )?;
+    for (v, there) in [
+        (27, said),
+        (28, has_table(tx, "review_returns")?),
+        (29, has_table(tx, "reviewer_switch")?),
+    ] {
+        if v <= from && !there {
+            tx.execute_batch(MIGRATIONS[v as usize - 1])?;
+        }
     }
     Ok(())
 }
@@ -784,6 +836,61 @@ mod tests {
 
     /// A base at schema 15 (before the sprint history) gains it without back-filling: the
     /// project records from the migration on, its sprints have no start or close recorded.
+    #[test]
+    fn a_store_that_had_the_turns_early_gets_what_it_misses_and_keeps_them() {
+        let undo = [
+            "ALTER TABLE activity DROP COLUMN said;",
+            "DROP TABLE review_returns; DROP TABLE finding_issues;",
+            "DROP TABLE reviewer_switch; ALTER TABLE integration_reviews DROP COLUMN person;",
+        ];
+        // (the version the store says, the ones it misses): the branch's 27, the same after a `develop` ran 28 or 28
+        // and 29 on it, and the branch's 29
+        for (says, misses) in [
+            (27, vec![0, 1, 2]),
+            (28, vec![0, 2]),
+            (29, vec![0]),
+            (29, vec![2]),
+        ] {
+            let mut c = Connection::open_in_memory().unwrap();
+            migrate(&mut c).unwrap();
+            let shape = |c: &Connection| -> Vec<String> {
+                c.prepare(
+                    "SELECT m.name || '.' || i.name FROM sqlite_master m, pragma_table_info(m.name) i
+                     WHERE m.type = 'table' ORDER BY 1",
+                )
+                .unwrap()
+                .query_map([], |r| r.get(0))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect()
+            };
+            let whole = shape(&c);
+            c.execute_batch(
+                "INSERT INTO agent_turns (root, at, session, agent, model, effort, mode, outcome, tokens_in, tokens_out,
+                     cache_read, cache_write, cost_source, accepted, rejected, checks, repairs)
+                 VALUES ('/p', 1, 's', 'a', 'm', '', '', 'done', 1, 1, 0, 0, '', 0, 0, '', 0);",
+            )
+            .unwrap();
+            for m in misses {
+                c.execute_batch(undo[m]).unwrap();
+            }
+            // none of them had the issue ids (31)
+            c.execute_batch(
+                "ALTER TABLE issues DROP COLUMN uid; ALTER TABLE audit DROP COLUMN issue_uid;",
+            )
+            .unwrap();
+            c.execute("DELETE FROM schema_version WHERE version > ?1", [says])
+                .unwrap();
+            migrate(&mut c).unwrap();
+            assert_eq!(current(&c).unwrap(), SCHEMA_VERSION);
+            assert_eq!(shape(&c), whole, "from {says}");
+            let turns: u32 = c
+                .query_row("SELECT count(*) FROM agent_turns", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(turns, 1);
+        }
+    }
+
     #[test]
     fn the_sprint_history_starts_at_migration_16_and_invents_nothing() {
         let mut c = Connection::open_in_memory().unwrap();
@@ -983,7 +1090,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(r, "[]");
-        assert_eq!(SCHEMA_VERSION, 30);
+        assert_eq!(SCHEMA_VERSION, 31);
     }
 
     #[test]
@@ -1038,15 +1145,15 @@ mod tests {
         }
     }
 
-    /// Migration 30: every issue of before gets an id — the same on another machine with the same issue — and the
+    /// Migration 31: every issue of before gets an id — the same on another machine with the same issue — and the
     /// audit rows of before keep none.
     #[test]
-    fn migration_30_gives_the_issues_of_before_a_stable_id() {
+    fn migration_31_gives_the_issues_of_before_a_stable_id() {
         let base = |root: &str| {
             let mut c = Connection::open_in_memory().unwrap();
             c.execute_batch("CREATE TABLE schema_version (version INTEGER NOT NULL)")
                 .unwrap();
-            for (i, sql) in MIGRATIONS.iter().take(29).enumerate() {
+            for (i, sql) in MIGRATIONS.iter().take(30).enumerate() {
                 c.execute_batch(sql).unwrap();
                 c.execute(
                     "INSERT INTO schema_version (version) VALUES (?1)",

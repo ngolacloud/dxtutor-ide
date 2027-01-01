@@ -72,9 +72,10 @@ Escreve `/` no início da caixa para ver a lista.
 | `/backlog` e `/project` | Criar as issues e o Project |
 | `/debug` | Procurar a causa de um bug no depurador real |
 | `/pricing` | Estimar o custo e o preço do software |
+| `/workflow` | Desenhar a ordem em que os agentes trabalham neste projecto |
 | `/reverter` | Repor os ficheiros como estavam antes de um pedido |
 | `/retomar` | Continuar uma conversa anterior, na issue em que estava |
-| `/compact` | Resumir uma conversa longa para libertar contexto |
+| `/compact` | Resumir uma conversa longa para libertar contexto. Com o Claude não muda nada: o servidor já o faz quando a conversa cresce |
 | `/comandos` | Ver os comandos, hooks e servidores do projecto |
 
 `/plano`, `/reverter`, `/retomar` e `/comandos` também têm nome em inglês: `/plan`, `/revert`, `/resume` e `/commands`. Os dois nomes funcionam nas duas línguas, e a lista mostra o da interface.

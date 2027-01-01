@@ -28,6 +28,9 @@ describe("o Source Control fora do window", () => {
     services.scm!.checkout(b);
     const finish = vi.spyOn(services.scm!, "gfFinish");
     press("graph:gfFinish");
+    expect(finish).not.toHaveBeenCalled();
+    document.querySelector<HTMLElement>("#appr-ok")!.click();
+    await vi.waitFor(() => expect(finish).toHaveBeenCalled());
     expect(finish).toHaveBeenCalledTimes(1);
     expect(gitState().gitStore.branch).toBe("develop");
   });

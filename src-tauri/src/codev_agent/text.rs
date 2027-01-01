@@ -99,6 +99,7 @@ tutor_text::texts! {
         pt: "{key} não passou a Em curso ({why}): as acções deste pedido ficam bloqueadas. Move-a no quadro — com um motivo, se for uma excepção — e pede de novo.",
     }
     budget_spent(of, spent, limit) { en: "The budget of {of} is spent (${spent} of ${limit}): raise it for Co-Dev to go on.", pt: "O orçamento de {of} está esgotado (${spent} de ${limit}): aumenta-o para o Co-Dev continuar." }
+    this_turn() { en: "each turn", pt: "cada volta" }
     budget_reached(of, spent, limit) {
         en: "Budget of {of} reached (${spent} of ${limit}): Co-Dev stopped before going over it. To go on, raise the budget and ask again.",
         pt: "Orçamento de {of} atingido (${spent} de ${limit}): o Co-Dev parou antes de o ultrapassar. Para continuar, aumenta o orçamento e pede de novo.",

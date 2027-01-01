@@ -292,6 +292,27 @@ export const CODEV_NOTES: FeatureNotes = {
       covers: ["codev:set-cat", "codev:set-find", "codev:set-prov-open"],
     },
     {
+      title: "Custo e desempenho do Co-Dev",
+      where: ["Definições › Custo e desempenho", "separador «Agentes: custo e qualidade» › «Definições de custo e desempenho»"],
+      what: "Os parâmetros que mudam o que o Co-Dev gasta e quanto trabalha: três perfis (Económico, Equilibrado, Rigoroso) e cada valor à parte. Valem para as conversas novas do Co-Dev.",
+      howTo: [
+        "Escolhe um perfil; ou muda só um valor, e o perfil passa a «À medida».",
+        "Esforço: quanto o modelo pensa antes de agir. Baixa-o em tarefas simples.",
+        "Limite por volta: o Co-Dev pára antes de uma volta custar mais do que isso.",
+        "Saída das ferramentas e resumo da conversa: quanto volta a ir em cada pedido ao modelo.",
+      ],
+      flow: [
+        "O que escolhes vai com a conversa quando ela começa (`Tuning`) e fica gravado com ela: retomá-la mantém os mesmos valores. O que não escolhes fica com o valor de origem.",
+        "O limite por volta conta também os sub-agentes, e só funciona com um modelo de preço conhecido.",
+      ],
+      tips: [
+        "Muda um valor de cada vez e vê o efeito em «Agentes: custo e qualidade».",
+        "Cortar a saída das ferramentas quase sempre poupa, mas o agente pode ter de pedir a parte cortada, e essa volta sai mais cara.",
+      ],
+      limits: ["Um agente da tua conta (Claude Code, Codex…) não usa estes valores: tem o seu modelo e o seu esforço, em Definições › Agentes."],
+      covers: ["codev:set-cost-preset", "codev:set-effort", "codev:set-light", "codev:set-tuning", "codev:open-costs"],
+    },
+    {
       title: "Usar o gateway de IA da organização",
       where: ["Definições › Modelos › «Gateway de IA da organização» e o cartão «Gateway»", "chat do Co-Dev › lista de modelos (com o Gateway activo, as rotas)"],
       what:

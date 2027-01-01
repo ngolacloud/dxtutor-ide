@@ -37,6 +37,7 @@ export const MENU_ITEM_MESSAGES = {
     pairRequest: "PairCode: Request Control",
     pairGive: "PairCode: Give Control",
     pairEnd: "PairCode: End Session",
+    closeWindow: "Close Window",
   },
   ptAO: {
     testing: "Testes",
@@ -71,6 +72,7 @@ export const MENU_ITEM_MESSAGES = {
     pairRequest: "PairCode: pedir o controlo",
     pairGive: "PairCode: dar o controlo",
     pairEnd: "PairCode: terminar a sessão",
+    closeWindow: "Fechar a janela",
   },
 } satisfies Messages<string>;
 type Key = keyof (typeof MENU_ITEM_MESSAGES)["en"];
@@ -110,6 +112,7 @@ export const MENU_ITEM_KEYS: Readonly<Record<string, Key>> = {
   "PairCode: request control": "pairRequest",
   "PairCode: give control": "pairGive",
   "PairCode: end session": "pairEnd",
+  "Close Window": "closeWindow",
 };
 
 const t = translator(MENU_ITEM_MESSAGES);

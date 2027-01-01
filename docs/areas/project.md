@@ -194,7 +194,7 @@ cada código em `ui/reports-messages.ts` (en + ptAO) e desenha-os em `ui/reports
 
 ## O id estável da issue (ADR-0022 W1, `tutor_board::project::uid`)
 
-- `issues.uid` (migração 30): 10 caracteres de base32 de Crockford, aleatórios, feitos uma vez no `insert_issue` e nunca
+- `issues.uid` (migração 31): 10 caracteres de base32 de Crockford, aleatórios, feitos uma vez no `insert_issue` e nunca
   recalculados. A chave é o nome das pessoas e pode mudar; o id não. As issues de antes ganham-no da chave e da data em que
   nasceram (`of_before`): duas máquinas com o mesmo `board.json` chegam ao mesmo id. Um ficheiro com um id inválido ou
   repetido é recusado.

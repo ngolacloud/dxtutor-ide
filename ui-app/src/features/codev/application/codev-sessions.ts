@@ -349,8 +349,18 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
     return done;
   }
 
+  /** `/workflow`: like `/debug`. */
+  function workflow(q: string): Promise<boolean> {
+    const slot = selected.chat.issueKey() ? newSlot() : selected;
+    select(slot);
+    const done = slot.chat.workflow(q);
+    changed();
+    return done;
+  }
+
   return {
     backlog,
+    workflow,
     debug,
     investigate,
     pricing,

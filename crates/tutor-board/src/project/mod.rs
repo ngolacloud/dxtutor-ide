@@ -51,7 +51,9 @@ pub mod spec;
 pub mod team;
 pub mod testhist;
 pub mod text;
+pub mod turns;
 pub mod uid;
+pub mod workflow;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;

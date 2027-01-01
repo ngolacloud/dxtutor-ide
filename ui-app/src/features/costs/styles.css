@@ -1,0 +1,16 @@
+/* feature costs — o separador «Agentes: custo e qualidade». Prefixo ct-. */
+.ct{height:100%;overflow:auto;padding:18px 24px 28px;box-sizing:border-box;font-family:var(--font-ui);color:var(--fg);font-size:var(--fs-base);container-type:inline-size}
+.ct h1{font-size:var(--fs-lg);color:var(--fg-bright);margin:0}.ct h2{font-size:var(--fs-base);color:var(--fg-bright);margin:18px 0 6px}
+.ct i{font-style:normal;color:var(--fg-muted)}
+.ct-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ct-sp{flex:1}
+.ct-sub,.ct-note{color:var(--fg-dim);margin:6px 0 14px}.ct-bad{color:var(--red)}
+.ct-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.ct-tile{border:1px solid var(--seam);border-radius:var(--r-card);background:var(--bg-panel);padding:10px 12px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.ct-tile span,.ct-tile i{font-size:var(--fs-md);color:var(--fg-muted);overflow-wrap:anywhere}.ct-tile b{font-size:var(--fs-2xl);font-weight:600;color:var(--fg-bright);font-variant-numeric:tabular-nums}
+.ct-advice{margin:0;padding-left:18px;line-height:1.55}.ct-advice li{margin:4px 0;max-width:90ch}
+.ct-scroll{overflow-x:auto;margin-top:18px}
+.ct-tbl{width:100%;font-variant-numeric:tabular-nums}.ct-tbl td,.ct-tbl th{white-space:nowrap;text-align:left}.ct-tbl tbody th{font-weight:400}.ct-tbl tbody th b{color:var(--fg-bright)}.ct-tbl tbody th i{display:block;font-size:var(--fs-md)}
+.ct-days{display:flex;align-items:flex-end;gap:3px;height:90px;border-bottom:1px solid var(--seam)}
+.ct-day{flex:1;max-width:28px;height:100%;display:flex;align-items:flex-end}.ct-day i{width:100%;background:var(--accent);border-radius:2px 2px 0 0}.ct-day:hover i{background:var(--accent-hover)}
+.ct-foot{display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap;color:var(--fg-muted);font-size:var(--fs-md);margin-top:18px}
+.ct-how{color:var(--fg-dim);font-size:var(--fs-md);margin-top:10px;max-width:90ch;line-height:1.55}.ct-how summary{cursor:pointer}

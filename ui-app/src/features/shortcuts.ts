@@ -23,6 +23,7 @@ import { services } from "../app/services";
 import { translator } from "../app/i18n";
 import { LABELS_MESSAGES } from "../app/labels-messages";
 import { goPane, setPanelTab, toggleSide, togglePanel } from "./shell";
+import { closeCurrent, stepTab } from "./tabs";
 import { runProject, runOrDebug, stopRunOrDebug } from "../app/run-keys";
 import { editorStore } from "../app/store/editor";
 
@@ -73,6 +74,7 @@ document.addEventListener("keydown", (e) => {
   /* F11: a depurar é o «step into»; sem sessão é o ecrã inteiro, como no VS Code (features/layout) */
   if (e.key === "F11") return go(() => { if (dbgActive() || !services.layout?.fullscreenAvailable()) dbgStepInto(); else services.layout.toggleFullscreen(); });
   if (e.key === "F9") { const t = services.tabs!.tabOf(editorStore.currentTabId), ta = $("#ed-ta") as HTMLTextAreaElement | null; if (t && t.path && ta) go(() => toggleBp(t.path as string, ta.value.slice(0, ta.selectionStart).split("\n").length)); return; }
+  if (c && e.altKey) return; /* Ctrl+Alt é o AltGr, e tem as suas teclas (PairCode, barra secundária) */
   if (c && e.shiftKey && k === "d") return go(() => goPane("debug")); if (c && e.shiftKey && k === "x") return go(() => goPane("ext")); if (c && e.shiftKey && k === "t") return go(() => goPane("tasks"));
   /* Format Document do dxtutor, sempre (era só com o «Prettier» instalado — ADR-0006, R6b). No editor de um ficheiro, com o
      formatador do servidor de linguagem ligado (desktop com pasta), a tecla é dele — que cai neste quando não há servidor
@@ -83,7 +85,7 @@ document.addEventListener("keydown", (e) => {
 export {};
 
 /* ───── os atalhos globais que viviam no app.ts (ADR-0004, U4j5a) ─────
-   F1/Ctrl+Shift+P, F8, Ctrl+Shift+E/F/G/M/A/J (o J é a paleta de salto, features/jump), Ctrl+P/B/J/`/,/L/G/S e o Escape (fecha a paleta, os menus e as
+   F1/Ctrl+Shift+P, F8, Ctrl+Tab, Ctrl+W, Ctrl+Shift+E/F/G/M/A/J (o J é a paleta de salto, features/jump), Ctrl+P/B/J/`/,/L/G/S e o Escape (fecha a paleta, os menus e as
    notificações). Listener de captura no document, registado a seguir ao de cima — entre este módulo e o app.ts
    nenhum outro regista teclado, por isso a ordem dos dois é a mesma; as teclas tratadas são disjuntas. Cada
    acção lê-se por import. Os `go(f)` com uma
@@ -91,6 +93,10 @@ export {};
 document.addEventListener('keydown',e=>{const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey,go=(f: () => unknown)=>{e.preventDefault();f();};
   if(services.panel?.termOwnsKey(e))return;/* foco num terminal real (features/panel): a tecla é da shell */
   if(e.key==='Escape'){if($('#pal')!.classList.contains('show'))closePal();closeMenus();$('#notes')!.classList.remove('show');return;}
+  if(c&&e.altKey)return;/* Ctrl+Alt+P e Ctrl+Alt+B são do PairCode e da barra lateral secundária, não da paleta nem da primária */
+  /* o Ctrl+Tab é Control também no Mac (⌘Tab é do sistema). A tecla presa fecha separadores, nunca a janela */
+  if(e.key==='Tab'&&e.ctrlKey)return go(()=>stepTab(e.shiftKey?-1:1));
+  if(c&&k==='w')return go(()=>e.shiftKey?void services.frame?.close():closeCurrent(e.repeat));
   if(e.key==='F1'||(c&&e.shiftKey&&k==='p'))go(()=>palette('>'));else if(e.key==='F8')go(nextProblem);
   else if(c&&e.shiftKey){if(k==='e')go(()=>goPane('explorer'));else if(k==='f')go(()=>{goPane('search');$('#s-q')!.focus();});else if(k==='g')go(()=>goPane('scm'));else if(k==='m')go(()=>setPanelTab('problems'));else if(k==='a'&&!inFileEditor(e))go(()=>goPane('codev'));else if(k==='j')go(()=>services.jump?.open());}
   else if(c){if(k==='p')go(()=>palette(''));else if(k==='b')go(toggleSide);else if(k==='j')go(togglePanel);else if(k==='`'||e.code==='Backquote')go(()=>setPanelTab('terminal'));else if(k===',')go(openSettings);else if(k==='l')go(toggleChat);else if(k==='g')go(()=>palette(':'));else if(k==='s')go(()=>toast(tlb('alreadySaved')));}

@@ -72,9 +72,10 @@ Type `/` at the start of the composer to see the list.
 | `/backlog` and `/project` | Create the issues and the Project |
 | `/debug` | Find the cause of a bug in the real debugger |
 | `/pricing` | Estimate the cost and price of the software |
+| `/workflow` | Draw the order in which the agents work in this project |
 | `/revert` | Restore the files to how they were before a request |
 | `/resume` | Continue an earlier conversation, on the issue it was working on |
-| `/compact` | Summarize a long conversation to free up context |
+| `/compact` | Summarize a long conversation to free up context. With Claude it changes nothing: the server already does it when the conversation gets long |
 | `/commands` | See the project's commands, hooks and servers |
 
 `/plan`, `/revert`, `/resume` and `/commands` also have a Portuguese name: `/plano`, `/reverter`, `/retomar` and `/comandos`. Both names work in either language, and the list shows the one of the interface.

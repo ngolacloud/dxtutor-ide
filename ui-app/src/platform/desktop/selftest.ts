@@ -1152,7 +1152,7 @@ const desktopSample: DesktopContext["desktopSample"] = (i, o) => ctx.desktopSamp
       const toDevelop = await head() === "develop";
       checkout(flow); await idle();
       writeFile(workspaceStore.root + "notes/scm-door.txt", "d\n"); flushSave(); commit("fix: scm door"); await idle(); await idle();
-      press("graph:gfFinish"); await idle(); await idle(); await idle();
+      press("graph:gfFinish"); document.querySelector<HTMLElement>("#appr-ok")?.click(); await new Promise(r => setTimeout(r, 0)); await idle(); await idle(); await idle();
       const finished = await head() === "develop" && (await git("branch", "--list", flow)).stdout.trim() === "" && (await git("cat-file", "-e", "HEAD:notes/scm-door.txt")).code === 0;
       await projectGit.branch("feature/scm-door-project"); await idle(); await idle();
       const projectBranch = await head() === "feature/scm-door-project";
@@ -4114,6 +4114,20 @@ s=HTTPServer(("127.0.0.1",0),H); open(sys.argv[1]+"/port","w").write(str(s.serve
     if (!seen.frame || seen.button || seen.look || seen.command !== "PREVIEW_SNAPSHOT_UNSUPPORTED") throw new Error(`the capture off Linux and macOS: ${JSON.stringify(seen)}`);
     return { skipped: `the webview is not photographed on ${R.info.os} (no button, no look, the command refuses)` };
   };
+  /* the agents' costs and the workflow, on the real app. Only reads: turning a workflow on writes the person's trust file */
+  await step("agentPanels", async () => {
+    const inv = window.__TAURI__!.core.invoke as <T>(c: string, a?: Record<string, unknown>) => Promise<T>;
+    const { services } = await import("../../app/services");
+    const wait = async (f: () => boolean) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < 6000) await new Promise((r) => setTimeout(r, 60)); return f(); };
+    const wf = await inv<{ hash: string | null; on: boolean; templates: { workflows: { id: string }[] } }>("workflow_load", { root: R.root });
+    services.workflow?.open();
+    const drawn = await wait(() => !!document.querySelector(".wf-b, [data-action^='workflow:']"));
+    services.costs?.open();
+    const costs = await wait(() => !!document.querySelector("[data-action^='costs:']"));
+    const out = { saved: !!wf.hash, on: wf.on, templates: wf.templates.workflows.length, drawn, costs };
+    if (out.on || !out.templates || !drawn || !costs) throw new Error(JSON.stringify(out));
+    return out;
+  });
   /* the scheduled agents: this system has who keeps the timers (systemd, launchd), and the plan says the files and the
      commands of this one. Nothing is added: the real timer is the person's */
   await step("schedules", async () => {
@@ -4252,6 +4266,36 @@ s=HTTPServer(("127.0.0.1",0),H); open(sys.argv[1]+"/port","w").write(str(s.serve
   /* P3 (NOTAS-desempenho): o IDE não trava a máquina — limites medidos no fim do auto-teste (binário debug, Xvfb) */
   /* the page of a window nobody sees: asleep at rest, awake while there is work (src-tauri/src/awake.rs) */
   await step("pageAwake", () => pageAwakeProbe());
+  await step("terminalFlow", () => terminalFlowProbe());
+  /* the mouse: a real program asks for it (as vim, htop and lazygit do) and gets a click and the wheel, in SGR coordinates */
+  await step("terminalMouse", async () => {
+    if (R.info.os === "windows" || !R.term) return { skipped: "a Unix shell only" };
+    const I = R.term.inspect(), wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 30)); return f(); };
+    setPanelTab("terminal");
+    const id = I.create(R.info.home), text = () => I.text(id);
+    try {
+      if (!(await wait(() => /[$#%>] ?$/m.test(text()), 15000))) throw new Error("terminalMouse: no prompt");
+      const program = [
+        "import sys,tty,termios,select,os", "o=termios.tcgetattr(0)", "tty.setraw(0)", "e=chr(27)",
+        "sys.stdout.write(e+'[?1000h'+e+'[?1006h'+'MOUSE'+'ON')", "sys.stdout.flush()", "b=b''",
+        "while select.select([0],[],[],6)[0]:", " b+=os.read(0,99)", " if b'<64' in b and b'<0' in b: break",
+        "termios.tcsetattr(0,termios.TCSADRAIN,o)", "print(e+'[?1000l'+e+'[?1006l'+chr(10)+'GOT'+b.decode().replace(e,'^')+'END')",
+      ].join("\n");
+      I.write(id, `python3 -c "import base64;exec(base64.b64decode('${btoa(program)}'))"\r`);
+      if (!(await wait(() => text().includes("MOUSEON"), 8000))) throw new Error("terminalMouse: the program did not start: " + text().slice(-200));
+      const screens = [...document.querySelectorAll<HTMLElement>(".xterm-screen")].filter((e) => e.offsetHeight > 0);
+      const at = screens[screens.length - 1], r = at?.getBoundingClientRect();
+      if (!at || !r) throw new Error("terminalMouse: no terminal on screen");
+      const o = { bubbles: true, cancelable: true, clientX: r.left + 40, clientY: r.top + 30, button: 0 };
+      at.dispatchEvent(new MouseEvent("mousedown", { ...o, buttons: 1 }));
+      at.ownerDocument.dispatchEvent(new MouseEvent("mouseup", o));
+      at.dispatchEvent(new WheelEvent("wheel", { ...o, deltaY: -120, deltaMode: 0 }));
+      const ok = await wait(() => /GOT[^]*END/.test(text()), 9000);
+      const got = /GOT([^]*?)END/.exec(text())?.[1] ?? "";
+      if (!ok || !got.includes("<0;") || !got.includes("<64;")) throw new Error("terminalMouse: " + JSON.stringify(got || text().slice(-200)));
+      return { got };
+    } finally { I.kill(id); }
+  });
   await step("perf", () => perfProbe());
   /* Segurança S5: um comando só trabalha numa pasta que a pessoa abriu (o guarda do Rust, antes do comando) */
   await step("grants", async () => {
@@ -4523,23 +4567,125 @@ s=HTTPServer(("127.0.0.1",0),H); open(sys.argv[1]+"/port","w").write(str(s.serve
   rep.errors = R.errors;
   await app.selftestReport(rep);
 
+  /* A app e os processos do webview: memória privada (KiB) e CPU gasto (ms). No Linux pelo `/proc` (a página é o filho
+     WebKitWebProcess); no macOS os processos do WebKit são filhos do launchd: são os que o sistema dá à mesma aplicação
+     responsável e que nasceram a seguir à app, e a memória é a pegada (`phys_footprint`) que o Monitor de Actividade mostra. O python3 só
+     corre no auto-teste (`scripts/selftest.sh` já precisa dele): a app não leva nada disto. */
+  interface Usage { app: { mb: number; cpuS: number } | null; web: { mb: number; cpuS: number } | null; gpu: { mb: number; cpuS: number } | null }
+  async function usage(): Promise<Usage> {
+    const LINUX = 'p=$PPID; hz=$(getconf CLK_TCK); for pid in $p $(pgrep -P $p); do n=$(cat /proc/$pid/comm); case "$pid:$n" in "$p":*) k=app ;; *:WebKitWebProces*) k=web ;; *) continue ;; esac; ' +
+      'm=$(awk \'/^Private_(Clean|Dirty):/{s+=$2}END{print s+0}\' /proc/$pid/smaps_rollup); c=$(awk -v hz=$hz \'{print int(($14+$15)*1000/hz)}\' /proc/$pid/stat); echo "$k $m $c"; done';
+    const MAC = `import ctypes as C, sys
+L = C.CDLL(None); app = int(sys.argv[1])
+class R(C.Structure): _fields_ = [("uuid", C.c_uint8 * 16)] + [(n, C.c_uint64) for n in "user system idle intr pageins wired rss footprint start exit".split()]
+class T(C.Structure): _fields_ = [("n", C.c_uint32), ("d", C.c_uint32)]
+t = T(); L.mach_timebase_info(C.byref(t))
+def use(p):
+    r = R(); return r if L.proc_pid_rusage(p, 0, C.byref(r)) == 0 else None
+owner = L.responsibility_get_pid_responsible_for_pid; found = {"app": use(app)}
+pids = (C.c_int * 20000)(); n = L.proc_listallpids(pids, C.sizeof(pids))
+for p in pids[:n]:
+    b = C.create_string_buffer(4096); L.proc_pidpath(p, b, 4096)
+    kind = {b"com.apple.WebKit.WebContent": "web", b"com.apple.WebKit.GPU": "gpu"}.get(b.value.rsplit(b"/", 1)[-1])
+    if not kind or owner(p) not in (app, owner(app)): continue
+    r = use(p)
+    if r and r.start >= found["app"].start and (kind not in found or r.start < found[kind].start): found[kind] = r
+for k, r in found.items(): print(k, r.footprint // 1024, (r.user + r.system) * t.n // t.d // 1000000)`;
+    const out = (R.info.os === "macos" ? await sh("sh", ["-c", 'exec python3 -I -c "$1" "$PPID"', "_", MAC]) : await sh("sh", ["-c", LINUX])).stdout;
+    const u: Usage = { app: null, web: null, gpu: null };
+    for (const [k, kb, ms] of out.trim().split("\n").map((l) => l.split(" ")) as [keyof Usage, string, string][]) {
+      if (k in u) u[k] = { mb: Math.round((u[k]?.mb ?? 0) + Number(kb) / 1024), cpuS: (u[k]?.cpuS ?? 0) + Number(ms) / 1000 };
+    }
+    return u;
+  }
+
+  /** Enquanto `f` corre: o que a thread da UI da app demora a responder (`app_info` é síncrono), o que a página pára e as
+   *  imagens que ela desenha. */
+  async function watched<V>(f: () => Promise<V>): Promise<{ value: V; ms: number; pingMax: number; lagMax: number; fps: number }> {
+    const ping: number[] = [], lag: number[] = [];
+    let on = true, frames = 0, last = performance.now();
+    const t0 = last;
+    const iv = setInterval(() => { const n = performance.now(); lag.push(n - last - 50); last = n; }, 50);
+    const frame = () => { frames++; if (on) requestAnimationFrame(frame); };
+    requestAnimationFrame(frame);
+    const pinger = (async () => { while (on) { const t = performance.now(); await invoke("app_info"); ping.push(performance.now() - t); await new Promise((r) => setTimeout(r, 50)); } })();
+    try {
+      const value = await f();
+      const ms = performance.now() - t0;
+      on = false; await pinger;
+      return { value, ms: Math.round(ms), pingMax: Math.round(Math.max(0, ...ping)), lagMax: Math.round(Math.max(0, ...lag)), fps: Math.round(frames / (ms / 1000)) };
+    } finally { on = false; clearInterval(iv); }
+  }
+
+  /* A terminal under a flood: a big file arrives whole and in order, Ctrl+C stops an endless `yes` at once (the output it
+     had already made does not queue up for the page), and a paste that nobody reads does not hold the window. */
+  async function terminalFlowProbe(): Promise<unknown> {
+    if (R.info.os === "windows" || !R.term) return { skipped: "a Unix shell only" };
+    const I = () => R.term!.inspect();
+    const wait = async (f: () => boolean, ms: number) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 20)); return f(); };
+    const id = I().create(R.info.home), text = () => I().text(id), tail = () => text().slice(-400);
+    const run = (line: string, done: string, ms: number) => watched(async () => { I().write(id, `${line}; printf '${done}%s\\n' OK\r`); return wait(() => tail().includes(`${done}OK`), ms); });
+    if (!(await wait(() => /[$#%>] ?$/m.test(text()), 15000))) throw new Error("terminalFlow: no prompt");
+    /* a key: from the press to its echo in the terminal */
+    const echo: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      const n = (tail().match(/k/g) ?? []).length, t = performance.now();
+      I().write(id, "k");
+      while ((tail().match(/k/g) ?? []).length === n && performance.now() - t < 2000) await new Promise((r) => setTimeout(r, 1));
+      echo.push(performance.now() - t);
+    }
+    echo.sort((a, b) => a - b);
+    I().write(id, "\x15");
+    const u0 = await usage();
+    const LINES = 400_000;
+    const file = await run(`seq 1 ${LINES}`, "FILE", 120_000);
+    const u1 = await usage();
+    /* the lines it keeps (scrollback): none is missing among them */
+    const nums = text().split("\n").filter((l) => /^\d+$/.test(l)).map(Number);
+    const gaps = nums.filter((n, i) => i > 0 && n !== nums[i - 1] + 1).length;
+    /* `busy`: the page has other work (400 ms at a time) while the output comes, as with a project being indexed */
+    const flood = (busy: boolean) => watched(async () => {
+      I().write(id, "yes 0123456789012345678901234567890123456789\r");
+      const t0 = performance.now();
+      while (performance.now() - t0 < 4000) {
+        if (busy) for (const t = performance.now(); performance.now() - t < 400;);
+        await new Promise((r) => setTimeout(r, busy ? 0 : 50));
+      }
+      const before = await usage(), t = performance.now();
+      I().write(id, "\x03");
+      await new Promise((r) => setTimeout(r, 50));
+      const mark = busy ? "HALT" : "STOP";
+      I().write(id, `printf '${mark}%s\\n' PED\r`);
+      const ok = await wait(() => tail().includes(`${mark}PED`), 90_000);
+      return { ok, stopMs: Math.round(performance.now() - t), webMB: before.web?.mb ?? null, appMB: before.app?.mb ?? null };
+    });
+    const yes = await flood(false), busy = await flood(true);
+    const paste = await watched(async () => {
+      I().write(id, "stty -icanon -echo; sleep 3; head -c 200000 | wc -c; stty sane; printf 'PASTE%s\\n' D\r");
+      await new Promise((r) => setTimeout(r, 500));
+      I().write(id, "#".repeat(200_000));
+      return wait(() => text().includes("PASTED"), 60_000);
+    });
+    const pasted = /^\s*200000$/m.test(tail());
+    I().kill(id);
+    const cpu = (k: "app" | "web" | "gpu") => (u0[k] && u1[k] ? Math.round((u1[k]!.cpuS - u0[k]!.cpuS) * 100) / 100 : null);
+    /* before the queue of keys, a paste nobody reads stopped the window for 2.5 s (docs/v2/NOTAS-desempenho.md) */
+    if (!file.value || gaps || nums[nums.length - 1] !== LINES) throw new Error(`terminalFlow: output lost (last ${nums[nums.length - 1]}, ${gaps} gaps)`);
+    if (!yes.value.ok || !busy.value.ok) throw new Error("terminalFlow: Ctrl+C did not stop the output");
+    if (!pasted) throw new Error("terminalFlow: the paste did not arrive whole");
+    if (paste.pingMax > 1000) throw new Error(`terminalFlow: the window stopped for ${paste.pingMax} ms during a paste`);
+    return { file: { ...file, last: nums[nums.length - 1] ?? null, kept: nums.length, gaps, cpuS: { app: cpu("app"), web: cpu("web"), gpu: cpu("gpu") } }, yes, busy, paste: { ...paste, pasted }, echoMs: { p50: Math.round(echo[10]), max: Math.round(echo[19]) } };
+  }
+
   /* A app e a página medidas pelo /proc (o `$PPID` do `sh` é a app; a página é o filho WebKitWebProcess): a janela
      responde enquanto a pasta é relida, uma pasta pesada que o git ignora não entra na página, e em repouso o CPU fica
      parado. Os limites são para o binário debug numa máquina com outras sessões a compilar; um passo vermelho diz qual
      passou e por quanto. */
   async function perfProbe(): Promise<unknown> {
-    if (R.info.os !== "linux" || !R.root) return { skipped: "Linux with a folder open only (/proc)" };
+    if ((R.info.os !== "linux" && R.info.os !== "macos") || !R.root) return { skipped: "Linux or macOS with a folder open only" };
     const LIMIT = { appPingMs: 1000, pageLagMs: 4000, heavyDeltaMB: 30, idleCpuPct: 5, appMB: 800, webMB: 1200 };
     const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
-    const PROCS = 'p=$PPID; for pid in $p $(pgrep -P $p); do n=$(cat /proc/$pid/comm); case "$pid:$n" in "$p":*|*:WebKitWebProces*) ;; *) continue;; esac; ' +
-      'm=$(awk \'/^Private_(Clean|Dirty):/{s+=$2}END{print s+0}\' /proc/$pid/smaps_rollup); c=$(awk \'{print $14+$15}\' /proc/$pid/stat); echo "$pid $n $m $c"; done; getconf CLK_TCK';
-    const procs = async () => {
-      const lines = (await sh("sh", ["-c", PROCS])).stdout.trim().split("\n");
-      const hz = Number(lines.pop()) || 100;
-      const row = (web: boolean) => lines.map(l => l.split(" ")).find(f => web ? f[1].startsWith("WebKitWebProces") : !f[1].startsWith("WebKit"));
-      const of = (f?: string[]) => f ? { mb: Math.round(Number(f[2]) / 1024), cpuS: Number(f[3]) / hz } : null;
-      return { app: of(row(false)), web: of(row(true)) };
-    };
+    const procs = usage;
     const pct = (xs: number[], q: number) => { const a = [...xs].sort((x, y) => x - y); return a.length ? Math.round(a[Math.min(a.length - 1, Math.floor(q * a.length))]) : 0; };
     // 1) uma pasta pesada que o git ignora (80 MB em `perf-out/`, pelo .git/info/exclude: nenhum ficheiro versionado muda)
     const exclude = (await git("rev-parse", "--git-path", "info/exclude")).stdout.trim();
@@ -4587,7 +4733,7 @@ s=HTTPServer(("127.0.0.1",0),H); open(sys.argv[1]+"/port","w").write(str(s.serve
     for (const k of ["app", "web"] as const) if ((r.idleCpuPct[k] ?? 0) > LIMIT.idleCpuPct) over.push(`${k} idle CPU ${r.idleCpuPct[k]}% (> ${LIMIT.idleCpuPct})`);
     if ((r.privateMB.app ?? 0) > LIMIT.appMB) over.push(`app private ${r.privateMB.app} MB (> ${LIMIT.appMB})`);
     if ((r.privateMB.web ?? 0) > LIMIT.webMB) over.push(`page private ${r.privateMB.web} MB (> ${LIMIT.webMB})`);
-    if (!r.privateMB.app || !r.privateMB.web) over.push("could not read the app or the page in /proc");
+    if (!r.privateMB.app || !r.privateMB.web) over.push("could not read the app or the page");
     if (over.length) throw new Error(over.join("; ") + " — " + JSON.stringify(r));
     return r;
   }

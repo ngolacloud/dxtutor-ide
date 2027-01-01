@@ -1,0 +1,20 @@
+/* feature workflow — o separador «Workflow» dos agentes. Prefixo wf-. */
+.wf{height:100%;overflow:auto;padding:18px 24px 28px;box-sizing:border-box;font-family:var(--font-ui);color:var(--fg);font-size:var(--fs-base)}
+.wf h1{font-size:var(--fs-lg);color:var(--fg-bright);margin:0}.wf-top,.wf-bar,.wf-kinds,.wf-legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wf-sub,.wf-note{color:var(--fg-dim);margin:6px 0 12px;max-width:90ch}.wf-bad{color:var(--red);white-space:pre-line}
+.wf-bar{border:1px solid var(--seam);border-left:3px solid var(--fg-muted);border-radius:var(--r-card);background:var(--bg-panel);padding:8px 12px;margin-bottom:12px}.wf-bar span{flex:1;min-width:220px}
+.wf-on{border-left-color:var(--green)}.wf-prop{border-left-color:var(--accent)}
+.wf-tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px}.wf-tabs button{background:none;border:1px solid var(--seam);border-radius:var(--r-card);color:var(--fg-dim);padding:5px 11px;cursor:pointer;font:inherit}.wf-tabs button.on{color:var(--fg-bright);border-color:var(--accent)}.wf-tabs i{font-style:normal;color:var(--fg-muted);font-size:var(--fs-md)}
+.wf-draw{overflow-x:auto;border:1px solid var(--seam);border-radius:var(--r-card);background:var(--bg-panel)}.wf-draw svg{display:block}
+.wf-b rect{fill:var(--bg-elevated);stroke:var(--seam);stroke-width:1.2}.wf-b text{fill:var(--fg-bright);font-size:var(--fs-md);font-family:var(--font-ui)}.wf-b .wf-kind{fill:var(--fg-muted);font-size:var(--fs-sm)}
+.wf-k-person rect{stroke:var(--accent);stroke-width:2}.wf-k-verify rect,.wf-k-review rect{stroke:var(--fg-muted)}
+.wf-a{fill:none;stroke:var(--fg-muted);stroke-width:1.5}.wf-a-rejected{stroke:var(--red);stroke-dasharray:5 4}.wf-a-blocked{stroke:var(--yellow);stroke-dasharray:2 4}
+.wf-h-success{fill:var(--fg-muted)}.wf-h-rejected{fill:var(--red)}.wf-h-blocked{fill:var(--yellow)}
+.wf-legend{gap:16px;color:var(--fg-muted);font-size:var(--fs-md);margin:6px 0 12px}.wf-legend span::before{content:"";display:inline-block;width:18px;border-top:2px solid var(--fg-muted);vertical-align:middle;margin-right:6px}.wf-legend .wf-l-rejected::before{border-top:2px dashed var(--red)}.wf-legend .wf-l-blocked::before{border-top:2px dotted var(--yellow)}
+.wf-kinds{gap:6px 14px;color:var(--fg-dim)}.wf-kinds label{display:inline-flex;align-items:center;gap:5px;color:var(--fg)}
+.wf-sim{margin:12px 0;max-width:100ch;line-height:1.5}
+.wf-scroll{overflow-x:auto;margin-top:12px}.wf-tbl{width:100%}.wf-tbl td,.wf-tbl th{text-align:left;vertical-align:top}.wf-tbl td:first-child{white-space:nowrap;color:var(--fg-dim)}
+.wf-tbl input,.wf-tbl textarea,.wf-tbl select{background:var(--bg-input);color:var(--fg);border:1px solid var(--seam);border-radius:var(--r-ctl);font:inherit;padding:4px 6px;box-sizing:border-box}.wf-tbl input[type=text]{width:100%;min-width:150px}.wf-tbl textarea{width:100%;min-width:240px;resize:vertical}.wf-num{white-space:nowrap;color:var(--fg-dim)}.wf-num input{width:56px}
+.wf-tools{white-space:nowrap}.wf-tools select{max-width:130px;margin-right:4px}
+.wf-foot{color:var(--fg-dim);font-size:var(--fs-md);max-width:100ch;line-height:1.55;margin-top:14px}
+.wf-ask{display:flex;gap:8px;margin:0 0 12px;max-width:900px}.wf-ask input{flex:1;background:var(--bg-input);color:var(--fg);border:1px solid var(--seam);border-radius:var(--r-ctl);font:inherit;padding:6px 9px}

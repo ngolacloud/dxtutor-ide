@@ -1064,6 +1064,8 @@ export const codevEngine = {
   agentInvestigate: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.investigate(q) : null),
   /** `/pricing <context>` (A2, toolset 23): a pricing session. `null` without the agent v2. */
   agentPricing: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.pricing(q) : null),
+  /** `/workflow <request>` (ADR-0022): a conversation that draws the workflows. `null` without the agent v2. */
+  agentWorkflow: (q: string): Promise<boolean> | null => (agentChat().available() ? codevSessions.workflow(q) : null),
   /** ADR-0017: a `/comando` sem pasta aberta → o Co-Dev cria a pasta do projecto e volta a correr o comando. */
   autoProject: autoProjectCommand,
   /** ADR-0017: the first half of the chat path with no folder open (decide, make, open) — the self-test proves it in
