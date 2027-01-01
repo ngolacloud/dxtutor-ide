@@ -120,7 +120,7 @@ impl LanguageRunner for RustRunner {
         let dir = tempfile::Builder::new()
             .prefix("dxtutor-submission-")
             .tempdir()
-            .context("criar directório temporário da submissão")?;
+            .context(crate::text::no_temp_folder())?;
         let root = dir.path();
         // O tempo limite do curso e, no contentor dele, as dependências que a imagem compilou.
         let env = cargo_env(&phase.build);
@@ -136,11 +136,11 @@ impl LanguageRunner for RustRunner {
         let probe = phase
             .probe
             .as_ref()
-            .ok_or_else(|| anyhow::anyhow!("fase {} não tem sonda de complexidade", phase.id))?;
+            .ok_or_else(|| anyhow::anyhow!(crate::text::no_probe(&phase.id)))?;
         let dir = tempfile::Builder::new()
             .prefix("dxtutor-probe-")
             .tempdir()
-            .context("criar directório temporário da sonda")?;
+            .context(crate::text::no_temp_folder())?;
         let root = dir.path();
         scaffold_package(
             root,
@@ -177,7 +177,7 @@ impl LanguageRunner for RustRunner {
         let dir = tempfile::Builder::new()
             .prefix("dxtutor-project-")
             .tempdir()
-            .context("criar directório temporário do projecto")?;
+            .context(crate::text::no_temp_folder())?;
         let root = dir.path();
         let args: &[&str] = match tree.get("Cargo.toml") {
             Some(manifest) => {
@@ -277,7 +277,7 @@ pub fn run_rust_snippet_in(code: &str, deps: &[String], build: &BuildEnv) -> Res
     let dir = tempfile::Builder::new()
         .prefix("dxtutor-drill-")
         .tempdir()
-        .context("criar directório temporário do drill")?;
+        .context(crate::text::no_temp_folder())?;
     let root = dir.path();
     scaffold_bin_deps(root, code, deps)?;
     env.seed_lock(root)?;
@@ -293,7 +293,7 @@ pub fn run_rust_snippet_in(code: &str, deps: &[String], build: &BuildEnv) -> Res
         return Ok(RunOutput {
             ok: false,
             stdout: outcome.stdout,
-            stderr: format!("excedeu o tempo limite ({}s)", env.timeout.as_secs()),
+            stderr: crate::text::time_limit(env.timeout.as_secs()),
         });
     }
 
@@ -457,7 +457,7 @@ fn run_tests(root: &Path, env: &CargoEnv, args: &[&str]) -> Result<Correctness> 
     raw.push_str(&outcome.stderr);
 
     if outcome.timed_out {
-        let summary = format!("excedeu o tempo limite ({}s)", env.timeout.as_secs());
+        let summary = crate::text::time_limit(env.timeout.as_secs());
         return Ok(Correctness {
             passed: false,
             summary,
@@ -488,12 +488,12 @@ fn summarize(raw: &str, passed: bool) -> String {
         return format!("{total_pass} passaram, {total_fail} falharam");
     }
     if raw.contains("error[") || raw.contains("error:") {
-        return "não compilou (erro de compilação)".to_string();
+        return crate::text::not_compiled();
     }
     if passed {
-        "testes passaram".to_string()
+        crate::text::tests_passed()
     } else {
-        "testes falharam".to_string()
+        crate::text::tests_failed()
     }
 }
 
@@ -521,10 +521,7 @@ fn run_probe(root: &Path) -> Result<Vec<Sample>> {
 
     let b = run_guarded(build, root, "build", CARGO_TIMEOUT, None).context("compilar a sonda")?;
     if b.timed_out {
-        anyhow::bail!(
-            "a compilação da sonda excedeu o tempo limite ({}s)",
-            CARGO_TIMEOUT.as_secs()
-        );
+        anyhow::bail!(crate::text::probe_compile_timeout(CARGO_TIMEOUT.as_secs()));
     }
     if !b.status.map(|s| s.success()).unwrap_or(false) {
         anyhow::bail!("falha a compilar a sonda:\n{}", b.stderr);
@@ -537,18 +534,12 @@ fn run_probe(root: &Path) -> Result<Vec<Sample>> {
     configure_probe_env(&mut run, root);
 
     let r = run_guarded(run, root, "probe", PROBE_TIMEOUT, Some(PROBE_LIMITS))
-        .with_context(|| format!("correr a sonda em {}", bin.display()))?;
+        .with_context(|| crate::text::probe_run(bin.display()))?;
     if r.timed_out {
-        anyhow::bail!(
-            "a sonda excedeu o tempo limite ({}s) — possível ciclo infinito; foi terminada",
-            PROBE_TIMEOUT.as_secs()
-        );
+        anyhow::bail!(crate::text::probe_timeout(PROBE_TIMEOUT.as_secs()));
     }
     if !r.status.map(|s| s.success()).unwrap_or(false) {
-        anyhow::bail!(
-            "a sonda terminou com erro (possível limite de recursos excedido):\n{}",
-            r.stderr
-        );
+        anyhow::bail!(crate::text::probe_failed(&r.stderr));
     }
 
     let mut samples = Vec::new();
@@ -574,7 +565,7 @@ fn rust_diagnostics(student_code: &str) -> Result<Vec<Diagnostic>> {
     let dir = tempfile::Builder::new()
         .prefix("dxtutor-check-")
         .tempdir()
-        .context("criar directório temporário do check")?;
+        .context(crate::text::no_temp_folder())?;
     let root = dir.path();
     std::fs::create_dir_all(root.join("src"))?;
     std::fs::write(
@@ -599,10 +590,7 @@ fn rust_diagnostics(student_code: &str) -> Result<Vec<Diagnostic>> {
     let outcome =
         run_guarded(cmd, root, "check", CARGO_TIMEOUT, None).context("executar `cargo check`")?;
     if outcome.timed_out {
-        anyhow::bail!(
-            "o `cargo check` excedeu o tempo limite ({}s)",
-            CARGO_TIMEOUT.as_secs()
-        );
+        anyhow::bail!(crate::text::check_time(CARGO_TIMEOUT.as_secs()));
     }
 
     Ok(parse_cargo_diagnostics(&outcome.stdout))
@@ -819,10 +807,7 @@ pub(crate) fn over_memory(_pgid: libc::pid_t, _limits: &Rlimits) -> bool {
 /// O que o `stderr` de um processo abatido pelo [`over_memory`] diz no fim.
 #[cfg(unix)]
 pub(crate) fn over_memory_note(limits: &Rlimits) -> String {
-    format!(
-        "\nexcedeu o limite de memória ({} MiB) — foi terminado",
-        limits.as_bytes / (1024 * 1024)
-    )
+    crate::text::over_memory(limits.as_bytes / (1024 * 1024))
 }
 
 /// Corre `cmd` com stdout/stderr redireccionados para ficheiros no tempdir (evita
@@ -850,8 +835,8 @@ pub(crate) fn run_guarded_fed(
 ) -> Result<RunOutcome> {
     let out_path = out_dir.join(format!(".dxtutor-{tag}.out"));
     let err_path = out_dir.join(format!(".dxtutor-{tag}.err"));
-    let out_file = File::create(&out_path).context("criar ficheiro de stdout do sandbox")?;
-    let err_file = File::create(&err_path).context("criar ficheiro de stderr do sandbox")?;
+    let out_file = File::create(&out_path).context(crate::text::no_capture())?;
+    let err_file = File::create(&err_path).context(crate::text::no_capture())?;
 
     cmd.stdin(stdin);
     cmd.stdout(Stdio::from(out_file));
@@ -859,7 +844,7 @@ pub(crate) fn run_guarded_fed(
 
     install_hardening(&mut cmd, rlimits);
 
-    let mut child = cmd.spawn().context("arrancar subprocesso do sandbox")?;
+    let mut child = cmd.spawn().context(crate::text::sandbox_start())?;
     #[cfg(unix)]
     let pid = child.id() as libc::pid_t;
     let deadline = Instant::now() + timeout;
@@ -867,7 +852,7 @@ pub(crate) fn run_guarded_fed(
     let mut note = String::new();
 
     let (timed_out, status) = loop {
-        match child.try_wait().context("sondar o subprocesso")? {
+        match child.try_wait().context(crate::text::sandbox_wait())? {
             Some(status) => break (false, Some(status)),
             None => {
                 if Instant::now() >= deadline {
@@ -940,7 +925,7 @@ mod tests {
         let err = res.expect_err("o ciclo infinito tem de falhar, não pendurar");
         let msg = err.to_string();
         assert!(
-            msg.contains("tempo limite"),
+            msg.contains("took more than"),
             "erro devia mencionar o tempo limite: {msg}"
         );
         // Timeout da sonda (10s) + compilação (< CARGO_TIMEOUT). Nunca eterno.
@@ -992,7 +977,7 @@ mod tests {
         #[cfg(target_os = "macos")]
         {
             let msg = res.unwrap_err().to_string();
-            assert!(msg.contains("limite de memória (1024 MiB)"), "{msg}");
+            assert!(msg.contains("the memory limit (1024 MiB)"), "{msg}");
         }
         // Falha a alocação rapidamente — nunca perto do timeout de parede.
         assert!(

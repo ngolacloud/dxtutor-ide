@@ -15,6 +15,7 @@ on:
       - "crates/tutor-eval/**"
       - "crates/tutor-plugins/**"
       - "crates/tutor-protect/**"
+      - "crates/tutor-text/**"
       - "courses/python/**"
       - "grader/**"
       - "Cargo.lock"

@@ -76,7 +76,7 @@ pub(super) fn native_server(name: &str, hints: &[&str]) -> Result<String, String
 }
 
 pub(super) fn not_found(name: &str) -> String {
-    format!("servidor de linguagem `{name}` não encontrado — instala-o e põe-no no PATH")
+    crate::lsp::text::not_found(name)
 }
 
 /// Every expansion of a single `*` segment, the highest version first (`6.10.0` > `6.4.3`,
@@ -141,7 +141,7 @@ pub(super) fn resolve_server(server: &Server, host: &Host) -> Result<String, Str
             return if Path::new(&v).is_file() {
                 Ok(v)
             } else {
-                Err(format!("{var}={v}: esse ficheiro não existe"))
+                Err(crate::lsp::text::no_such_file(var, &v))
             };
         }
     }

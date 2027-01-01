@@ -236,4 +236,16 @@ tutor_text::texts! {
         pt: "REASON_REQUIRED: {key} tem {high} achado(s) alto(s) na análise de integridade: confiar pede um motivo",
     }
     trust_unaudited(why) { en: "not trusted: the audit log did not record it ({why})", pt: "não confiado: o registo de auditoria não o gravou ({why})" }
+    door_requirement(id, title, criteria) {
+        en: "guided gate: this conversation implements {id} — {title}. Criteria:\n{criteria}",
+        pt: "porta guiada: esta conversa implementa {id} — {title}. Critérios:\n{criteria}",
+    }
+    door_trivial(reason) {
+        en: "guided gate: a trivial change, with no requirement, only in this request — the Co-Dev's reason: {reason}",
+        pt: "porta guiada: mudança trivial, sem requisito, só neste pedido — motivo do Co-Dev: {reason}",
+    }
+    door_issue(key, summary) {
+        en: "The Co-Dev proposes to work on {key} now. Do you accept?\n{summary}",
+        pt: "O Co-Dev propõe trabalhar agora em {key}. Aceitas?\n{summary}",
+    }
 }

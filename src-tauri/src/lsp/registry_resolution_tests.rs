@@ -25,7 +25,7 @@ fn rust_analyzer_missing_from_path_and_toolchains_is_not_installed() {
     let bin = tempfile::tempdir().unwrap();
     let err = resolve_server(rust(), &host(home.path(), bin.path())).unwrap_err();
     assert!(
-        err.contains("rust-analyzer") && err.contains("não encontrado"),
+        err.contains("rust-analyzer") && err.contains("not found"),
         "{err}"
     );
 }
