@@ -371,6 +371,9 @@ mostra o texto como vem.
 - Nenhum código decide pelo texto: compara um código (o «bloqueada» do registo usa `permissions::text::is_no_request`; a
   medição pergunta `codev_agent::unsandboxed`). A excepção é o cartão «sem chave» (`provider-errors.ts`), que ainda reconhece a frase:
   muda-se dos dois lados.
+- O A13 do `arch:check` reprova um texto português novo fora dos catálogos, com ou sem acentos (`scripts/rust-pt.sh`; `--list` mostra
+  os que há). Um texto para a pessoa vai para o `text.rs` da área. O `scripts/rust-pt-allow.txt` só encolhe: `*` nos ficheiros que
+  só falam com o modelo, o número exacto nos outros. Prova-se com `bash scripts/rust-pt.test.sh`.
 - Um teste em português usa `tutor_text::with(Lang::PtAo, …)`, só na thread dele; nunca o `set`, que é do processo inteiro.
 - Testes: `cargo test -p tutor-text`, `cargo test -p tutor-agent the_reasons_come_in`, passos `backendLanguage` e `acpTools` do auto-teste.
 

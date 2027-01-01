@@ -1,0 +1,68 @@
+# Os ficheiros Rust que podem ter texto em português fora dos catálogos (A13 do arch-check.sh, ADR-0023 T8).
+#
+# A lista só encolhe. Um texto novo para a pessoa vai para o catálogo da área (um text.rs com `tutor_text::texts!`), não
+# para aqui. «ficheiro *»: o número não conta. «ficheiro n»: tem exactamente n; quando um sai, baixa o número, e com zero
+# sai a linha. `bash scripts/rust-pt.sh --list` mostra os textos.
+
+# Só o modelo os lê: prompts, descrições e resultados das ferramentas.
+crates/tutor-agent/src/context.rs *
+crates/tutor-agent/src/extensions.rs *
+crates/tutor-agent/src/issue_prompt.rs *
+crates/tutor-agent/src/repeats.rs *
+crates/tutor-agent/src/schema.rs *
+crates/tutor-agent/src/tools/exec.rs *
+crates/tutor-agent/src/tools/flow.rs *
+crates/tutor-agent/src/tools/fs.rs *
+crates/tutor-agent/src/tools/git.rs *
+crates/tutor-agent/src/tools/memory.rs *
+crates/tutor-agent/src/tools/search.rs *
+crates/tutor-llm/src/lib.rs *
+src-tauri/src/codev_agent/turn_report.rs *
+src-tauri/src/codev_agent/verify.rs *
+
+# Termos que o código reconhece no que a pessoa escreve.
+crates/tutor-board/src/project/spec.rs *
+crates/tutor-eval/src/arch/mermaid.rs *
+crates/tutor-protect/src/pii.rs *
+crates/tutor-agent/src/integrity.rs *
+
+# O catálogo da actividade do Project, escrito antes da macro: inglês e português lado a lado.
+crates/tutor-board/src/project/said.rs *
+
+# O resto, contado: o modelo, um par inglês/português no próprio ficheiro, um erro dos conteúdos embutidos.
+crates/tutor-agent/src/agent.rs 4
+crates/tutor-agent/src/anthropic/mod.rs 1
+crates/tutor-agent/src/bash_review.rs 1
+crates/tutor-agent/src/conformance.rs 1
+crates/tutor-agent/src/hunks.rs 7
+crates/tutor-agent/src/mcp/catalog.rs 2
+crates/tutor-agent/src/openai.rs 3
+crates/tutor-agent/src/report.rs 8
+crates/tutor-agent/src/sandbox.rs 4
+crates/tutor-board/src/project/backlog.rs 2
+crates/tutor-board/src/project/legacy.rs 2
+crates/tutor-board/src/project/methods.rs 14
+crates/tutor-board/src/project/mod.rs 1
+crates/tutor-board/src/project/pricing.rs 2
+crates/tutor-core/src/content.rs 1
+crates/tutor-core/src/curriculum.rs 1
+crates/tutor-core/src/glossary.rs 1
+crates/tutor-core/src/model.rs 1
+crates/tutor-core/src/study.rs 1
+crates/tutor-eval/src/go_runner.rs 1
+crates/tutor-eval/src/runner.rs 1
+src-tauri/src/backlog.rs 1
+src-tauri/src/codeintel.rs 5
+src-tauri/src/codev_agent.rs 8
+src-tauri/src/codev_agent/course.rs 2
+src-tauri/src/codev_agent/decisions.rs 2
+src-tauri/src/codev_agent/file_claims.rs 1
+src-tauri/src/codev_agent/providers.rs 1
+src-tauri/src/codev_agent/session_setup.rs 1
+src-tauri/src/codev_agent/turn.rs 2
+src-tauri/src/codev_agent/write_gates.rs 1
+src-tauri/src/codev_review/followup.rs 1
+src-tauri/src/dictation.rs 1
+src-tauri/src/ide_tool.rs 4
+src-tauri/src/lsp/diagnostics.rs 3
+src-tauri/src/pricing_tool.rs 1
