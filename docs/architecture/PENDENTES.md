@@ -22,13 +22,13 @@ as W são do [0022](ADR-0022-workflow-visual-de-agentes.md), o workflow que os a
 | W13 | As cinco barreiras à vista, por issue | o painel da issue não as mostra em sequência |
 | W5 | Os padrões de arquitectura escolhidos no plano | o `architecture.toml` só se escreve à mão |
 | W6b | O integrador que resolve conflitos (depois da W2 e da W6a) | um conflito só dá os ficheiros |
-| N1 | O eval que vai de um prompt a um projecto ([0024](ADR-0024-do-prompt-ao-projecto.md)) | não há a categoria `project` em `evals/` |
+| N1 | O eval que vai de um prompt a um projecto ([0024](ADR-0024-do-prompt-ao-projecto.md)) | o PR #720 não entrou |
 | N2 | O brief do projecto, em todas as issues (depois da W1) | nada escreve `docs/spec/brief.md` |
 | N3 | A triagem do pedido: pequeno ou produto (depois da N2) | o `Intent` do `codev_project.rs` não tem o tamanho |
 | N4 | As fases ligadas (depois da N3) | nenhuma fase propõe a seguinte num botão |
 | N5 | O arranque do projecto (depois da N4) | uma issue começa sem verificações nem commit |
 
-A W9 a W11 (a execução, os pares, o fecho do projecto) esperam pela R3 a R5 do ADR-0021. A N6 do 0024 espera pela R4 e pela W9.
+A W9 a W11 (a execução, os pares, o fecho do projecto) esperam pela R4 e pela R5 do ADR-0021. A N6 do 0024 espera pela R4 e pela W9.
 
 À parte desta ordem, já em curso: o [0023](ADR-0023-lingua-do-backend.md), a língua do texto que nasce no Rust, só falta juntar a T8, em PR
 (a tabela está no ADR).

@@ -1,6 +1,6 @@
 # ADR-0024 — Do prompt ao projecto pronto a construir: brief, triagem, arranque e um eval que o mede
 
-- **Estado:** aceite (2026-12-31), com as quatro respostas do dono abaixo; nenhuma fatia começada
+- **Estado:** aceite (2026-12-31), com as quatro respostas do dono abaixo; a N1 em PR
 - **Data:** 2026-12-31
 - **Decisor:** responsável do projecto
 - **Relacionado:** ADR-0017 (a pasta criada pelo pedido, D2 e D5), ADR-0021 (o revisor e o orquestrador), ADR-0022 (o que
@@ -123,7 +123,7 @@ As provas escrevem-se quando a fatia começa; «Prova principal» é o que ela t
 
 | Id | O quê | Depende de | Prova principal | Estado |
 |---|---|---|---|---|
-| N1 | O eval `project`: o formato, os três projectos, a pessoa simulada, o relatório e a corrida sem modelo | — | O `verify` recusa a pasta vazia e aceita a solução de referência dos três; uma corrida gravada dá sempre o mesmo relatório | por fazer |
+| N1 | O eval `project`: o formato, os três projectos, a pessoa simulada, o relatório e a corrida sem modelo | — | O `verify` recusa a pasta vazia e aceita a solução de referência dos três; uma corrida gravada dá sempre o mesmo relatório | em PR #720 |
 | N2 | O brief: o formato e as regras no Rust, escrito ao criar o projecto, no prompt da issue de todos os motores | a W1 do ADR-0022 (em PR) | Uma edição do modelo ao Pedido é recusada; a mesma issue leva o mesmo brief no agente v2 e no da conta; um segredo no pedido não chega ao ficheiro | por fazer |
 | N3 | A triagem: o tamanho e o motivo no `Intent`, a regra sem modelo, o cartão que a mostra e deixa mudar | N2 | Uma tabela de pedidos nas duas línguas dá o tamanho esperado sem modelo; mudar para «produto» não perde o pedido | por fazer |
 | N4 | As fases ligadas: a fase calculada no Rust e o botão que propõe a seguinte | N2, N3 | Fechar a app entre duas fases e abri-la mostra a mesma fase; a conversa do backlog conhece o que se respondeu na especificação | por fazer |
