@@ -43,6 +43,9 @@ import { resolveAuthor } from "./scm/domain/author";
 import { isFlow } from "./scm/domain/gitflow";
 import { makeScmEngine } from "./scm/application/scm-engine";
 import { SCM_ENGINE_MESSAGES } from "./scm/application/messages";
+import { finishBranch } from "./scm/application/gitflow-finish";
+import { tauriScmAudit } from "./scm/infrastructure/tauri";
+import { requestApproval } from "../app/approval";
 import type { CommitResult, MergeResult } from "./scm/application/ports";
 import { desktopPorts } from "../app/desktop";
 import { pairState } from "../app/pair-state";
@@ -64,7 +67,7 @@ import {
   openTab, palette, refresh, termRefreshPrompt, panes,
   branch, setBranch, commitMsg, setCommitMsg, setGraphSel, author,
   openDiff, openPath,
-  repo, desktopFolder, gitInitFolder, decoratedCheckout, decoratedMerge, projectName,
+  repo, gitRoot, desktopFolder, gitInitFolder, decoratedCheckout, decoratedMerge, projectName,
 } from "./scm/infrastructure/legacy-bridge";
 import { services } from "../app/services";
 import { GIT, STAGED, COMMITS } from "../app/store/git";
@@ -139,6 +142,16 @@ const checkoutPublished = (b: string, create?: boolean): boolean => { if (atHost
 const gitMergePublished = (src: string, author?: string): MergeResult | null => { if (atHost()) return null; const d = desktopPorts.scm; return d ? d.gitMerge(src, author, gitMerge) : gitMerge(src, author); };
 const gfStartPublished = (kind: string, name: string): string => { if (atHost()) return ""; const d = desktopPorts.scm; return d ? d.gfStart(kind, name, gfStart) : gfStart(kind, name); };
 const gfFinishPublished = (b?: string, author?: string): MergeResult | null => { if (atHost()) return null; const d = desktopPorts.scm; return d ? d.gfFinish(b, author, gfFinish) : gfFinish(b, author); };
+
+/** Acabar o ramo de gitflow actual, pedido por uma pessoa (paleta, menu, painel, grafo): aprovação, git, resultado. */
+async function finishFlow(): Promise<boolean> {
+  if (atHost()) return false;
+  if (!repo()) { toast(tse("noRepo")); return false; }
+  return finishBranch({
+    root: () => gitRoot(), branch: () => branch(), exists: (b) => !!GIT.refs[b], finish: (b) => services.scm!.gfFinish(b),
+    approve: (r) => requestApproval(r), audit: tauriScmAudit(), toast, copy: tse,
+  });
+}
 
 /* ───── UI que abre a paleta (prompts gitflow / mudar de ramo) — chama o motor ───── */
 function gfPrompt(kind: FlowKind): void {
@@ -220,10 +233,9 @@ function renderScmPane(): void {
      • open-diff/open-path/discard/stage — acções por ficheiro (data-on = caminho)
      • checkout                    — mudar de ramo (data-on = ramo)
      • gf-prompt                   — prompt gitflow (data-on = feature|fix|release|hotfix)
-     • gf-finish-feature/-release  — finalizar o ramo e dar o toast respectivo
+     • gf-finish-feature/-release  — finalizar o ramo, com aprovação
      • git-init                    — `git init` na pasta aberta (desktop, sem repo)
-   `gf-finish-*` reproduz `gfFinish()&&toast(…)`: só dá o toast se o merge devolveu
-   um commit (não-null), como o `&&` original. */
+   `gf-finish-*` pede a aprovação com os comandos exactos e só diz o resultado quando o git acabou (`finishFlow`). */
 const ACTIONS: ActionTable = {
   "open-graph": { on: "click", run: () => openGraph() },
   "open-graph-sel": { on: "click", run: (e) => openGraph(e.on) },
@@ -235,8 +247,8 @@ const ACTIONS: ActionTable = {
   stage: { on: "click", run: (e) => stage(e.on) },
   checkout: { on: "click", run: (e) => checkoutPublished(e.on) },
   "gf-prompt": { on: "click", run: (e) => gfPrompt(e.on as FlowKind) },
-  "gf-finish-feature": { on: "click", run: () => { if (gfFinishPublished()) toast(t("mergedDevelop")); } },
-  "gf-finish-release": { on: "click", run: () => { if (gfFinishPublished()) toast(t("releasePublished")); } },
+  "gf-finish-feature": { on: "click", run: () => void finishFlow() },
+  "gf-finish-release": { on: "click", run: () => void finishFlow() },
   "git-init": { on: "click", run: () => gitInitFolder() },
   /* o pane à GitLens: recolher uma secção, tudo para o stage ou fora dele, e o sync do upstream (o mesmo do grafo) */
   "scm-sec": { on: "click", run: (e) => { if (FOLDED.has(e.on)) FOLDED.delete(e.on); else FOLDED.add(e.on); renderScmPane(); } },
@@ -257,10 +269,10 @@ export { gitMergePublished as gitMerge, authorOf, isFlow, gfPrompt, gfGuide, pic
 export { commitGitPublished as commitGit, gitInit, changes, renderScmPane };
 export { commitMsg, setCommitMsg, graphSel, setGraphSel } from "./scm/infrastructure/legacy-bridge";
 /* U7p16b: o resto da superfície. São as versões PUBLICADAS (o guarda do PairCode e a porta desktop), nunca as do motor */
-export { commitPublished as commit, checkoutPublished as checkout, gfStartPublished as gfStart, gfFinishPublished as gfFinish, stOf, openGraph };
+export { commitPublished as commit, checkoutPublished as checkout, gfStartPublished as gfStart, gfFinishPublished as gfFinish, finishFlow, stOf, openGraph };
 /* lido no acto: a ponte do scm (que avalia antes) encadeia por aqui o checkout e o merge do gitflow, e as acções do grafo
    e do quadro e a ponte do Project também — é aqui que os testes trocam a API */
-services.scm = { gitMerge: gitMergePublished, discard, LANE, changes, checkout: checkoutPublished, gfFinish: gfFinishPublished, openGraph };
+services.scm = { gitMerge: gitMergePublished, discard, LANE, changes, checkout: checkoutPublished, gfFinish: gfFinishPublished, finishFlow, openGraph };
 
 /* registo da vista pela própria feature (ADR-0004, U4j2 — era um shim no app.ts) */
 RP.scm = renderScmPane;

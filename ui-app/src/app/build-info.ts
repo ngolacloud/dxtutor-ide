@@ -15,11 +15,15 @@ export const BUILD: BuildInfo = typeof __DXT_BUILD__ !== "undefined" ? __DXT_BUI
 /** `0.7.0 · 5ea8115*` (o `*` marca uma árvore com alterações por commitar). */
 export const buildLabel = (b: BuildInfo = BUILD): string => (b.commit ? `${b.version} · ${b.commit}${b.dirty ? "*" : ""}` : b.version);
 
+let current: BuildInfo = BUILD;
+/** A build que a barra de estado mostra (na app desktop, com a versão dela): o «About» diz a mesma. */
+export const currentBuild = (): BuildInfo => current;
+
 /** Põe a build na barra de estado (uma vez); `version` é a da app desktop quando a há (app_info). */
 export function mountBuildBadge(version?: string): void {
+  const b: BuildInfo = current = version ? { ...BUILD, version } : BUILD;
   const bar = document.getElementById("st-bell")?.parentElement;
   if (!bar) return;
-  const b: BuildInfo = version ? { ...BUILD, version } : BUILD;
   const t = translator(BUILD_INFO_MESSAGES);
   const title = t(b.dirty ? "titleDirty" : "title", { label: buildLabel(b), date: b.date ? b.date.slice(0, 16).replace("T", " ") + " UTC" : "—" });
   const html = `<span class="si opt" id="st-build" title="${esc(title)}">${esc(buildLabel(b))}</span>`;

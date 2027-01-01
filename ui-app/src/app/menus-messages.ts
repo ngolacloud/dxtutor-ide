@@ -44,7 +44,11 @@ export const MENUS_MESSAGES = {
     showTerminal: "Show terminal",
     clear: "Clear",
     welcome: "Welcome",
+    walkthroughs: "Walkthroughs",
+    searchDocs: "Search the documentation…",
+    tips: "Tips",
     keyboardShortcuts: "Keyboard shortcuts",
+    onlineDocs: "Online documentation",
     about: "About",
   },
   ptAO: {
@@ -86,7 +90,11 @@ export const MENUS_MESSAGES = {
     showTerminal: "Mostrar terminal",
     clear: "Limpar",
     welcome: "Bem-vindo",
+    walkthroughs: "Guias",
+    searchDocs: "Procurar na documentação…",
+    tips: "Dicas",
     keyboardShortcuts: "Atalhos de teclado",
+    onlineDocs: "Documentação online",
     about: "Sobre",
   },
 } satisfies Messages<string>;

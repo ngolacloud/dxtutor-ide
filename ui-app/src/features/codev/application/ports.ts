@@ -320,6 +320,8 @@ export interface AgentGateway {
     debug?: boolean;
     /** A2 (toolset 23, `/pricing`): a pricing session — only these carry the `pricing` tool. */
     pricing?: boolean;
+    /** ADR-0022 (`/workflow`): only these carry the `workflow_propose` tool. */
+    workflow?: boolean;
     /** H2: the project of the workspace the session works in (relative; `null`: the whole workspace). */
     project?: string | null;
     /** Multi Co-Dev (phase 3): the issue's session works in its worktree (the backend finds it). */

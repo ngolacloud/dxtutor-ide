@@ -28,6 +28,9 @@ pub(super) fn session_scopes(spec: &StartSpec) -> Vec<String> {
     if spec.pricing {
         v.push(session::SCOPE_PRICING.to_string());
     }
+    if spec.workflow {
+        v.push(session::SCOPE_WORKFLOW.to_string());
+    }
     v
 }
 
@@ -97,6 +100,21 @@ pub(super) fn session_pricing_tool(
             board.to_path_buf(),
             db.map(Path::to_path_buf),
         )) as Arc<dyn Tool>
+    })
+}
+
+/// ADR-0022: `workflow_propose` in a `/workflow` conversation; after the `pricing` tool (the order is fixed). Resumed
+/// without a window, the same tool says it needs one.
+pub(super) fn session_workflow_tool(
+    meta: &SessionMeta,
+    db: Option<&Path>,
+    emit: Option<&crate::workflows::Emit>,
+) -> Option<Arc<dyn Tool>> {
+    meta.has_workflow().then(|| {
+        Arc::new(crate::workflows::WorkflowProposeTool {
+            emit: emit.cloned(),
+            db: db.map(Path::to_path_buf),
+        }) as Arc<dyn Tool>
     })
 }
 

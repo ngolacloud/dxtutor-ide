@@ -473,7 +473,7 @@ function viewNow(): ViewMsg {
     kind: t ? t.kind : null,
   };
 }
-window.setInterval(() => {
+function followBeat(): void {
   if (P.role === "host") markRows();
   if (!live()) return;
   sendTabs();
@@ -481,7 +481,16 @@ window.setInterval(() => {
   if (k === P.lastView) return;
   P.lastView = k;
   void send({ t: "view", ...v, who: P.role ?? undefined });
-}, 200);
+}
+/* Os dois relógios da sessão só existem com uma sessão: em repouso a página não acorda cinco vezes por segundo.
+   Cada mudança de estado passa pelo `drawPanel`, que os acerta. */
+let beats: number[] = [];
+function setBeats(): void {
+  if (!!P.role === beats.length > 0) return;
+  beats.forEach((b) => window.clearInterval(b));
+  /* o do cartão da chamada: há disposições em que a barra lateral abre ou fecha sem mudar nada do que se observa */
+  beats = P.role ? [window.setInterval(followBeat, 200), window.setInterval(() => { if (live()) placeDock(); }, 700)] : [];
+}
 function applyView(v: ViewMsg, force?: boolean): void {
   if (!P.follow && !force) return;
   if (v.path && workspaceStore.files[v.path]) { const t = tabOf(editorStore.currentTabId); if (!t || t.path !== v.path) openPath(v.path); }
@@ -833,6 +842,7 @@ function openPanel(t?: "start" | "join"): void {
 }
 function closePanel(): void { $("#pair-modal")!.classList.remove("on"); }
 function drawPanel(): void {
+  setBeats();
   drawPanel0();
   if (SIM) {
     const el = $("#pair-pm");
@@ -933,8 +943,6 @@ try {
   const ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(placeDock); });
   [".side", "#ebody", "#agent", "#panel"].forEach(q => { const el = document.querySelector(q); if (el) ro.observe(el, { box: "border-box" }); });
 } catch { /* sem ResizeObserver */ }
-/* the side bar opens/closes without resizing anything we observe on some layouts: check now and then */
-window.setInterval(() => { if (live()) placeDock(); }, 700);
 function drawStatus(): void {
   let s = $("#st-pair");
   const anchor = $("#st-prob");

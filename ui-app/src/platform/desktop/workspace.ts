@@ -194,7 +194,7 @@ if (fm) {
 }
 CMD.unshift(["File: New Project…", "", () => openNewProject()], ["File: Open Folder…", "Ctrl+O", () => openFolder()], ["File: Close Folder", "", closeFolder]);
 document.addEventListener("keydown", e => {
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === "o" || e.key === "O")) { e.preventDefault(); void openFolder(); }
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === "o" || e.key === "O")) { e.preventDefault(); void openFolder(); }
 }, true);
 /* as boas-vindas (Open Folder…, Recent, Clone) são da feature `welcome` desde a r23 F6: lê o `DXR` e o `dx-recent` pela ponte */
 }

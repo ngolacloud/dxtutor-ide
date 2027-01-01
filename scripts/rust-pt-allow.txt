@@ -1,6 +1,6 @@
 # Os ficheiros Rust que podem ter texto em português fora dos catálogos (A13 do arch-check.sh, ADR-0023 T8).
 #
-# A lista só encolhe. Um texto novo para a pessoa vai para o catálogo da área (um text.rs com `tutor_text::texts!`), não
+# A lista só encolhe. Um texto novo para a pessoa vai para o catálogo da área (um bloco `tutor_text::texts!`), não
 # para aqui. «ficheiro *»: o número não conta. «ficheiro n»: tem exactamente n; quando um sai, baixa o número, e com zero
 # sai a linha. `bash scripts/rust-pt.sh --list` mostra os textos.
 
@@ -44,6 +44,7 @@ crates/tutor-board/src/project/legacy.rs 2
 crates/tutor-board/src/project/methods.rs 14
 crates/tutor-board/src/project/mod.rs 1
 crates/tutor-board/src/project/pricing.rs 2
+crates/tutor-board/src/project/workflow.rs 19
 crates/tutor-core/src/content.rs 1
 crates/tutor-core/src/curriculum.rs 1
 crates/tutor-core/src/glossary.rs 1

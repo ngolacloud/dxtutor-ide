@@ -37,6 +37,12 @@ ok "catálogo" nao "$([ -n "$(bash "$here/rust-pt.sh" --list "$tmp")" ] && echo 
 printf 'pub fn a() -> &str { "não há" }\n' > "$tmp/crates/a/src/text.rs"
 ok "text.rs sem a macro" sim "$([ -n "$(bash "$here/rust-pt.sh" --list "$tmp")" ] && echo sim || echo nao)"
 
+printf 'pub mod text {\n  tutor_text::texts! {\n    a(n) { en: "no {n}", pt: "não há {n}" }\n  }\n}\n' > "$tmp/crates/a/src/text.rs"
+ok "catálogo dentro de outro módulo" nao "$([ -n "$(bash "$here/rust-pt.sh" --list "$tmp")" ] && echo sim || echo nao)"
+printf 'fn b() { bail!("falta o ficheiro"); }\n' >> "$tmp/crates/a/src/text.rs"
+ok "texto depois do catálogo" sim "$([ -n "$(bash "$here/rust-pt.sh" --list "$tmp")" ] && echo sim || echo nao)"
+printf 'pub fn a() -> &str { "não há" }\n' > "$tmp/crates/a/src/text.rs"
+
 # a lista: a mais reprova, a menos também (só encolhe)
 cp "$here/rust-pt.sh" "$here/rust-pt.awk" "$tmp/"
 gate() { printf '%s\n' "$1" > "$tmp/rust-pt-allow.txt"; if bash "$tmp/rust-pt.sh" "$tmp" > /dev/null; then echo passa; else echo reprova; fi; }

@@ -46,6 +46,9 @@
   body:not(.lay-zen).lay-panel-right .panel{grid-row:4;grid-column:3/5}
   body:not(.lay-zen).lay-panel-justify .side,body:not(.lay-zen).lay-panel-left .side,body:not(.lay-zen).lay-panel-justify .agent,body:not(.lay-zen).lay-panel-right .agent{grid-row:1/4}
   body:not(.lay-zen).lay-panel-justify #rsz-side,body:not(.lay-zen).lay-panel-left #rsz-side,body:not(.lay-zen).lay-panel-justify #rsz-agent,body:not(.lay-zen).lay-panel-right #rsz-agent{bottom:var(--panel-h)}
+  /* o painel maximizado (features/panel-size.ts) com estes alinhamentos: as mesmas quatro linhas, na .mid */
+  body.panel-max:not(.lay-zen):is(.lay-panel-justify,.lay-panel-left,.lay-panel-right) .mid{grid-template-rows:36px 0 0 minmax(0,1fr)}
+  body.panel-max:not(.lay-zen):is(.lay-panel-justify,.lay-panel-left,.lay-panel-right) .rsz{display:none}
   /* com a barra lateral à direita, as colunas trocam (e «esquerda» passa a cobrir o Co-Dev) */
   body:not(.lay-zen).lay-side-right.lay-panel-justify .tabs,body:not(.lay-zen).lay-side-right.lay-panel-left .tabs,body:not(.lay-zen).lay-side-right.lay-panel-right .tabs,
   body:not(.lay-zen).lay-side-right.lay-panel-justify .breadcrumbs,body:not(.lay-zen).lay-side-right.lay-panel-left .breadcrumbs,body:not(.lay-zen).lay-side-right.lay-panel-right .breadcrumbs,

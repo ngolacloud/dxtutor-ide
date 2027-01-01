@@ -17,7 +17,7 @@
    locais e, no desktop, o repositório nunca saía do ramo actual. */
 
 import { statusOf, listChanges } from "../domain/status";
-import { isFlow, slug } from "../domain/gitflow";
+import { finishPlan, isFlow, slug } from "../domain/gitflow";
 import type { Commit } from "../domain/types";
 import type { ScmDeps, ScmEngine, CommitResult } from "./ports";
 import { ptCopy, SCM_ENGINE_MESSAGES } from "./messages";
@@ -92,8 +92,14 @@ export function makeScmEngine(deps: ScmDeps): ScmEngine {
   function gfFinish(b?: string, author?: string): Commit | null {
     if (noRepo()) return null;
     const git = store.git();
-    b = b || store.branch(); if (!isFlow(b) || !git.refs[b]) return null; let m: Commit | null;
-    if (/^(release|hotfix)\//.test(b)) { flow.checkout("main"); m = flow.merge(b, author); if (m) git.tags[m.h] = "v" + b.split("/")[1]; flow.checkout("develop"); flow.merge(b, author); } else { flow.checkout("develop"); m = flow.merge(b, author); }
+    b = b || store.branch(); if (!isFlow(b) || !git.refs[b]) return null; let m: Commit | null = null;
+    const plan = finishPlan(b, (x) => !!git.refs[x]);
+    if (plan.missing) { notifier.toast(copy("flowNoTarget", { b: plan.missing, branch: b })); return null; }
+    for (const [i, dst] of plan.into.entries()) { /* pára no primeiro passo que não correu: o ramo fica */
+      if (!flow.checkout(dst)) return null;
+      const r = flow.merge(b, author); if (!r) return null;
+      m ??= r; if (plan.tag && i === 0) git.tags[r.h] = plan.tag;
+    }
     delete git.refs[b]; delete git.trees[b]; view.refresh(false, true); logger.log("gitflow", `fim de ${b}: merge ${/^(release|hotfix)/.test(b) ? "em main (com tag) e develop" : "em develop"}`); view.rerender("graph"); return m;
   }
 

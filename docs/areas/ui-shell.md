@@ -142,6 +142,16 @@ em «Amazon RDS», em cinzento). Abre nas aplicações: sem uma não há o que c
   dos menus (`MENUS`), corre o comando numa página limpa (o `localStorage` também: os breakpoints ficam lá), abre-a
   outra vez, carrega na tecla e compara o que se vê; uma tecla sem efeito também falha. Tecla nova num menu ou na paleta
   = este e2e verde (`CI=1 npx playwright test -c ui-app/e2e/playwright.config.ts shortcuts`).
+- **Uma só tabela (2026-12-31):** cada tecla da app tem uma linha em `app/shortcut-table.ts` (as teclas, o tema e o sítio
+  onde valem); saem dela a lista das Definições e a página `reference/shortcuts` do site, nas duas línguas. O
+  `tests/shortcut-table.test.ts` reprova duas acções com a mesma tecla no mesmo sítio, uma tecla da paleta ou de um menu
+  que falte, a página do site por actualizar, uma tecla sem dono e dois listeners com a mesma tecla.
+- **Ctrl+W, Ctrl+Tab (2026-12-31):** o Ctrl/⌘+W fecha o separador à vista; sem nenhum, fecha a janela (`services.frame.close`:
+  o Auto Save grava primeiro), mas nunca com a tecla presa. No menu Window do macOS o «Fechar» do sistema, que traz sempre
+  o ⌘W, deu lugar a um item nosso com ⇧⌘W. Ctrl+Tab e Ctrl+Shift+Tab mudam de separador, com Control também no Mac.
+- **Ctrl+Alt não é Ctrl:** um listener de Ctrl+letra exclui o `altKey` (o Ctrl+Alt+P do PairCode abria também a paleta).
+- **A paleta inteira corre num teste:** `tests/palette.run.test.ts` arranca a app do browser e corre cada comando; um que
+  rebente, ou que não mude nem diga nada, falha.
 - **Ctrl+L** abre ou fecha a conversa do Co-Dev (`toggleChat`, `features/codev.ts`); com o foco num terminal real a
   tecla é da shell (limpa o ecrã), como no VS Code.
 - **Zoom da janela, só no desktop** (como o VS Code): Ctrl+= / Ctrl++ / Ctrl+- / Ctrl+0 (e o teclado numérico) e
@@ -584,3 +594,16 @@ vezes: logo e no frame seguinte, porque a largura dos títulos ainda muda depois
 barra. Vault, Deploy, Dependências e Onboarding usam a página do Ops: a mesma margem, o título e a frase por baixo.
 
 O cabeçalho de um painel lateral (`.side-hd`) tem sempre 42 px, com ou sem botões: o título não salta ao trocar de painel.
+
+## A ajuda dentro da app (`ui-app/src/features/help/`, 2026-12-31)
+
+O separador «Help» (menu Help e paleta) mostra as notas das features (`features/<f>/notes.ts` e `notes.en.ts`), as mesmas de
+que sai a documentação do site: procura, um tema com as acções dele, todas as dicas e uma dica por dia.
+
+- As notas carregam-se num `import()` (`infrastructure/legacy-bridge.ts`), só quando o separador abre. Nenhum módulo do
+  arranque pode importar `app/notes/registry` nem um `notes.ts`: voltavam ao pacote principal.
+- `app/notes/registry.en.ts` é o par inglês do registo; o `tests/help.test.ts` reprova uma feature ou uma acção que esteja
+  só num deles. Uma feature nova com notas entra nos dois.
+- As dicas vêm do campo `tips` das notas: nenhuma se escreve só para a ajuda.
+- Ao escrever só se redesenha a coluna dos resultados: a caixa fica com o cursor.
+- O «About» diz a versão da barra de estado (`currentBuild`, `app/build-info.ts`).

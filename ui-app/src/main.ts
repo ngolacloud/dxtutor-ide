@@ -111,6 +111,12 @@ import "./features/sessions/index";
 import "./features/preview/index";
 /* as quotas dos fornecedores na barra de estado (#st-quota): cabeçalhos de limite e o plano do Codex CLI (desktop) */
 import "./features/quota/index";
+/* o que cada agente custou e quanto acertou (desktop) */
+import "./features/costs/index";
+/* o workflow que os agentes seguem (ADR-0022) */
+import "./features/workflow/index";
+/* a ajuda dentro da app: as notas das features, com pesquisa e dicas (carregadas só ao abrir) */
+import "./features/help/index";
 /* as actualizações do próprio IDE (#st-update): a última release publicada e assinada (desktop) */
 import "./features/update/index";
 /* worktrees prontas a usar: o setup (ligar/copiar) que cada worktree nova do repositório recebe */

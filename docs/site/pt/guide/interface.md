@@ -46,7 +46,7 @@ No Linux e no Windows, os botões de minimizar, maximizar e fechar ficam à dire
 | **Co-Dev** | Explicar, rever, nova conversa, modelo, modos, gestor de missões |
 | **Projecto** | Quadro, arquitectura, equipa e harness, grafo de commits, gitflow, percurso de aprendizagem |
 | **Par** | Abrir, entrar e terminar uma sessão [PairCode](./paircode), pedir e dar o controlo |
-| **Ajuda** | A página de boas-vindas, os atalhos e a versão |
+| **Ajuda** | A página de boas-vindas e os guias, a documentação com pesquisa, as dicas, os atalhos, as actualizações e a versão |
 
 ## 2. Barra de actividade
 

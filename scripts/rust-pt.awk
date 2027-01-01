@@ -2,7 +2,8 @@
 #
 # Uso: LC_ALL=C awk -f scripts/rust-pt.awk ficheiro.rs …   → uma linha «ficheiro:linha: texto» por literal.
 #
-# Lê os literais ("…", r"…", r#"…"#, também em várias linhas) fora dos comentários e dos módulos `#[cfg(test)]`. Um texto
+# Lê os literais ("…", r"…", r#"…"#, também em várias linhas) fora dos comentários, dos módulos `#[cfg(test)]` e dos
+# catálogos (`texts! { … }`). Um texto
 # é português se tem um acento português, ou se, com duas palavras ou mais, tem mais palavras portuguesas do que
 # inglesas: as frases sem acentos («foi terminado») também contam. Trabalha em bytes (LC_ALL=C), igual no gawk, no mawk e
 # no awk do macOS.
@@ -45,6 +46,8 @@ FNR == 1 { mode = 0; depth = 0; skip = 0; cfg = 0; buf = ""; hashes = "" }
   if (mode == 0 && line ~ /^[ \t]*#\[cfg\((all\()?test/) cfg = 1
   else if (mode == 0 && cfg && line ~ /^[ \t]*(pub(\([a-z]+\))? )?(mod|fn|impl)[ \t(]/ && line !~ /;[ \t]*$/ && !skip) { skip = 1; base = depth; opened = 0; cfg = 0 }
   else if (mode == 0 && cfg && line !~ /^[ \t]*(#\[|\/\/|$)/) cfg = 0
+  # um catálogo: o bloco `texts! { … }` tem as duas línguas, em qualquer ficheiro
+  if (mode == 0 && !skip && line ~ /^[ \t]*(tutor_text::)?texts![ \t]*\{/) { skip = 1; base = depth; opened = 0 }
   while (i <= L) {
     c = substr(line, i, 1)
     if (mode == 1) {                                   # "…"

@@ -39,6 +39,18 @@ beforeEach(async () => {
 });
 afterEach(() => vi.useRealTimers());
 
+it("its clocks run only during a session", async () => {
+  const rest = vi.getTimerCount();
+  PAIR.ui.start();
+  await flush();
+  status("connected");
+  expect(vi.getTimerCount()).toBeGreaterThanOrEqual(rest + 2);
+  status("ended");
+  await flush();
+  vi.advanceTimersByTime(10_000); // os avisos no ecrã saem
+  expect(vi.getTimerCount()).toBeLessThanOrEqual(rest);
+});
+
 describe("the host shares everything but its private files", () => {
   it("never sends .env or key files, and a tab made private leaves the guest", async () => {
     const R = store().workspaceStore.root as string;

@@ -211,7 +211,7 @@ registerActions({
       void gitExtras.dropBranch(dragOf(c.ev)!.getData(BRANCH_DRAG), c.on, clashOf);
     },
   },
-  "graph:gfFinish": { click: () => void services.scm!.gfFinish() },
+  "graph:gfFinish": { click: () => void services.scm!.finishFlow() },
   "graph:pickBranch": { click: () => pickBranch() },
   "graph:gfPrompt": { click: (c) => gfPrompt(c.on as Parameters<typeof gfPrompt>[0]) },
   "graph:toDevelop": { click: () => { services.scm!.checkout("develop"); services.tabs!.rerender("graph"); } },

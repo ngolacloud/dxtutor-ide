@@ -2,7 +2,7 @@
    Dona do layout: a barra de actividade (`buildActivity`, o «…» das vistas que não
    cabem `fitActivity`/`openOverflow`, os contadores `badges`), os painéis laterais (`setPane`/`goPane` — o
    registo de renderers `RP` vem de app/store/registry.ts —, o cabeçalho `hd`), a barra lateral e o painel inferior
-   (`toggleSide`, `togglePanel`, `setPanelTab`, `sideOpen`) e os separadores
+   (`toggleSide`, `togglePanel`, `setPanelTab`, `sideOpen`; a altura e o maximizar em `panel-size.ts`) e os separadores
    redimensionáveis (`mkRz`). Vivia repartida entre o app.ts e o boot.ts (@ts-nocheck);
    aqui é tipada. O painel activo tem dono (`layoutStore.pane`).
 
@@ -17,6 +17,8 @@ import { services } from "../app/services";
 import { openSettings } from "./codev";
 import { ACTS } from "../boot";
 import { BL } from "./board";
+import { bindPanelHandle, maximizePanel, panelHeight, panelMaximized } from "./panel-size";
+import { bus } from "../app/bus";
 /* U7p16a: o contador do Source Control vinha de `window.changes()`; o scm avalia antes do shell */
 import { changes } from "./scm";
 import { translator } from "../app/i18n";
@@ -95,8 +97,29 @@ function toggleSide(): void {
 
 function togglePanel(): void {
   const o = getVar("--panel-h") !== "0px";
-  setVar("--panel-h", o ? "0px" : "230px");
+  if (o) maximizePanel(false);
+  setVar("--panel-h", o ? "0px" : `${panelHeight()}px`);
   ($("#tgl-panel") as HTMLElement).classList.toggle("on", !o);
+}
+
+/** O painel ocupa o espaço do editor, ou volta à altura que tinha (fechado, abre-se maximizado). */
+function togglePanelMax(): void {
+  if (getVar("--panel-h") === "0px") togglePanel();
+  maximizePanel(!panelMaximized());
+}
+{
+  const rz = $("#rsz-panel");
+  if (rz) {
+    rz.setAttribute("aria-label", shellText("panelHandle"));
+    rz.title = shellText("panelHandleTip");
+    bindPanelHandle(rz, togglePanel);
+    setVar("--panel-h", `${panelHeight()}px`);
+    /* a janela encolheu: o painel não tapa o editor (a altura escolhida fica guardada) */
+    addEventListener("resize", () => { if (getVar("--panel-h") !== "0px") setVar("--panel-h", `${panelHeight()}px`); });
+    /* quem abre um ficheiro quer vê-lo */
+    bus.on("editor:tab", () => maximizePanel(false));
+    $("#tabs")?.addEventListener("pointerdown", () => maximizePanel(false));
+  }
 }
 
 /** Mostra o separador `pt` do painel inferior (abre o painel se estiver fechado). */
@@ -202,7 +225,7 @@ function mkRz(el: HTMLElement, v: string, base: number, min: number, max: number
 /* nada vai ao window: a navegação de painéis saiu na U7p17 e o `log` (o canal Output) na U7p20. Quem avalia depois do
    shell importa; quem avalia antes (as features e as pontes até ao `board`) lê pelo `services.shell`, e o despachante
    partilhado (`app/chrome-actions.ts`) também — é lá que os testes trocam a API. O `log` chega a todos pelo `core.ts`. */
-export { RP, setVar, getVar, hydrate, log, badges, sideOpen, setPane, goPane, toggleSide, togglePanel, setPanelTab, buildActivity, fitActivity, mkRz };
+export { RP, setVar, getVar, hydrate, log, badges, sideOpen, setPane, goPane, toggleSide, togglePanel, togglePanelMax, setPanelTab, buildActivity, fitActivity, mkRz };
 /* o que o boot, os separadores e a ponte do Co-Dev lêem — avaliam antes (ADR-0004, U7h); a navegação de painéis
    junta-se-lhes na U7p17 (o `goPane`, o `toggleSide`, o `togglePanel` e o `setPanelTab`) */
 services.shell = { hydrate, setVar, badges, getVar, goPane, toggleSide, togglePanel, setPanelTab, log };

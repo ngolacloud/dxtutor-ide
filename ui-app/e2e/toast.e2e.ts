@@ -8,7 +8,7 @@ test("um aviso rápido aparece e volta a esconder-se", async ({ page }) => {
   await page.waitForFunction(() => document.querySelectorAll("#activity .act").length > 5);
   const toast = page.locator("#toast");
   await expect(toast).toHaveCSS("opacity", "0");
-  await runCommand(page, "Co-Dev: Restore last checkpoint"); // sem checkpoints, o comando só avisa
+  await runCommand(page, "Help: About"); // o comando só avisa: a versão da app
   await expect(toast).not.toBeEmpty();
   await expect(toast).toHaveCSS("opacity", "1");
   await expect(toast).toHaveCSS("opacity", "0");

@@ -5,7 +5,7 @@
 #   sem opções: compara com scripts/rust-pt-allow.txt; 0 = bate certo, 1 = há diferenças (uma por linha)
 #   --list: mostra todos os textos portugueses encontrados, «ficheiro:linha: texto»
 #
-# Ficam de fora os catálogos (um text.rs com `tutor_text::texts!`), os testes e os crates que só falam português por
+# Ficam de fora os catálogos (os blocos `tutor_text::texts!`), os testes e os crates que só falam português por
 # decisão (o `dxt`, a TUI) ou que não chegam ao ecrã.
 set -u
 export LC_ALL=C # em bytes: o mesmo resultado em qualquer máquina
@@ -16,11 +16,7 @@ cd "${1:-$here/..}" || exit 2
 
 sources() {
   find src-tauri/src crates/*/src -name '*.rs' 2>/dev/null |
-    grep -vE '(^|/|_)tests?\.rs$|/tests/|^crates/tutor-(cli|tui|testkit|text)/' | sort |
-    while IFS= read -r f; do
-      case "$f" in */text.rs) grep -q 'tutor_text::texts!' "$f" && continue ;; esac
-      printf '%s\n' "$f"
-    done
+    grep -vE '(^|/|_)tests?\.rs$|/tests/|^crates/tutor-(cli|tui|testkit|text)/' | sort
 }
 found=$(sources | tr '\n' '\0' | xargs -0 awk -f "$here/rust-pt.awk")
 if [ "$list" = 1 ]; then printf '%s\n' "$found" | grep . ; exit 0; fi

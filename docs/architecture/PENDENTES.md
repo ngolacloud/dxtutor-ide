@@ -22,8 +22,6 @@ as W são do [0022](ADR-0022-workflow-visual-de-agentes.md), o workflow que os a
 | W12 | O mutation testing das linhas mudadas, só a mostrar (depois da W4) | nenhum código o corre |
 | W13 | As cinco barreiras à vista, por issue | o painel da issue não as mostra em sequência |
 | W5 | Os padrões de arquitectura escolhidos no plano | o `architecture.toml` só se escreve à mão |
-| W7 | O formato do workflow, a validação e a simulação | não há `project/workflow.rs` |
-| W8 | O separador que o desenha (depois da W7) | não há `features/workflow/` |
 | W6b | O integrador que resolve conflitos (depois da W2 e da W6a) | um conflito só dá os ficheiros |
 
 A W9 a W11 (a execução, os pares, o fecho do projecto) esperam pela R4 e pela R5 do ADR-0021.
