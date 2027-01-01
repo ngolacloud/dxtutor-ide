@@ -536,6 +536,16 @@ else
 fi
 
 echo
+echo "== A13 · nenhum texto português novo no Rust fora dos catálogos (ADR-0023 T8) =="
+# O que a pessoa lê sai na língua da interface: o texto vive num text.rs (`tutor_text::texts!`), em inglês e português. As
+# frases sem acentos também contam. A lista dos ficheiros que ainda têm português (quase tudo texto do modelo) só encolhe.
+if a13=$(bash scripts/rust-pt.sh); then
+  pass "só os $(grep -cE '^[a-z]' scripts/rust-pt-allow.txt) ficheiros da lista têm texto em português"
+else
+  bad "português no Rust (põe-no no text.rs da área, ou acerta scripts/rust-pt-allow.txt):"; printf '%s\n' "$a13" | sed 's/^/       /'
+fi
+
+echo
 if [ "$fail" -eq 0 ]; then
   printf '\033[32march-check: TODAS AS VERIFICAÇÕES VERDES\033[0m\n'
 else

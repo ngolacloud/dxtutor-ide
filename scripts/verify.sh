@@ -41,7 +41,7 @@ FROM=$(git merge-base "$BASE" HEAD) || { echo "verify: sem merge-base com $BASE"
 CHANGED=$( { git diff --name-only "$FROM"; git ls-files --others --exclude-standard; } | LC_ALL=C sort -u )
 
 # ── as regras: caminho → verificações ───────────────────────────────────────────────────────────────────────────────
-ui=0; ui_src=0; docs=0; rust_ws=0; tauri=0; verify_script=0
+ui=0; ui_src=0; docs=0; rust_ws=0; tauri=0; verify_script=0; rust_pt=0
 crates=(); courses=()
 add_unique() { local -n arr=$1; local v=$2 x; for x in "${arr[@]}"; do [ "$x" = "$v" ] && return; done; arr+=("$v"); }
 
@@ -60,6 +60,7 @@ while IFS= read -r f; do
     Cargo.toml|Cargo.lock|rust-toolchain*|deny.toml|.cargo/*) rust_ws=1 ;;
     courses/*/*) c=${f#courses/}; c=${c%%/*}; add_unique courses "$c" ;;
     scripts/verify.sh|scripts/verify.test.sh) verify_script=1 ;;
+    scripts/rust-pt*) rust_pt=1 ;;
     docs/*|CLAUDE.md|AGENTS.md|README.md) docs=1 ;;
   esac
 done <<< "$CHANGED"
@@ -112,6 +113,7 @@ for c in "${courses[@]}"; do
   [ -f "courses/$c/dxtutor-plugin.json" ] && plan "course $c" "cargo run -q --locked -p tutor-cli --bin dxt -- plugin test courses/$c"
 done
 [ "$verify_script" = 1 ] && plan "verify.test" "bash scripts/verify.test.sh"
+[ "$rust_pt" = 1 ] && plan "rust-pt.test" "bash scripts/rust-pt.test.sh"
 
 if [ "$PLAN" = 1 ]; then
   printf '%s\n' "${PLANNED[@]}"
