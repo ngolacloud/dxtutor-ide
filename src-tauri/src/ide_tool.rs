@@ -712,6 +712,7 @@ mod tests {
         let db = d.path().join("board.sqlite3");
         let root = d.path().join("ping");
         std::fs::create_dir_all(&root).unwrap();
+        crate::codev_project::write_brief(&root, "um ping para duas ilhas").unwrap();
         let key = root.display().to_string();
         let tool = |next: bool| IdeTool {
             root: root.clone(),
@@ -788,6 +789,18 @@ mod tests {
             "{}",
             out.content
         );
+        // ADR-0024 N2: the brief in it is the one the prompt carries on any other engine (`project_issue_prompt`)
+        let other_engine =
+            crate::board::issue_prompt_from(&st, &key, Path::new(&root), &high, None)
+                .unwrap()
+                .text;
+        let brief = |t: &str| {
+            let b = t.split("# Brief do projecto").nth(1).map(str::to_string);
+            b.and_then(|b| b.split("\n\n# ").next().map(str::to_string))
+        };
+        let ours = brief(&out.content).expect("the issue's prompt has no brief");
+        assert!(ours.contains("> um ping para duas ilhas"), "{ours}");
+        assert_eq!(Some(ours), brief(&other_engine));
         let p = st.load(&key, 3).unwrap();
         let started = p.issues.iter().find(|i| i.key == high).unwrap();
         assert_eq!(started.state, "progress");

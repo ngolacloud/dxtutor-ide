@@ -34,6 +34,8 @@ pub struct IssueData {
     /// E2b: the requirements the issue implements (linked by hand, then the ones its text names), resolved by the
     /// IDE against the project's `docs/spec`. Empty: no section.
     pub requirements: Vec<RequirementRef>,
+    /// ADR-0024 N2: the text of the project's brief (`docs/spec/brief.md`). `None` or empty: no section.
+    pub brief: Option<String>,
 }
 
 /// A requirement of the issue as the prompt tells it (E2b), resolved by the IDE from `docs/spec`.
@@ -460,6 +462,8 @@ Como {{persona}} quero {{objectivo}} para {{valor}}.
 
 {{requisitos}}
 
+{{brief}}
+
 # Método
 {{metodologia}}
 
@@ -502,6 +506,8 @@ As {{persona}} I want {{objectivo}} so that {{valor}}.
 {{criterios_given_when_then}}
 
 {{requisitos}}
+
+{{brief}}
 
 # Method
 {{metodologia}}
@@ -1039,6 +1045,21 @@ pub fn render_in(
         }
         template.replace("{{requisitos}}", &reqs)
     };
+    // ADR-0024 N2: the project's brief, in every issue; the same rule for a template without the placeholder
+    let brief = tutor_brief::block(
+        i.brief.as_deref().unwrap_or_default(),
+        tutor_text::Lang::from_ui(lang),
+    );
+    let template_text = if brief.is_empty() {
+        template_text
+            .replace("{{brief}}\n\n", "")
+            .replace("{{brief}}", "")
+    } else {
+        if !template.contains("{{brief}}") {
+            context = format!("{brief}\n\n{context}");
+        }
+        template_text.replace("{{brief}}", &brief)
+    };
     let text = template_text
         .replace("{{id}}", &i.key)
         .replace("{{uid}}", &i.uid)
@@ -1109,6 +1130,7 @@ mod tests {
             links: IssueLinks::default(),
             method: None,
             requirements: vec![],
+            brief: None,
         }
     }
 
@@ -1739,6 +1761,43 @@ mod tests {
         let b = requirements_block(&[long], "pt");
         assert!(b.contains(&format!("{}…", "x".repeat(300))), "{b}");
         assert!(!b.contains(&"x".repeat(301)));
+    }
+
+    #[test]
+    fn every_issue_carries_the_brief_with_any_template() {
+        let d = tempfile::tempdir().unwrap();
+        let mut i = issue();
+        let without = render(d.path(), &i, Some("en")).text;
+        assert!(!without.contains("{{brief}}") && !without.contains("Project brief"));
+        let criteria = without.find("# Acceptance criteria").unwrap();
+        let method = without.find("# Method").unwrap();
+        assert!(
+            !without[criteria..method].contains("\n\n\n"),
+            "no gap where it would be: {without}"
+        );
+        i.brief = Some(tutor_brief::new("a shop for two islands"));
+        let en = render(d.path(), &i, Some("en")).text;
+        assert!(
+            en.contains("\n\n# Project brief (docs/spec/brief.md)\n")
+                && en.contains("> a shop for two islands\n\n# Method"),
+            "{en}"
+        );
+        assert!(render(d.path(), &i, Some("pt"))
+            .text
+            .contains("\n\n# Brief do projecto"));
+        // a project's own template, written before the brief existed
+        let own = d.path().join(".dxtutor/prompts");
+        std::fs::create_dir_all(&own).unwrap();
+        std::fs::write(
+            own.join("issue.en.md"),
+            "{{id}}\n{{ficheiros_relevantes_com_numeros_de_linha}}",
+        )
+        .unwrap();
+        let t = render(d.path(), &i, Some("en")).text;
+        assert!(
+            t.contains("# Project brief") && t.contains("> a shop for two islands"),
+            "{t}"
+        );
     }
 
     #[test]

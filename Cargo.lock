@@ -1265,6 +1265,7 @@ dependencies = [
  "tokio-tungstenite",
  "tutor-agent",
  "tutor-board",
+ "tutor-brief",
  "tutor-core",
  "tutor-course-env",
  "tutor-eval",
@@ -5858,6 +5859,7 @@ dependencies = [
  "tempfile",
  "toml 1.2.3+spec-1.1.0",
  "tungstenite",
+ "tutor-brief",
  "tutor-llm",
  "tutor-protect",
  "tutor-text",
@@ -5872,6 +5874,14 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tutor-brief",
+ "tutor-text",
+]
+
+[[package]]
+name = "tutor-brief"
+version = "0.10.0"
+dependencies = [
  "tutor-text",
 ]
 

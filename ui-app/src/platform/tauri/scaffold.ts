@@ -20,7 +20,7 @@ export const scaffoldClient = (inv: Invoker = invoke) => ({
   codevIntent: (request: string, context: string, provider: string, model: string | null): Promise<unknown> =>
     inv<unknown>("codev_project_intent", { request, context, provider, model }),
   /** Cria `<pasta dos projectos>/<nome>` com os ficheiros da memória e `git init` (a 1.ª vez pergunta pela pasta
-   *  no diálogo nativo); auditado. */
-  codevCreate: (home: string | null, name: string, files: Array<{ path: string; text: string }>): Promise<unknown> =>
-    inv<unknown>("codev_project_create", { home, name, files }),
+   *  no diálogo nativo); auditado. O `request` fica no brief do projecto (ADR-0024 N2), com os segredos mascarados. */
+  codevCreate: (home: string | null, name: string, files: Array<{ path: string; text: string }>, request: string | null = null): Promise<unknown> =>
+    inv<unknown>("codev_project_create", { home, name, files, request }),
 });

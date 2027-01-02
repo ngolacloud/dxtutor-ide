@@ -823,6 +823,8 @@ impl EditorWrites {
         if old.as_deref() == Some(content) {
             return Ok(());
         }
+        // refused before the person is asked to judge it (ADR-0024 N2)
+        tutor_brief::check_write(&abs, path, old.as_deref(), Some(content))?;
         let call = format!("acp-{}", NEXT_CALL.fetch_add(1, Ordering::Relaxed) + 1);
         let plan =
             self.tracker
@@ -1167,6 +1169,8 @@ pub enum EditReview {
     Accepted(PendingEdit),
     /// a block was rejected: the edit is refused whole (the agent writes all of it or nothing)
     Refused,
+    /// a rule refused it before anybody was asked, and why (the protocol gives a refusal no words: the host says it)
+    Forbidden(String),
     /// the edit changes nothing
     Unchanged,
 }
@@ -1205,6 +1209,12 @@ impl EditorWrites {
         let expected = edit_result(original.as_deref(), &edit.diffs, edit.replace_all)?;
         if original.as_deref() == Some(expected.as_str()) {
             return Ok(EditReview::Unchanged);
+        }
+        // ADR-0024 N2: refused, never a plain permission (an `Err` here would become one)
+        if let Err(why) =
+            tutor_brief::check_write(&abs, &edit.path, original.as_deref(), Some(&expected))
+        {
+            return Ok(EditReview::Forbidden(why));
         }
         let call = format!("acp-{}", NEXT_CALL.fetch_add(1, Ordering::Relaxed) + 1);
         let plan = self.tracker.lock().unwrap().propose(
@@ -1530,6 +1540,45 @@ mod tests {
             (Some("b c".into()), "d".into()),
         ];
         assert_eq!(edit_result(Some("a c"), &two, false).unwrap(), "d");
+    }
+
+    /// ADR-0024 N2: an agent of the account cannot change what the person said in the brief, by either way of writing,
+    /// and nobody is asked; what it assumes goes through the review like any other change.
+    #[test]
+    fn what_the_person_said_in_the_brief_is_refused_without_asking() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let file = root.join(tutor_brief::FILE);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let brief = tutor_brief::new("a shop");
+        std::fs::write(&file, &brief).unwrap();
+        let w = EditorWrites::new(&root);
+        let path = file.display().to_string();
+        let mut never = |_: &str, _: Vec<String>| -> Decision { panic!("the person was asked") };
+        let err = w
+            .write(
+                &path,
+                &brief.replace("a shop", "a bank"),
+                &mut |_| {},
+                &mut never,
+            )
+            .unwrap_err();
+        assert!(err.contains("Nothing was written"), "{err}");
+        let edit = |old: &str, new: &str| AgentEdit {
+            call: "t1".into(),
+            path: path.clone(),
+            diffs: vec![(Some(old.into()), new.into())],
+            replace_all: false,
+        };
+        let r = w
+            .review_edit(&edit("a shop", "a bank"), &mut |_| {}, &mut never)
+            .unwrap();
+        assert!(matches!(r, EditReview::Forbidden(_)));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), brief);
+        let more = brief.replace("## Assumptions\n", "## Assumptions\n\n- one shop\n");
+        w.write(&path, &more, &mut |_| {}, &mut |_, _| Decision::Allow)
+            .unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), more);
     }
 
     #[test]

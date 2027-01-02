@@ -189,6 +189,16 @@ pub struct Adr {
     pub refs: Vec<String>,
 }
 
+/// Something the model took for granted in the brief (`docs/spec/brief.md`), still without an answer.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Assumption {
+    pub text: String,
+    pub line: usize,
+    /// The ids it names.
+    pub refs: Vec<String>,
+}
+
 #[derive(Serialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Spec {
@@ -202,6 +212,8 @@ pub struct Spec {
     pub quality: Vec<Item>,
     pub constraints: Vec<Item>,
     pub adrs: Vec<Adr>,
+    /// ADR-0024 N2: the open assumptions of the project's brief.
+    pub assumptions: Vec<Assumption>,
     /// Files that could not be read (too big, not text).
     pub unreadable: Vec<String>,
     /// Literal code paths that do not exist in the folder (globs are never checked).
@@ -245,7 +257,8 @@ pub struct Problem {
     /// Stable, for the UI: `NO_SPEC`, `CONTEXT_GAP`, `DUP_ID`, `WRONG_FILE`, `BAD_ID`, `NO_CRITERIA`,
     /// `CRITERION_NOT_GWT`, `NO_PRIORITY`, `BAD_PRIORITY`, `NFR_NO_CHARACTERISTIC`, `NFR_BAD_CHARACTERISTIC`,
     /// `NFR_NO_METRIC`, `NFR_NO_VERIFICATION`, `BAD_REF`, `BAD_PATH`, `CODE_NOT_FOUND`, `NO_CODE`, `ADR_BAD_NAME`,
-    /// `ADR_NO_STATUS`, `ADR_BAD_STATUS`, `ADR_MISSING_SECTION`, `UNREADABLE`, `INFERRED` (E3).
+    /// `ADR_NO_STATUS`, `ADR_BAD_STATUS`, `ADR_MISSING_SECTION`, `UNREADABLE`, `INFERRED` (E3),
+    /// `ASSUMPTION_SETTLED` (ADR-0024 N2).
     pub code: &'static str,
     /// `error`: the spec is wrong; `gap`: something is missing that only the human can answer.
     pub severity: &'static str,
@@ -698,6 +711,20 @@ pub fn load(root: &Path) -> Spec {
             Err(()) => s.unreadable.push(rel),
         }
     }
+    match read(&root.join(tutor_brief::FILE)) {
+        Ok(Some(t)) => {
+            s.assumptions = tutor_brief::assumptions(&t)
+                .into_iter()
+                .map(|(line, text)| Assumption {
+                    refs: ids_in(&text),
+                    text,
+                    line,
+                })
+                .collect()
+        }
+        Ok(None) => {}
+        Err(()) => s.unreadable.push(tutor_brief::FILE.into()),
+    }
     if let Ok(rd) = std::fs::read_dir(root.join(ADR_DIR)) {
         let mut names: Vec<String> = rd
             .flatten()
@@ -936,6 +963,32 @@ pub fn check(s: &Spec) -> Vec<Problem> {
                     0,
                     &a.id,
                     format!("{} names {r}, which does not exist", a.id),
+                ));
+            }
+        }
+    }
+    // ADR-0024 N2: an assumption about something a requirement already says. Whether the two agree only a reader can
+    // tell; the requirement is what the person approved, so it wins
+    for a in &s.assumptions {
+        for r in &a.refs {
+            let settled = s.requirements.iter().any(|q| &q.id == r && !inferred(q));
+            if settled {
+                v.push(problem(
+                    "ASSUMPTION_SETTLED",
+                    true,
+                    tutor_brief::FILE,
+                    a.line,
+                    r,
+                    format!("the brief still assumes something about {r}, which is a requirement now: where they differ {r} wins — correct the assumption, or move it to Decisions"),
+                ));
+            } else if !known(r) {
+                v.push(problem(
+                    "BAD_REF",
+                    false,
+                    tutor_brief::FILE,
+                    a.line,
+                    r,
+                    format!("an assumption of the brief names {r}, which does not exist"),
                 ));
             }
         }
@@ -1452,6 +1505,35 @@ mod tests {
         // linked to an id the specification does not have: kept, the view says so
         assert!(v.issues.contains_key("RF-9"));
         assert_eq!(v.confirmed + v.inferred, v.spec.items().count());
+    }
+
+    #[test]
+    fn an_assumption_a_requirement_settled_is_shown_and_one_about_nothing_is_wrong() {
+        let d = shop();
+        let add = |text: &str| {
+            let brief = tutor_brief::new("uma loja")
+                .replace("## Assumptions\n", &format!("## Assumptions\n\n{text}"));
+            std::fs::write(d.path().join(tutor_brief::FILE), brief).unwrap();
+            let s = load(d.path());
+            check(&s)
+                .into_iter()
+                .filter(|p| p.file == tutor_brief::FILE)
+                .map(|p| (p.code, p.severity, p.id, p.line))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(add("- one currency — easy to reverse\n"), []);
+        let v = add("- one currency\n- only the owner registers products (RF-1)\n- see RF-99\n");
+        assert_eq!(v.len(), 2, "{v:?}");
+        assert!(
+            v.iter()
+                .any(|p| (p.0, p.1, p.2.as_str()) == ("ASSUMPTION_SETTLED", "gap", "RF-1")),
+            "{v:?}"
+        );
+        assert!(
+            v.iter()
+                .any(|p| (p.0, p.1, p.2.as_str()) == ("BAD_REF", "error", "RF-99")),
+            "{v:?}"
+        );
     }
 
     #[test]

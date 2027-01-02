@@ -578,12 +578,19 @@ impl RunHost {
     /// `false` when it found nothing to review or keep.
     fn shell_ended(&self, title: &str, before: &Before, by: &str) -> bool {
         let root = self.writes.root().to_path_buf();
-        let Some(changed) = bash_review::changes(before, &root) else {
+        let Some(mut changed) = bash_review::changes(before, &root) else {
             return false;
         };
+        let refused = bash_review::refuse_brief(&mut changed, &root);
+        if !refused.is_empty() {
+            self.send(
+                "notice",
+                json!({ "code": "brief_refused", "path": tutor_brief::FILE }),
+            );
+        }
         let sorted = bash_review::sort(changed);
         let mut kept = sorted.kept;
-        let mut reviewed = vec![];
+        let mut reviewed = refused;
         let mut paths = vec![];
         let why = self.prose.lock().unwrap().why();
         for (path, old, new) in sorted.review {
@@ -981,6 +988,11 @@ impl Host for RunHost {
                 }
                 Ok(EditReview::Unchanged) => return option_for(options, true),
                 Ok(EditReview::Refused) => return option_for(options, false),
+                Ok(EditReview::Forbidden(why)) => {
+                    self.send("notice", json!({ "code": "brief_refused", "path": rel }));
+                    self.notes.lock().unwrap().push(why);
+                    return option_for(options, false);
+                }
                 // cannot be shown as hunks: a plain permission, below
                 Err(_) => {}
             }

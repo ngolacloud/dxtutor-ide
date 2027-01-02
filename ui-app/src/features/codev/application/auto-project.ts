@@ -16,7 +16,8 @@ export type AutoProjectCopyKey = "preparing" | "opened" | "openedEmpty" | "faile
 
 export interface AutoProjectPorts {
   intent(request: string, context: string): Promise<ProjectIntent>;
-  create(name: string, files: MemoryFile[]): Promise<CreatedProject>;
+  /** `request`: as palavras da pessoa, que ficam no brief do projecto (ADR-0024 N2) */
+  create(name: string, files: MemoryFile[], request: string): Promise<CreatedProject>;
   /** abre a pasta como workspace; `false` se não abriu */
   open(dir: string): Promise<boolean>;
   /** o agente v2 já está disponível (pasta aberta, fornecedor com agente) */
@@ -61,7 +62,7 @@ export function makeAutoProject(p: AutoProjectPorts) {
       }
       let made: CreatedProject;
       try {
-        made = await p.create(it.name, beside ? [] : memoryFiles(p.files(), p.root()));
+        made = await p.create(it.name, beside ? [] : memoryFiles(p.files(), p.root()), q);
       } catch (e) {
         st.set("failed", { error: e instanceof Error ? e.message : String(e) });
         return { kind: "failed" };

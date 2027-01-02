@@ -45,6 +45,8 @@ pub fn issue_prompt_from(
         links: issue_links(&p, i, &detail, dir),
         method: Some(methodology(&p, i, now_ms())),
         requirements: issue_requirement_refs(i, Path::new(root)),
+        // the project's own, like its requirements; whoever works the issue reads it in the prompt, on any engine
+        brief: std::fs::read_to_string(Path::new(root).join(tutor_brief::FILE)).ok(),
     };
     let mut r =
         tutor_agent::issue_prompt::render_in(dir, Path::new(root), &data, lang, &syntax_outline);

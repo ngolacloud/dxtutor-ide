@@ -359,7 +359,8 @@ pub async fn ask(app: &tauri::AppHandle, p: &Path, purpose: Purpose) -> Result<(
         ),
         Purpose::ProjectsHome => (
             "Co-Dev projects folder",
-            "Let the Co-Dev create your new projects in this folder (it is made if it does not exist)?",
+            "Let the Co-Dev create your new projects in this folder (it is made if it does not exist)? Each project keeps the \
+             request you made it with in docs/spec/brief.md, in git, with the secrets masked.",
             "Allow",
         ),
     };

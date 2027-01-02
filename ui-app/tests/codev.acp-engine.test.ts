@@ -378,11 +378,13 @@ test("o que a shell do agente escreveu: reposto e em blocos (dito), o que ficou 
   r.emit({ run: "r1", kind: "notice", code: "shell_reviewed", path: "", kept: "logo.png (binário)" });
   r.emit({ run: "r1", kind: "notice", code: "shell_unreviewable", path: "" });
   r.emit({ run: "r1", kind: "notice", code: "shell_reviewed", by: "edit", path: "main.rs", kept: "" });
+  r.emit({ run: "r1", kind: "notice", code: "brief_refused", path: "docs/spec/brief.md" });
   expect(r.events).toEqual([
     [s, { kind: "notice", text: 'acpShellReviewed {"path":"greet.txt, new.txt"}' }],
     [s, { kind: "notice", text: 'acpShellKept {"kept":"logo.png (binário)"}' }],
     [s, { kind: "notice", text: "acpShellUnreviewable" }],
     [s, { kind: "notice", text: 'acpEditPutBack {"path":"main.rs"}' }],
+    [s, { kind: "notice", text: expect.stringMatching(/^acpBriefRefused .*"path":"docs\/spec\/brief\.md"/) as unknown as string }],
   ]);
 });
 

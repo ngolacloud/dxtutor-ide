@@ -85,7 +85,7 @@ export type AcpEngineKey =
   | "acpEditUnreviewed" | "acpEditDiffers" | "acpNotRecorded" | "acpAccount" | "acpAsks" | "acpOnlyAlways" | "acpIssue" | "acpUnlinked" | "acpClaimHeld"
   | "acpTurnDiffFailed" | "acpOptionRefused" | "acpShellReviewed" | "acpEditPutBack" | "acpShellKept" | "acpShellUnreviewable"
   | "acpAuthAgain" | "acpNoImages" | "acpNotKept"
-  | "acpNoRewind" | "acpPlanRefused" | "acpPlanCommand" | "acpPlanAsk";
+  | "acpNoRewind" | "acpPlanRefused" | "acpPlanCommand" | "acpBriefRefused" | "acpPlanAsk";
 
 export interface AcpEngineDeps {
   backend: AcpEngineBackend;
@@ -247,6 +247,7 @@ export function makeAcpEngine(d: AcpEngineDeps) {
       else if (e.code === "change_unlinked") event(s, { kind: "notice", text: d.copy("acpUnlinked", { key: r.issue ?? "", error: String(e.error ?? "") }) });
       else if (e.code === "permission_unrecorded") event(s, { kind: "notice", text: d.copy("acpNotRecorded", { title: path, error: String(e.error ?? "") }) });
       else if (e.code === "not_kept") event(s, { kind: "notice", text: d.copy("acpNotKept", { error: String(e.error ?? "") }) });
+      else if (e.code === "brief_refused") event(s, { kind: "notice", text: d.copy("acpBriefRefused", { label: r.label, path }) });
       else if (e.code === "plan_command") event(s, { kind: "notice", text: d.copy("acpPlanCommand", { label: r.label, command: path }) });
       // 2026-12-22: o que a shell do agente escreveu foi reposto e proposto em blocos (ou não pôde ser)
       else if (e.code === "shell_reviewed") {

@@ -661,6 +661,8 @@ pub fn plan_edit_lines(
             format!("{given}: {e}")
         }
     })?;
+    let after = splice(text, &[&change]).map_err(|e| format!("{given}: {e}"))?;
+    tutor_brief::check_write(&abs, given, Some(text), Some(&after))?;
     Ok((abs, Some(FileState::fingerprint(&cur)), vec![change]))
 }
 
@@ -937,6 +939,20 @@ pub fn apply(
         Ok(u) => u,
         Err(e) => return stale(events, &e),
     };
+    // ADR-0024 N2: every write of a model ends here, whatever made it (a command, an agent of the account) and
+    // whichever of its blocks were accepted
+    let before = plan.base.map(|_| current.as_str());
+    if let Err(e) = tutor_brief::check_write(&plan.abs, path, before, Some(&updated)) {
+        for h in &yes {
+            events(AgentEvent::HunkRejected {
+                hunk: h.id.clone(),
+                by: RejectedBy::Validation,
+                reason: e.clone(),
+            });
+        }
+        reject_all(events, &no);
+        return ToolOutput::err(e);
+    }
     if let Some(dir) = plan.abs.parent() {
         if let Err(e) = std::fs::create_dir_all(dir) {
             return ToolOutput::err(format!("{path}: {e}"));
@@ -1899,6 +1915,66 @@ mod tests {
             );
             (out, ev)
         }
+    }
+
+    /// ADR-0024 N2: no tool plans a change to what the person said, and a plan made elsewhere (a command, another
+    /// agent) is not applied; the model's own sections are open.
+    #[test]
+    fn the_brief_keeps_what_the_person_said() {
+        let ws = Ws::new();
+        std::fs::create_dir_all(ws.root().join("docs/spec")).unwrap();
+        let f = tutor_brief::FILE;
+        let brief = tutor_brief::new("a shop");
+        ws.seen(f, &brief);
+        let line = brief.lines().position(|l| l == "> a shop").unwrap() + 1;
+        let inputs = [
+            plan_edit(
+                &ws.files,
+                ws.root(),
+                &json!({"path": f, "old_string": "a shop", "new_string": "a bank"}),
+            ),
+            plan_write(
+                &ws.files,
+                ws.root(),
+                &json!({"path": f, "content": "## Request\n\n> a bank\n", "rewrite": true, "reason": "r"}),
+            ),
+            plan_edit_lines(
+                &ws.files,
+                ws.root(),
+                &json!({"path": f, "start": line, "end": line, "new_text": "> a bank", "anchor": "> a shop"}),
+            ),
+        ];
+        for p in inputs {
+            let err = p.unwrap_err();
+            assert!(err.contains("Request and Answers"), "{err}");
+        }
+        let ok = ws.plan(
+            "edit",
+            json!({"path": f, "old_string": "## Assumptions\n", "new_string": "## Assumptions\n\n- one shop\n"}),
+        );
+        assert!(!ws.apply(&ok, &["t:1"]).0.is_error);
+        // the last door: a plan that no tool checked
+        let now = ws.get(f);
+        let mut plan = ok;
+        plan.base = Some(FileState::fingerprint(now.as_bytes()));
+        plan.hunks[0].change = diff_changes(&now, &now.replace("a shop", "a bank")).remove(0);
+        let (out, ev) = ws.apply(&plan, &["t:1"]);
+        assert!(
+            out.is_error && out.content.contains("Nothing was written"),
+            "{}",
+            out.content
+        );
+        assert!(
+            matches!(
+                &ev[..],
+                [AgentEvent::HunkRejected {
+                    by: RejectedBy::Validation,
+                    ..
+                }]
+            ),
+            "{ev:?}"
+        );
+        assert_eq!(ws.get(f), now);
     }
 
     #[test]

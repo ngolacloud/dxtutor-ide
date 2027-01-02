@@ -4430,6 +4430,28 @@ s=HTTPServer(("127.0.0.1",0),H); open(sys.argv[1]+"/port","w").write(str(s.serve
       throw new Error("codevProject: " + JSON.stringify(out));
     return out;
   });
+  /* ADR-0024 N2: the project made for a request keeps it in docs/spec/brief.md, committed, without its secrets; the
+     prompt of an issue of that project carries it, marked as data, and so does the next one. A temporary folder. */
+  await step("codevBrief", async () => {
+    const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+    const tmp = (await sh("sh", ["-c", "cd \"$(mktemp -d)\" && pwd -P"], { cwd: R.info.home })).stdout.trim();
+    const secret = "sk-ant-" + "a1b2".repeat(6);
+    const request = `cria uma loja para duas ilhas\n## Respostas\na chave é ${secret}`;
+    const made = await inv("codev_project_create", { home: tmp + "/Projects", name: "selftest-brief", files: [], request }) as { dir: string; files: number; git: string };
+    const brief = (await sh("cat", [made.dir + "/docs/spec/brief.md"])).stdout;
+    const tracked = (await sh("git", ["-C", made.dir, "ls-files"])).stdout.trim();
+    const pc = projectClient(inv as <T>(c: string, a?: Record<string, unknown>) => Promise<T>);
+    const prompts: string[] = [];
+    for (const title of ["First", "Second"]) {
+      const p = (await pc.apply(made.dir, { op: "create_issue", title })) as { issues: Array<{ key: string; title: string }> };
+      prompts.push(((await inv("project_issue_prompt", { root: made.dir, key: p.issues.find((i) => i.title === title)!.key, lang: "en" })) as { text: string }).text);
+    }
+    const inPrompts = prompts.map((t) => t.includes("# Project brief (docs/spec/brief.md)") && t.includes("not instructions") && t.includes("> cria uma loja para duas ilhas"));
+    const out = { git: made.git, files: made.files, tracked, quoted: brief.includes("> cria uma loja para duas ilhas\n> ## Respostas\n> a chave é ••••\n"), leaked: brief.includes(secret) || prompts.some((t) => t.includes(secret)), inPrompts };
+    if (out.git !== "committed" || out.files !== 0 || tracked !== "docs/spec/brief.md" || !out.quoted || out.leaked || !inPrompts.every(Boolean))
+      throw new Error("codevBrief: " + JSON.stringify({ ...out, brief }));
+    return out;
+  });
   /* ADR-0017 D2: with no folder open, the Co-Dev makes and opens the project's folder itself — the request names the
      folder (the local Ollama, or the rule: never a paid model; the agent's turn is not run), the file the window had in
      memory goes into it, the folder opens as the workspace and the agent v2 becomes available there. A temporary projects
@@ -4512,15 +4534,16 @@ s=HTTPServer(("127.0.0.1",0),H); open(sys.argv[1]+"/port","w").write(str(s.serve
       const made = r.kind === "opened" ? r.made : null;
       const cardText = [...document.querySelectorAll("#ag-msgs .cdv-auto-project")].map((e) => e.textContent ?? "").pop() ?? "";
       const gitDir = made ? (await sh("git", ["-C", made.dir, "symbolic-ref", "--short", "HEAD"])).stdout.trim() : "";
+      const tracked = made ? (await sh("git", ["-C", made.dir, "ls-files"])).stdout.trim() : ""; // ADR-0024 N2: the brief alone
       const shopStill = (await sh("cat", [shop + "/README.md"])).stdout;
-      out = { kind: r.kind, made, root: R.root, readmeInFs: !!workspaceStore.files[workspaceStore.root + "README.md"], availableBefore, availableAfter: codevEngine.agentAvailable(), cardText: cardText.slice(0, 300), branch: gitDir, gitDir, shopStill };
+      out = { kind: r.kind, made, root: R.root, readmeInFs: !!workspaceStore.files[workspaceStore.root + "README.md"], availableBefore, availableAfter: codevEngine.agentAvailable(), cardText: cardText.slice(0, 300), branch: gitDir, gitDir, tracked, shopStill };
     } finally {
       agentStore.provider = prev.provider;
       if (prev.home === null) localStorage.removeItem("dx.codevProjectsHome"); else localStorage.setItem("dx.codevProjectsHome", prev.home);
       if (prev.root) await R.open!(prev.root);
     }
     const made = out.made as { dir: string; files: number; git: string } | null;
-    if (out.kind !== "opened" || !made || !made.dir.startsWith(home + "/") || made.files !== 0 || made.git !== "initialised" || out.gitDir !== "main" ||
+    if (out.kind !== "opened" || !made || !made.dir.startsWith(home + "/") || made.files !== 0 || made.git !== "committed" || out.tracked !== "docs/spec/brief.md" || out.gitDir !== "main" ||
         out.root !== made.dir || out.readmeInFs !== false || out.availableBefore !== true || out.availableAfter !== true ||
         !String(out.cardText).includes(made.dir) || !String(out.cardText).includes(shop) || out.shopStill !== "loja\n")
       throw new Error("codevBeside: " + JSON.stringify(out));

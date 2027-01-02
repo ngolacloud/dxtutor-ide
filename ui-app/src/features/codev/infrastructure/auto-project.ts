@@ -16,8 +16,8 @@ export const autoProjectGateway = {
     const r = (await scaffoldClient().codevIntent(request, context, provider, model)) as Record<string, unknown>;
     return { project: r?.project === true, name: str(r?.name) || "co-dev-project", source: str(r?.source) };
   },
-  create: async (name: string, files: MemoryFile[]): Promise<CreatedProject> => {
-    const r = (await scaffoldClient().codevCreate(bridge.projectsHome(), name, files)) as Record<string, unknown>;
+  create: async (name: string, files: MemoryFile[], request: string): Promise<CreatedProject> => {
+    const r = (await scaffoldClient().codevCreate(bridge.projectsHome(), name, files, request)) as Record<string, unknown>;
     const dir = str(r?.dir);
     if (!dir) throw new Error("the backend made no folder");
     return { dir, name: str(r?.name), files: typeof r?.files === "number" ? r.files : 0, git: str(r?.git) };

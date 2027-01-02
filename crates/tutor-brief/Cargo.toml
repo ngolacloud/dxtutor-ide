@@ -1,0 +1,10 @@
+[package]
+name = "tutor-brief"
+description = "The project's brief (docs/spec/brief.md, ADR-0024): what the person asked for, kept apart from what the model assumed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+tutor-text = { path = "../tutor-text" }

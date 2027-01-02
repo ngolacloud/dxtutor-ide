@@ -1807,11 +1807,12 @@ fn review_writes(
     events: &mut dyn FnMut(AgentEvent),
 ) -> Option<Reviewed> {
     use crate::bash_review as br;
-    let sorted = br::sort(br::changes(before, root)?);
-    if sorted.review.is_empty() && sorted.kept.is_empty() {
+    let mut changes = br::changes(before, root)?;
+    let mut reviewed = br::refuse_brief(&mut changes, root);
+    let sorted = br::sort(changes);
+    if sorted.review.is_empty() && sorted.kept.is_empty() && reviewed.is_empty() {
         return None;
     }
-    let mut reviewed = vec![];
     // every file goes back first: nothing of the writer's is on disk while the human decides (I1)
     let mut back = vec![];
     for (path, old, new) in sorted.review {

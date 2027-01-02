@@ -297,6 +297,8 @@ pub(crate) fn edit_check(
             "{given}: old_string aparece {n} vezes — acrescenta contexto para o tornar único, ou usa replace_all"
         ));
     }
+    // ADR-0024 N2: what the person said in the project's brief is not the model's to change (`n` is 1 without `all`)
+    tutor_brief::check_write(&p, given, Some(&text), Some(&text.replace(old, new)))?;
     Ok((p, cur, text, n))
 }
 
@@ -308,6 +310,7 @@ pub(crate) fn write_check(
     input: &Value,
 ) -> Result<(std::path::PathBuf, Option<Vec<u8>>), String> {
     let given = input["path"].as_str().unwrap_or_default();
+    let content = input["content"].as_str();
     let p = sandbox::resolve(root, given)?;
     if p.is_dir() {
         return Err(format!("{given} é uma pasta"));
@@ -317,8 +320,10 @@ pub(crate) fn write_check(
             rewrite_check(given, input)?;
         }
         let cur = check_fresh(state, &p, given)?;
+        tutor_brief::check_write(&p, given, Some(&String::from_utf8_lossy(&cur)), content)?;
         return Ok((p, Some(cur)));
     }
+    tutor_brief::check_write(&p, given, None, content)?;
     Ok((p, None))
 }
 
