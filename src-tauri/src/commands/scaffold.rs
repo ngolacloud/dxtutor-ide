@@ -791,7 +791,8 @@ pub async fn codev_project_home(
 }
 
 /// Makes `<projects folder>/<name>` (with `-n` when taken), the files the window had in memory
-/// and `git init` on `main`. The projects folder is asked about in the native dialog the first
+/// and `git init` on `main`; the `request` it is made for goes to its brief (ADR-0024 N2), with the secrets masked.
+/// The projects folder is asked about in the native dialog the first
 /// time (only it is granted); recorded in the audit log before and with the result.
 #[tauri::command]
 pub async fn codev_project_create(
@@ -799,6 +800,7 @@ pub async fn codev_project_create(
     home: Option<String>,
     name: String,
     files: Vec<crate::codev_project::MemoryFile>,
+    request: Option<String>,
 ) -> Result<crate::codev_project::Created, String> {
     use crate::codev_project as cp;
     let home = projects_home(home.as_deref())?;
@@ -810,7 +812,11 @@ pub async fn codev_project_create(
         let home = crate::grants::resolve(&home)?;
         let (dir, _) = cp::free_dir(&home, &name)?;
         let root = dir.display().to_string();
-        let label = cp::describe(&dir, files.len());
+        let label = cp::describe(
+            &dir,
+            files.len(),
+            request.as_deref().is_some_and(|r| !r.trim().is_empty()),
+        );
         let entry = |outcome: Option<&str>, reason: Option<String>| IdeAudit {
             feature: "codev".into(),
             action: "project.create".into(),
@@ -823,7 +829,9 @@ pub async fn codev_project_create(
         };
         // an operation that cannot be recorded does not run
         record_ide_audit(&app, &root, &entry(None, None)).map_err(|e| e.message)?;
-        let made = cp::create(&home, &name, &files, &|| crate::shellenv::command("git"));
+        let made = cp::create(&home, &name, &files, request.as_deref(), &|| {
+            crate::shellenv::command("git")
+        });
         let (outcome, reason) = match &made {
             Ok(c) if c.dir == root => ("ok", None),
             Ok(c) => (

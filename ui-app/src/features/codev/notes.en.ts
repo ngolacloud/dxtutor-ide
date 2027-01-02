@@ -530,6 +530,7 @@ export const CODEV_NOTES_EN: FeatureText = {
         "In the desktop app Co-Dev always works in a folder on disk. With no folder open, a code request creates the project folder in your projects folder (with the files the editor already had and the first commit), opens it and the same conversation continues in the agent, with the tools (edit, run commands and tests). A loose question is answered without creating anything. When Co-Dev answers without tools (in the browser, with the old Co-Dev on, a provider without an agent or a model that does not call tools), it says why once per conversation, with the button that fixes it.",
       howTo: [
         "With no folder open, type what you want to build. The card says which folder was created; the explorer shows it and Co-Dev continues there.",
+        "Your request is kept in `docs/spec/brief.md`, inside the project and in git, with the secrets masked. Co-Dev writes there what it assumes (Assumptions) and what was decided (Decisions); only you change Request and Answers.",
         "The first time, the system dialog asks whether Co-Dev may create projects in the projects folder (by default ~/Projects): only that folder is authorized.",
         'For another projects folder: Settings › Co-Dev › Co-Dev projects folder › "Change…".',
         "If the card says Co-Dev answers without tools, click its button: choose a model with tools, turn on the agent, or open a folder.",
@@ -539,6 +540,7 @@ export const CODEV_NOTES_EN: FeatureText = {
       flow: [
         "`agentGateway.missing()` says what the v2 agent lacks (`browser`, `legacy`, `provider`, `folder`); the use case adds `tools` when the model has no native tool calling (`domain/engine-reason.ts`).",
         "Only the missing folder resolves itself: `codev_project_intent` (the light model, or the rule) decides whether it is a project and the name, `codev_project_create` creates the audited folder (S5: `Purpose::ProjectsHome`) and `DXR.open` opens it; the agent gets the request with the IDE context (`domain/auto-project.ts`).",
+        "`codev_project_create` takes the request and writes the brief (`tutor-brief`, ADR-0024 N2); every issue's prompt carries a summary of it, up to 2 KB, the same on every engine, and `spec.check` shows an assumption about a requirement that already exists.",
         'The other reasons are said once per conversation (`makeNoticeOnce`; a new conversation says it again), before the old chat\'s answer; the "/command"s say they run in the agent and why (`whyNot`).',
         '"/project", "/debug", "/reverse", "/compact" and "/mcp" never create a folder (`mayCreateFolder`): they work on what is already open and, with no folder, the card asks you to open one.',
         '"/project" checks `.dxtutor/backlog.json` on the page and on disk (`read_text_file`) before opening the session: without it, it does not spend a model turn.',

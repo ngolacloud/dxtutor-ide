@@ -40,6 +40,9 @@ describe("auto-project: domínio", () => {
     // D5: the request is the new project's first requirement — written and bound in the same turn, the person approves
     expect(t).toContain("RF-1 in docs/spec/requirements.md");
     expect(t).toContain('work.bind {"requirement": "RF-1"}');
+    // ADR-0024 N2: the brief already has the request; the model writes only what it assumes and decides
+    expect(t).toContain("docs/spec/brief.md");
+    expect(t).toContain("under Assumptions (Suposições)");
     expect(t.indexOf("RF-1")).toBeLessThan(t.indexOf("person: olá")); // the instruction before the old conversation
   });
 });
@@ -52,8 +55,8 @@ function ports(over: Partial<AutoProjectPorts> = {}) {
       log.push(`intent:${request}|${context}`);
       return { project: true, name: "dns-check", source: "model" };
     },
-    create: async (name, files) => {
-      log.push(`create:${name}:${files.map((f) => f.path).join(",")}`);
+    create: async (name, files, request) => {
+      log.push(`create:${name}:${files.map((f) => f.path).join(",")}:${request}`);
       return { dir: `/h/Projects/${name}`, name, files: files.length, git: "committed" };
     },
     open: async (dir) => {
@@ -82,7 +85,7 @@ describe("auto-project: caso de uso", () => {
       "user:cria um CLI de DNS",
       "status:preparing:{}",
       "intent:cria um CLI de DNS|person: olá",
-      "create:dns-check:src/main.rs",
+      "create:dns-check:src/main.rs:cria um CLI de DNS",
       "open:/h/Projects/dns-check",
       'status:opened:{"dir":"/h/Projects/dns-check","name":"dns-check","n":1}',
     ]);
@@ -103,7 +106,7 @@ describe("auto-project: caso de uso", () => {
     expect(r.kind).toBe("opened");
     expect(log[0]).toBe("status:preparing:{}");
     expect(log).toContain("intent:uma loja");
-    expect(log).toContain("create:loja:src/main.rs");
+    expect(log).toContain("create:loja:src/main.rs:/backlog uma loja");
   });
 
   it("uma falha a criar ou a abrir diz-se e não segue; um modelo que falha cai na regra", async () => {
@@ -154,7 +157,7 @@ describe("auto-project D4: um projecto novo com uma pasta aberta", () => {
       "user:cria um projecto novo de stocks",
       'status:preparingBeside:{"previous":"/h/work/loja"}',
       "intent:cria um projecto novo de stocks|",
-      "create:dns-check:",
+      "create:dns-check::cria um projecto novo de stocks",
       "open:/h/Projects/dns-check",
       'status:openedBeside:{"dir":"/h/Projects/dns-check","name":"dns-check","previous":"/h/work/loja"}',
     ]);

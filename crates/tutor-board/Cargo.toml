@@ -10,6 +10,8 @@ serde = { workspace = true }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 rusqlite = { workspace = true }
 tutor-text = { path = "../tutor-text" }
+# ADR-0024 N2: the assumptions of the project brief, for `spec.check`
+tutor-brief = { path = "../tutor-brief" }
 
 [dev-dependencies]
 tempfile = { workspace = true }

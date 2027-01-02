@@ -539,6 +539,7 @@ export const CODEV_NOTES: FeatureNotes = {
         "Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, um pedido de código cria a pasta do projecto na tua pasta dos projectos (com os ficheiros que o editor já tinha e o primeiro commit), abre-a e a mesma conversa continua no agente, com as ferramentas (editar, correr comandos e testes). Uma pergunta solta é respondida sem criar nada. Quando o Co-Dev responde sem ferramentas (no browser, com o Co-Dev antigo ligado, um fornecedor sem agente ou um modelo que não chama ferramentas), diz porquê uma vez por conversa, com o botão que o resolve.",
       howTo: [
         "Sem pasta aberta, escreve o que queres construir. O cartão diz a pasta que foi criada; o explorador mostra-a e o Co-Dev continua lá.",
+        "O teu pedido fica em `docs/spec/brief.md`, dentro do projecto e no git, com os segredos mascarados. O Co-Dev escreve lá o que supõe (Suposições) e o que se decidiu (Decisões); o Pedido e as Respostas só tu os mudas.",
         "Na primeira vez, o diálogo do sistema pergunta se o Co-Dev pode criar projectos na pasta dos projectos (por omissão ~/Projects): só essa pasta fica autorizada.",
         "Para outra pasta dos projectos: Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…».",
         "Se o cartão disser que o Co-Dev responde sem ferramentas, carrega no botão dele: escolher um modelo com ferramentas, ligar o agente, ou abrir uma pasta.",
@@ -548,6 +549,7 @@ export const CODEV_NOTES: FeatureNotes = {
       flow: [
         "`agentGateway.missing()` diz o que falta ao agente v2 (`browser`, `legacy`, `provider`, `folder`); o caso de uso junta `tools` quando o modelo não tem tool calling nativo (`domain/engine-reason.ts`).",
         "Só a falta de pasta se resolve sozinha: `codev_project_intent` (o modelo leve, ou a regra) decide se é um projecto e o nome, `codev_project_create` cria a pasta auditada (S5: `Purpose::ProjectsHome`) e o `DXR.open` abre-a; o agente recebe o pedido com o contexto do IDE (`domain/auto-project.ts`).",
+        "O `codev_project_create` recebe o pedido e escreve o brief (`tutor-brief`, ADR-0024 N2); o prompt de cada issue leva um resumo dele, até 2 KB, igual em todos os motores, e o `spec.check` mostra uma suposição sobre um requisito que já existe.",
         "As outras razões dizem-se uma vez por conversa (`makeNoticeOnce`; a nova conversa volta a dizer), antes da resposta do chat antigo; os «/comando» dizem que correm no agente e porquê (`whyNot`).",
         "O «/project», o «/debug», o «/reverse», o «/compact» e o «/mcp» nunca criam uma pasta (`mayCreateFolder`): trabalham sobre o que já está aberto e, sem pasta, o cartão manda abri-la.",
         "O «/project» confere `.dxtutor/backlog.json` na página e no disco (`read_text_file`) antes de abrir a sessão: sem ele, não gasta um turno do modelo.",

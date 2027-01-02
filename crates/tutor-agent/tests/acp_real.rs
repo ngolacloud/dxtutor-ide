@@ -113,7 +113,7 @@ impl Host for RealHost {
                     option_for(options, true)
                 }
                 Ok(EditReview::Unchanged) => option_for(options, true),
-                Ok(EditReview::Refused) => option_for(options, false),
+                Ok(EditReview::Refused | EditReview::Forbidden(_)) => option_for(options, false),
                 Err(e) => panic!("the edit could not be shown as hunks: {e}"),
             }
         } else {

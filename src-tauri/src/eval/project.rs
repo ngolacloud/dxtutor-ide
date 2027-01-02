@@ -91,7 +91,10 @@ const FIRST_REQUIREMENT: &str = " This project was created for this request, so 
 Before production code, write it as RF-1 in docs/spec/requirements.md (`## RF-1 — <title>`, `Critérios:` in \
 Dado/Quando/Então taken from what was asked; what only the person can decide goes in the requirement as an open \
 question with a reversible assumption — do not stop to ask what the request already says), bind it with `ide` work.bind \
-{\"requirement\": \"RF-1\"} (the person approves it in the chat), then build it in this same turn, with tests.";
+{\"requirement\": \"RF-1\"} (the person approves it in the chat), then build it in this same turn, with tests. The IDE saved the request in \
+docs/spec/brief.md: what you assume without an answer goes there under Assumptions (Suposições), one line each with its \
+consequence and whether it is easy to reverse, and what is decided under Decisions (Decisões); the other two sections \
+hold what the person said and refuse your edits.";
 
 /// The simulated person.
 #[derive(Debug, Default)]

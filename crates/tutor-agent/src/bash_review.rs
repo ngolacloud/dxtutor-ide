@@ -371,6 +371,39 @@ pub fn sort(changes: Vec<FileChange>) -> Sorted {
     s
 }
 
+/// ADR-0024 N2: a command that changed what the person said in the project's brief, or removed it, does not keep that:
+/// the file goes back as it was, nobody is asked, and the change leaves `changes`. Returns why, for each one.
+pub fn refuse_brief(changes: &mut Vec<FileChange>, root: &Path) -> Vec<String> {
+    let mut refused = vec![];
+    changes.retain(|c| {
+        // kept: what was there before is not known, or this may be the only copy
+        if c.keep.is_some() {
+            return true;
+        }
+        let str_of = |b: &Option<Vec<u8>>| {
+            b.as_deref()
+                .map(|b| String::from_utf8_lossy(b).into_owned())
+        };
+        let (before, after) = (str_of(&c.before), str_of(&c.after));
+        let Ok(abs) = crate::sandbox::resolve(root, &c.path) else {
+            return true;
+        };
+        let Err(why) = tutor_brief::check_write(&abs, &c.path, before.as_deref(), after.as_deref())
+        else {
+            return true;
+        };
+        if let Some(dir) = abs.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if restore(&abs, before.as_deref()).is_err() {
+            return true;
+        }
+        refused.push(why);
+        false
+    });
+    refused
+}
+
 /// Puts a file back as it was before the command (`None`: it did not exist, so it goes).
 pub fn restore(abs: &Path, before: Option<&str>) -> std::io::Result<()> {
     match before {
@@ -592,6 +625,42 @@ mod tests {
         assert!(s.kept.contains(&(".gitignore".into(), Kept::Deleted)));
         assert!(s.kept.contains(&("big.json".into(), Kept::Large)));
         assert_eq!(review.len(), 3);
+    }
+
+    /// ADR-0024 N2: a shell command neither rewrites nor deletes what the person said: it goes back without asking, and
+    /// the rest of what the command did is reviewed as always.
+    #[test]
+    fn a_command_cannot_change_or_remove_what_the_person_said_in_the_brief() {
+        let d = repo();
+        let root = d.path();
+        let file = root.join(tutor_brief::FILE);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let brief = tutor_brief::new("a shop");
+        std::fs::write(&file, &brief).unwrap();
+        git(root, &["add", "."]);
+        git(root, &["commit", "-qm", "brief"]);
+        let run = |after: Option<String>| {
+            let before = Before::capture(root).unwrap();
+            match after {
+                Some(t) => std::fs::write(&file, t).unwrap(),
+                None => std::fs::remove_dir_all(root.join("docs")).unwrap(),
+            }
+            std::fs::write(root.join("new.txt"), "x\n").unwrap();
+            let mut ch = changes(&before, root).unwrap();
+            let refused = refuse_brief(&mut ch, root);
+            std::fs::remove_file(root.join("new.txt")).unwrap();
+            let left: Vec<String> = ch.into_iter().map(|c| c.path).collect();
+            (refused.len(), left, std::fs::read_to_string(&file).unwrap())
+        };
+        let only_new = vec!["new.txt".to_string()];
+        assert_eq!(
+            run(Some(brief.replace("a shop", "a bank"))),
+            (1, only_new.clone(), brief.clone())
+        );
+        assert_eq!(run(None), (1, only_new, brief.clone()));
+        let more = format!("{brief}\n- ADR-1\n");
+        let (refused, left, now) = run(Some(more.clone()));
+        assert_eq!((refused, left.len(), now), (0, 2, more));
     }
 
     #[test]

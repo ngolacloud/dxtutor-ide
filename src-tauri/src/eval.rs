@@ -175,8 +175,8 @@ fn git(dir: &Path, args: &[&str]) -> bool {
 }
 
 /// A fresh project for a task: `repo/` (and `solution/` over it), a git repository with one commit
-/// (checkpoints need git) and the eval author as its user. A project starts as the app leaves a new folder: `git init`
-/// and nothing committed.
+/// (checkpoints need git) and the eval author as its user. A project starts as the app leaves a new folder: the brief
+/// with the request, committed.
 pub fn prepare(t: &Task, into: &Path, with_solution: bool) -> Result<PathBuf, String> {
     let dir = into.join(&t.id);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -190,11 +190,14 @@ pub fn prepare(t: &Task, into: &Path, with_solution: bool) -> Result<PathBuf, St
         }
         copy_tree(&s, &dir)?;
     }
+    if t.project.is_some() {
+        crate::codev_project::write_brief(&dir, &t.prompt)?;
+    }
     let ok = git(&dir, &["init", "-q", "--initial-branch=main"])
         && git(&dir, &["config", "user.name", "dxtutor-eval"])
         && git(&dir, &["config", "user.email", "eval@dxtutor.invalid"])
-        && (t.project.is_some()
-            || (git(&dir, &["add", "-A"]) && git(&dir, &["commit", "-q", "-m", "task"])));
+        && git(&dir, &["add", "-A"])
+        && git(&dir, &["commit", "-q", "-m", "task"]);
     if !ok {
         return Err(format!("{}: git init failed", t.id));
     }
@@ -830,11 +833,16 @@ mod tests {
         };
         let script = serde_json::json!({"criteria": [{"id": "C1", "title": "one"}]});
         let t = load("project", script.clone()).unwrap().remove(0);
-        // as the app leaves a new folder: a repository with nothing in it
+        // as the app leaves a new folder: a repository with the brief, committed
         let made = prepare(&t, &d.path().join("scratch"), false).unwrap();
         assert!(made.join(".git").is_dir());
-        assert!(!git(&made, &["rev-parse", "-q", "--verify", "HEAD"]));
-        // the check passes on the empty folder: the task is not sound
+        assert!(git(
+            &made,
+            &["cat-file", "-e", &format!("HEAD:{}", tutor_brief::FILE)]
+        ));
+        let brief = std::fs::read_to_string(made.join(tutor_brief::FILE)).unwrap();
+        assert!(brief.contains("> build it"), "{brief}");
+        // the check passes on a folder with only the brief: the task is not sound
         assert!(verify(&t, &d.path().join("verify")).is_err());
         assert!(load("project", serde_json::Value::Null).is_err());
         assert!(load("feature", script.clone()).is_err());

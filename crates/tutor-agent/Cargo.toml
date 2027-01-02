@@ -24,6 +24,8 @@ tutor-llm = { path = "../tutor-llm" }
 tutor-protect = { path = "../tutor-protect" }
 # ADR-0023: what the person reads comes from catalogues, in the interface's language
 tutor-text = { path = "../tutor-text" }
+# ADR-0024 N2: the project brief (the writes it refuses, its summary in the issue prompt)
+tutor-brief = { path = "../tutor-brief" }
 # glob/grep das ferramentas: o motor do ripgrep (respeita .gitignore) e regex
 ignore = "0.4"
 regex = "1"

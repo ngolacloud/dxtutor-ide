@@ -504,7 +504,7 @@ Testes: `cargo test -p dxtutor-ide --lib a7_ acp_sessions`, `tests/codev.acp-eng
 Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, um pedido que precisa de código cria
 `<pasta dos projectos>/<nome>` e a conversa continua lá (D2). A D1 é o Rust: `codev_project_home` (a pasta por omissão:
 a primeira que existe de `~/Projects`, `~/projects`, `~/Code`, `~/code`, `~/workspaces`, `~/src`, senão `~/Projects`) e
-`codev_project_create(home?, name, files)` — o nome do Novo projecto (`check_project_name`), `-2`, `-3`… quando ocupado
+`codev_project_create(home?, name, files, request?)` — o nome do Novo projecto (`check_project_name`), `-2`, `-3`… quando ocupado
 (nunca uma pasta com ficheiros), os ficheiros que a janela tinha na memória com os limites do carregador, `git init` em
 `main` (commit `chore: scaffold` só com ficheiros), auditado (`codev`/`project.create`) antes e com o resultado. Testes:
 `cargo test -p dxtutor-ide --lib codev_project grants::` e o passo `codevProject` do auto-teste.
@@ -544,6 +544,22 @@ a primeira que existe de `~/Projects`, `~/projects`, `~/Code`, `~/code`, `~/work
   (`FIRST_REQUIREMENT` em `domain/auto-project.ts`) diz ao agente que o pedido é o RF-1: escreve-o, pede o `work.bind`
   (a pessoa aprova) e constrói no mesmo turno. **GOTCHA:** sem isto, a porta guiada (E4) parava o 1.º turno a perguntar
   o que o pedido já dizia, e o projecto ficava só com o `Cargo.toml` (medido ao vivo a 2026-12-20). A porta não mudou.
+
+- **O brief do projecto** (ADR-0024 N2, `crates/tutor-brief`): o `codev_project_create` recebe o pedido e escreve
+  `docs/spec/brief.md` (Pedido, Respostas, Suposições, Decisões), na língua da interface e lido nas duas, com os segredos
+  mascarados (`codev_project::write_brief`), no primeiro commit. O pedido vai em citação (`> `): nenhuma linha dele é lida
+  como secção.
+  - **O modelo não muda o Pedido nem as Respostas** (`tutor_brief::check_write`): recusado ao planear (`edit`, `write`,
+    `edit_lines`), no `hunks::apply` (a última porta, para qualquer bloco aceite), nas duas formas de escrever de um agente
+    da conta (`EditorWrites::write` e `review_edit`, sem perguntar à pessoa) e no que um comando escreveu ou apagou
+    (`bash_review::refuse_brief`, que repõe o ficheiro). Um caminho de escrita novo do modelo passa por uma destas.
+  - **No prompt de cada issue** (`{{brief}}`, `tutor_brief::block`): marcado como dados, até 2 KB; cortam-se as respostas
+    mais antigas, depois as decisões e o fim do pedido, nunca uma suposição em aberto, e o corte diz-se.
+  - **`spec.check`:** `ASSUMPTION_SETTLED` (lacuna) quando uma suposição nomeia um requisito que já existe; só vê o que
+    nomeia um id, e se os dois se contradizem decide quem lê.
+  - **Limites:** quem escreve as Respostas é a N4. Sem revisão de blocos (a CLI, a TUI) um comando de shell ainda o pode
+    mudar, e o chat antigo sem ferramentas escreve como a pessoa.
+  - Testes: `cargo test -p tutor-brief`, `brief` no `tutor-agent`, no `tutor-board` e na app, e o passo `codevBrief`.
 
 - **Sem pasta aberta, nunca «o workspace está vazio» (2026-12-22).** **GOTCHA:** o chat sem ferramentas (`live-chat.ts`)
   dava ao modelo o FS da página como «Ficheiros do workspace» e um `list_files` sobre ele; na app desktop sem pasta

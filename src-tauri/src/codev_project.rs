@@ -15,8 +15,10 @@
 //!   taken by something that is not an empty folder gets `-2`, `-3`… ([`free_dir`]);
 //! - the files from memory keep the loader's limits ([`check_files`]): relative, no `..`, nothing in
 //!   `.git/`, at most 4000 of at most 768 KB each and 48 MB in all; written as new files only;
+//! - the request the project is made for goes to its brief (`docs/spec/brief.md`, ADR-0024 N2: [`write_brief`]), with
+//!   the secrets masked: the file is versioned and the repository may be public;
 //! - git: `init` on `main`; the commit `chore: scaffold` only when there are files (an empty commit
-//!   would fail and say nothing useful).
+//!   would fail and say nothing useful). The brief is one: a worktree and a colleague get it.
 
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
@@ -158,24 +160,40 @@ pub fn check_files(files: &[MemoryFile]) -> Result<(), String> {
 }
 
 /// The line the audit log and the approval show.
-pub fn describe(dir: &Path, files: usize) -> String {
-    let base = format!("mkdir {} && git init -b main", dir.display());
-    if files == 0 {
-        base
-    } else {
-        format!("{base} (+ {files} files from the editor)")
+pub fn describe(dir: &Path, files: usize, brief: bool) -> String {
+    let mut s = format!("mkdir {} && git init -b main", dir.display());
+    if files > 0 {
+        s.push_str(&format!(" (+ {files} files from the editor)"));
     }
+    if brief {
+        s.push_str(&format!(" (+ {})", tutor_brief::FILE));
+    }
+    s
 }
 
-/// Makes the project's folder under `home` (which must exist): the files, then git.
+/// ADR-0024 N2: writes the project's brief with the request, its secrets masked (the known patterns, what the app
+/// already learned, and the values of the folder's own `.env`).
+pub fn write_brief(dir: &Path, request: &str) -> Result<(), String> {
+    let mut secrets = tutor_protect::redact::current();
+    secrets.add_env_of(dir);
+    let to = dir.join(tutor_brief::FILE);
+    let failed = |e: std::io::Error| format!("{}: {e}", to.display());
+    std::fs::create_dir_all(to.parent().unwrap_or(dir)).map_err(failed)?;
+    std::fs::write(&to, tutor_brief::new(&secrets.mask(request))).map_err(failed)
+}
+
+/// Makes the project's folder under `home` (which must exist): the files, the brief with the `request` it is made for
+/// (when there is one; it takes the place of a brief among the files), then git.
 /// `git()` makes a `git` command (the app passes one with the login shell's PATH).
 pub fn create(
     home: &Path,
     name: &str,
     files: &[MemoryFile],
+    request: Option<&str>,
     git: &dyn Fn() -> Command,
 ) -> Result<Created, String> {
     check_files(files)?;
+    let request = request.filter(|r| !r.trim().is_empty());
     if !home.is_absolute() || !home.is_dir() {
         return Err(format!(
             "{}: the projects folder does not exist",
@@ -197,7 +215,10 @@ pub fn create(
             .and_then(|mut w| w.write_all(f.text.as_bytes()))
             .map_err(|e| format!("{}: {e}", to.display()))?;
     }
-    let git = if files.is_empty() {
+    if let Some(r) = request {
+        write_brief(&dir, r)?;
+    }
+    let git = if files.is_empty() && request.is_none() {
         init_only(&dir, git)
     } else {
         match sc::git_init(&dir, git) {
@@ -643,7 +664,7 @@ mod tests {
             file("Cargo.toml", "[package]\nname = \"dns-cli\"\n"),
             file("src/check.rs", "pub fn check() {}\n"),
         ];
-        let c = create(h.path(), "dns-cli", &files, &git).unwrap();
+        let c = create(h.path(), "dns-cli", &files, None, &git).unwrap();
         assert_eq!(c.files, 2);
         assert_eq!(c.git, "committed");
         let dir = PathBuf::from(&c.dir);
@@ -660,23 +681,55 @@ mod tests {
         assert_eq!(String::from_utf8_lossy(&head.stdout).trim(), "main");
     }
 
+    /// ADR-0024 N2: the request is kept, its secrets are not, and it is in the first commit.
+    #[test]
+    fn the_request_is_kept_in_the_brief_without_its_secrets() {
+        let h = tempfile::tempdir().unwrap();
+        let env = [file(".env", "SHOP_TOKEN=zebra-crossing-77\n")];
+        let key = format!("sk-ant-{}", "a1".repeat(12));
+        let asked = format!("cria uma loja\na chave é {key}\nusa zebra-crossing-77");
+        let c = create(h.path(), "loja", &env, Some(&asked), &git).unwrap();
+        let brief = std::fs::read_to_string(Path::new(&c.dir).join(tutor_brief::FILE)).unwrap();
+        assert!(
+            brief.contains("> cria uma loja\n> a chave é ••••\n> usa ••••\n"),
+            "{brief}"
+        );
+        assert!(!brief.contains(&key) && !brief.contains("zebra"));
+        assert_eq!(c.files, 1, "the editor's files");
+        // nothing from the editor: the brief alone is committed
+        let c = create(h.path(), "so-pedido", &[], Some("um CLI"), &git).unwrap();
+        assert_eq!((c.files, c.git.as_str()), (0, "committed"));
+        let tracked = git().args(["-C", &c.dir, "ls-files"]).output().unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&tracked.stdout).trim(),
+            tutor_brief::FILE
+        );
+        // no request: as before
+        assert_eq!(
+            create(h.path(), "vazio", &[], Some("  "), &git)
+                .unwrap()
+                .git,
+            "initialised"
+        );
+    }
+
     #[test]
     fn an_empty_project_is_initialised_and_a_second_one_is_another_folder() {
         let h = tempfile::tempdir().unwrap();
-        let a = create(h.path(), "app", &[], &git).unwrap();
+        let a = create(h.path(), "app", &[], None, &git).unwrap();
         assert_eq!(a.git, "initialised");
         assert!(Path::new(&a.dir).join(".git").is_dir());
-        let b = create(h.path(), "app", &[], &git).unwrap();
+        let b = create(h.path(), "app", &[], None, &git).unwrap();
         assert_eq!(b.name, "app-2", "the first is no longer empty (.git)");
     }
 
     #[test]
     fn nothing_is_made_when_the_files_are_refused_or_the_home_is_missing() {
         let h = tempfile::tempdir().unwrap();
-        assert!(create(h.path(), "x", &[file("../out", "")], &git).is_err());
+        assert!(create(h.path(), "x", &[file("../out", "")], None, &git).is_err());
         assert!(!h.path().join("x").exists());
-        assert!(create(&h.path().join("missing"), "x", &[], &git).is_err());
-        assert!(create(Path::new("relative"), "x", &[], &git).is_err());
+        assert!(create(&h.path().join("missing"), "x", &[], None, &git).is_err());
+        assert!(create(Path::new("relative"), "x", &[], None, &git).is_err());
     }
 
     #[test]
