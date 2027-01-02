@@ -17,6 +17,29 @@ tutor_text::texts! {
     services() { en: "outside services", pt: "serviços de fora" }
     areas() { en: "several areas of its own", pt: "várias áreas com vida própria" }
 
+    // ── the project's start (ADR-0024 N5) ──
+    start_over() { en: "this project has no start to go through, or it is over", pt: "este projecto não tem um arranque por fazer, ou já acabou" }
+    start_no_adr(path) { en: "{path} is not a decision of this project (docs/adr)", pt: "{path} não é uma decisão deste projecto (docs/adr)" }
+    start_stack_first() { en: "accept the decision of the stack first", pt: "aceita primeiro a decisão da stack" }
+    start_has_skeleton() { en: "the project already has a skeleton: nothing was written", pt: "o projecto já tem um esqueleto: nada foi escrito" }
+    start_no_template(id) { en: "there is no skeleton template \"{id}\"", pt: "não há um modelo de esqueleto «{id}»" }
+    start_not_installed(command) {
+        en: "the files are written, but the program that installs the dependencies is not on this computer: {command}",
+        pt: "os ficheiros estão escritos, mas o programa que instala as dependências não está neste computador: {command}",
+    }
+    start_install_failed(command, detail) {
+        en: "the files are written, but \"{command}\" failed: {detail}",
+        pt: "os ficheiros estão escritos, mas «{command}» falhou: {detail}",
+    }
+    start_before_checks() {
+        en: "the checks run last: the stack, the skeleton, the saved checks and the commit come first",
+        pt: "as verificações correm no fim: primeiro a stack, o esqueleto, as verificações gravadas e o commit",
+    }
+    start_checks_changed() {
+        en: "the Project's checks changed since they were shown: look at them again",
+        pt: "as verificações do Project mudaram desde que foram mostradas: vê-as outra vez",
+    }
+
     // ── what the rule looks for in the request ──
     // not shown: each term is one or more words, without accents; `*` at the end of a word takes any ending
     terms_small() {

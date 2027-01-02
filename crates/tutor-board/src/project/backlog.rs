@@ -866,7 +866,7 @@ fn create_sprints(
     Ok(ids)
 }
 
-fn mark_ready(
+pub(super) fn mark_ready(
     c: &Connection,
     root: &str,
     key: &str,

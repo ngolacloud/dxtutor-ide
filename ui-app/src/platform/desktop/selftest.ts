@@ -4649,6 +4649,76 @@ s=HTTPServer(("127.0.0.1",0),H); open(sys.argv[1]+"/port","w").write(str(s.serve
       throw new Error("codevPhases: " + JSON.stringify(out));
     return out;
   });
+  /* ADR-0024 N5: the start of a project born from a request, from the Project to its first issue, by the card's buttons:
+     until the five conditions hold the store refuses the issue, and at the end its worktree opens. Needs python3. */
+  await step("projectStart", async () => {
+    const { agentStore } = await import("../../app/store");
+    const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+    const tmp = (await sh("sh", ["-c", "cd \"$(mktemp -d)\" && pwd -P"], { cwd: R.info.home })).stdout.trim();
+    const prev = { root: R.root, provider: agentStore.provider };
+    agentStore.provider = "ollama";
+    const wait = async <T>(f: () => T | null | undefined | false, what: string, ms = 20000): Promise<T> => {
+      for (const t0 = Date.now(); Date.now() - t0 < ms; await new Promise((r) => setTimeout(r, 100))) {
+        const v = f();
+        if (v) return v;
+      }
+      throw new Error("projectStart: " + what + " · " + (document.querySelector("#ag-msgs .cdv-phase")?.textContent ?? "no card").slice(0, 400));
+    };
+    const button = (on: string): Promise<HTMLElement> => wait(() => [...document.querySelectorAll<HTMLElement>("#ag-msgs .cdv-phase [data-action=project-start]")].find((b) => b.dataset.on === on), "no button " + on);
+    const press = async (on: string, approve = true): Promise<string> => {
+      (await button(on)).click();
+      if (!approve) return "";
+      const ok = await wait(() => document.querySelector<HTMLElement>("#approval #appr-ok"), "no dialog for " + on);
+      const cmd = document.querySelector("#approval .appr-cmd")?.textContent ?? "";
+      ok.click();
+      return cmd;
+    };
+    let out: Record<string, unknown>;
+    try {
+      const made = await inv("codev_project_create", { home: tmp + "/Projects", name: "selftest-start", files: [], request: "uma loja com contas" }) as { dir: string };
+      const root = made.dir;
+      const write = (rel: string, text: string) => sh("sh", ["-c", 'mkdir -p "$(dirname "$1")" && printf "%s" "$2" > "$1"', "sh", rel, text], { cwd: root });
+      const git = (...a: string[]) => sh("git", a, { cwd: root });
+      await git("config", "user.name", "Self Test");
+      await git("config", "user.email", "selftest@example.com");
+      await write("docs/spec/README.md", "# Loja\n\n## Contexto\n\n- Mercado: Angola\n");
+      await write("docs/adr/0001-stack.md", "# ADR-1: A stack\n\n- Estado: proposto\n\n## Contexto\n\nX.\n\n## Decisão\n\nPython, só a biblioteca padrão.\n\n## Consequências\n\nY.\n");
+      const apply = (op: Record<string, unknown>) => inv("project_apply", { root, op }) as Promise<{ issues: Array<{ key: string; state: string }>; dor: string[] }>;
+      const p = await apply({ op: "create_issue", title: "Vender", kind: "task", acceptance: ["Dado a, Quando b, Então c"] });
+      const key = p.issues[0].key;
+      await apply({ op: "update_issue", key, scope: ["src/**"], ready: true, dor_done: p.dor.map(() => true) });
+      const move = () => apply({ op: "move", key, to: "progress", reason: "quero" }).then((x) => x.issues.find((i) => i.key === key)!.state, (e: { code?: string }) => "refused " + e.code);
+      const before = await move();
+      if (!(await R.open!(root))) throw new Error("projectStart: could not open " + root);
+      await press("accept:docs/adr/0001-stack.md");
+      await button("issue");
+      const accepted = /aceite/.test((await sh("cat", [root + "/docs/adr/0001-stack.md"])).stdout);
+      await write("pyproject.toml", '[project]\nname = "loja"\nversion = "0"\n');
+      await write("test_loja.py", "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.assertTrue(True)\n");
+      await press("again", false);
+      const saved = await press("checks");
+      await button("commit");
+      await git("add", "-A");
+      await git("commit", "-qm", "skeleton");
+      await press("again", false);
+      const half = await move();
+      const ran = await press("run");
+      await wait(() => !document.querySelector("#ag-msgs .cdv-phase"), "the start did not end", 60000);
+      const after = await move();
+      const plan = await inv("codev_worktree_plan", { root, key }) as { command: string };
+      const wt = await inv("codev_worktree_create", { root, key, command: plan.command }) as { dir: string };
+      const opens = (await sh("ls", [wt.dir])).stdout.includes("test_loja.py");
+      out = { before, accepted, saved, half, ran, after, opens };
+    } finally {
+      agentStore.provider = prev.provider;
+      document.querySelectorAll(".cdv-phase").forEach((e) => e.remove());
+      if (prev.root) await R.open!(prev.root);
+    }
+    const test = "python3 -m unittest discover";
+    if (JSON.stringify(out) !== JSON.stringify({ before: "refused kickoff", accepted: true, saved: test, half: "refused kickoff", ran: test, after: "progress", opens: true }))
+      throw new Error("projectStart: " + JSON.stringify(out));
+    return out;
+  });
   /* New Project (2026-12-02): cada fase chega à UI enquanto o backend cria (`scaffold://progress`), na app real — um
      nginx (sem dependências) numa pasta temporária. É o último passo: no fim o projecto novo abre-se como workspace. */
   await step("newproject", async () => {

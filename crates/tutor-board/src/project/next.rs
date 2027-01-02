@@ -55,6 +55,14 @@ fn number(key: &str) -> u64 {
 
 /// What holds a To do issue back (`None`: it can start).
 fn held_by(p: &Project, i: &Issue) -> Option<String> {
+    // ADR-0024 N5: until the project's start is over only the skeleton's issue starts
+    if let Some(s) = p
+        .start
+        .as_ref()
+        .filter(|s| s.skeleton.as_deref() != Some(i.key.as_str()))
+    {
+        return Some(s.why.clone());
+    }
     if let Some(b) = i.blocked.as_deref().filter(|b| !b.trim().is_empty()) {
         return Some(format!("blocked: {b}"));
     }
@@ -226,6 +234,7 @@ mod tests {
             dor: vec![],
             dod: vec![],
             checks: vec![],
+            start: None,
             guided: false,
             issues,
             sprints: vec![],

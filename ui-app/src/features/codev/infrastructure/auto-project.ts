@@ -3,11 +3,13 @@
    respostas estreitadas aqui; a pasta dos projectos e o «abrir pasta» vêm do bridge (o único com `window`). */
 
 import { scaffoldClient } from "../../../platform/tauri/scaffold";
+import { projectClient } from "../../../platform/tauri/project";
 import { fsClient } from "../../../platform/tauri/fs";
 import { readTextFile } from "../../../platform/tauri/arch";
 import { asSize, type CreatedProject, type MemoryFile, type ProjectIntent } from "../domain/auto-project";
 import { isMissingFileError } from "../domain/engine-reason";
 import { asStanding, type Standing } from "../domain/phase";
+import { asFromTemplate, type FromTemplate, type StartCheck } from "../domain/start";
 import type { AnsweredQuestion } from "../domain/question";
 import * as bridge from "./legacy-bridge";
 
@@ -27,6 +29,14 @@ export const autoProjectGateway = {
   /** ADR-0024 N4: the phase the project is in, and the answers its brief keeps (how many it kept). */
   phase: async (root: string): Promise<Standing | null> => asStanding(await scaffoldClient().codevPhase(root)),
   answers: async (root: string, said: AnsweredQuestion[]): Promise<number> => Number(await scaffoldClient().codevAnswers(root, said)) || 0,
+  /** ADR-0024 N5: what solves each condition of the project's start. */
+  start: {
+    accept: async (root: string, path: string): Promise<void> => void (await scaffoldClient().startStack(root, path)),
+    template: async (root: string, id: string, write: boolean): Promise<FromTemplate> => asFromTemplate(await scaffoldClient().startTemplate(root, id, write)),
+    issue: async (root: string): Promise<string> => str(await scaffoldClient().startIssue(root)),
+    saveChecks: async (root: string, checks: StartCheck[]): Promise<void> => void (await projectClient().apply(root, { op: "settings", checks })),
+    run: async (root: string, checks: StartCheck[]): Promise<boolean> => (await scaffoldClient().startRun(root, checks)) === true,
+  },
   open: (dir: string): Promise<boolean> => bridge.openFolder(dir),
   /** D3: the projects folder (the chosen one or the default) and whether it exists / is granted. */
   home: async (): Promise<{ path: string; exists: boolean; granted: boolean; chosen: boolean }> => {

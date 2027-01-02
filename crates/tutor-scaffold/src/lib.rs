@@ -796,6 +796,103 @@ pub fn write(dir: &Path, r: &Rendered) -> Result<usize, String> {
     Ok(n)
 }
 
+/// What [`write_missing`] does in a folder that already has files.
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Missing {
+    /// The files written (or that will be).
+    pub writes: Vec<String>,
+    /// The template's files left out, because the project has its own.
+    pub keeps: Vec<String>,
+}
+
+/// ADR-0024 N5: what the template brings to the project in `dir` that it does not have. Nothing is ever written over;
+/// the template's decisions stay out when the project has its own (two ADR-1 would be two answers to one question).
+pub fn plan_missing(dir: &Path, r: &Rendered) -> Missing {
+    let own_adrs = std::fs::read_dir(dir.join(ADR_DIR)).is_ok_and(|mut d| d.next().is_some());
+    let mut m = Missing::default();
+    for f in &r.files {
+        let there = std::fs::symlink_metadata(dir.join(&f.rel)).is_ok();
+        // a `.gitignore` is completed, not kept as it is: what the template ignores includes its `.env`
+        if f.rel != GITIGNORE && (there || (own_adrs && f.rel.starts_with(ADR_DIR))) {
+            m.keeps.push(f.rel.clone());
+        } else {
+            m.writes.push(f.rel.clone());
+        }
+    }
+    if r.env.is_some() {
+        match std::fs::symlink_metadata(dir.join(".env")) {
+            Ok(_) => m.keeps.push(".env".into()),
+            Err(_) => m.writes.push(".env".into()),
+        }
+    }
+    m
+}
+
+const ADR_DIR: &str = "docs/adr/";
+const GITIGNORE: &str = ".gitignore";
+
+/// Writes what [`plan_missing`] says: the files the project does not have, and the lines its `.gitignore` lacks.
+pub fn write_missing(dir: &Path, r: &Rendered) -> Result<Missing, String> {
+    let io = |e: std::io::Error, p: &Path| format!("{}: {e}", p.display());
+    let m = plan_missing(dir, r);
+    let home = dir.canonicalize().map_err(|e| io(e, dir))?;
+    let has = |rel: &str| m.writes.iter().any(|w| w == rel);
+    for f in r.files.iter().filter(|f| has(&f.rel)) {
+        let p = dir.join(&f.rel);
+        if let Some(parent) = p.parent() {
+            // before any folder is made: one of the project's that is a link somewhere else is not the project's
+            let there = parent.ancestors().find(|a| a.exists()).unwrap_or(dir);
+            if !there
+                .canonicalize()
+                .map_err(|e| io(e, there))?
+                .starts_with(&home)
+            {
+                return Err(format!("{} leads out of the project", parent.display()));
+            }
+            std::fs::create_dir_all(parent).map_err(|e| io(e, parent))?;
+        }
+        if f.rel == GITIGNORE && p.exists() {
+            let own = std::fs::read_to_string(&p).map_err(|e| io(e, &p))?;
+            std::fs::write(&p, ignore_also(&own, &f.content)).map_err(|e| io(e, &p))?;
+            continue;
+        }
+        use std::io::Write;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&p)
+            .and_then(|mut w| w.write_all(f.content.as_bytes()))
+            .map_err(|e| io(e, &p))?;
+        #[cfg(unix)]
+        if f.exec {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755))
+                .map_err(|e| io(e, &p))?;
+        }
+    }
+    if let Some(env) = r.env.as_ref().filter(|_| has(".env")) {
+        let p = dir.join(".env");
+        write_private(&p, env.as_bytes()).map_err(|e| io(e, &p))?;
+    }
+    Ok(m)
+}
+
+/// `own` with the rules of `more` it lacks at the end.
+fn ignore_also(own: &str, more: &str) -> String {
+    let lacks: Vec<&str> = more
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#'))
+        .filter(|l| !own.lines().any(|o| o.trim() == l.trim()))
+        .collect();
+    if lacks.is_empty() {
+        return own.to_string();
+    }
+    format!("{}\n\n{}\n", own.trim_end(), lacks.join("\n"))
+        .trim_start()
+        .to_string()
+}
+
 fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let mut o = std::fs::OpenOptions::new();
@@ -1329,5 +1426,51 @@ mod tests {
         assert_eq!(lock_command("uv.lock").unwrap().0, "uv");
         assert_eq!(lock_command("Cargo.lock").unwrap().1, ["generate-lockfile"]);
         assert!(lock_command("yarn.lock").is_none());
+    }
+
+    /// ADR-0024 N5: in a project that already has files, a template only adds.
+    #[test]
+    fn a_template_completes_a_folder_and_writes_over_nothing() {
+        let d = tempfile::tempdir().unwrap();
+        let put = |rel: &str, text: &str| {
+            let to = d.path().join(rel);
+            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+            std::fs::write(to, text).unwrap();
+        };
+        put("README.md", "mine");
+        put(".gitignore", "notes.txt\n");
+        put("docs/adr/0001-stack.md", "# Stack");
+        let r = render(&Request::new("fastapi", "shop", None), &mut os_random).unwrap();
+        let plan = plan_missing(d.path(), &r);
+        assert_eq!(write_missing(d.path(), &r).unwrap(), plan);
+        let read = |rel: &str| std::fs::read_to_string(d.path().join(rel)).unwrap();
+        assert_eq!(read("README.md"), "mine");
+        assert!(plan.keeps.contains(&"README.md".into()), "{plan:?}");
+        let adrs = std::fs::read_dir(d.path().join("docs/adr"))
+            .unwrap()
+            .count();
+        assert_eq!(adrs, 1, "the project's decisions are its own");
+        assert!(d.path().join("pyproject.toml").is_file());
+        let ignored = read(".gitignore");
+        assert!(ignored.starts_with("notes.txt\n"), "{ignored}");
+        assert!(d.path().join(".env").is_file());
+        assert!(ignored.lines().any(|l| l.trim() == ".env"), "{ignored}");
+        assert_eq!(ignore_also(&ignored, &ignored), ignored);
+        // again: nothing to write
+        let again = write_missing(d.path(), &r).unwrap();
+        assert_eq!(again.writes, [".gitignore"]);
+        assert_eq!(read(".gitignore"), ignored);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_template_does_not_follow_a_link_out_of_the_project() {
+        let (d, out) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        std::os::unix::fs::symlink(out.path(), d.path().join("src")).unwrap();
+        let r = render(&Request::new("fastapi", "shop", None), &mut os_random).unwrap();
+        assert!(write_missing(d.path(), &r)
+            .unwrap_err()
+            .contains("out of the project"));
+        assert_eq!(std::fs::read_dir(out.path()).unwrap().count(), 0);
     }
 }

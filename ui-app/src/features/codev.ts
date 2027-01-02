@@ -499,6 +499,7 @@ const ACTIONS: ActionTable = {
   "engine-fix": { on: "click", run: (e) => codevEngine.fixEngine(e.on, pickModel) },
   "project-size": { on: "click", run: (e) => codevEngine.projectSize(e.on) },
   "project-phase": { on: "click", run: (e) => void codevEngine.projectPhase(e.on) },
+  "project-start": { on: "click", run: (e) => void codevEngine.projectStart(e.on) },
   "engine-prefill": { on: "click", run: (e) => codevEngine.prefill(e.on) },
   "engine-home-pick": { on: "click", run: () => codevEngine.pickProjectsHome() },
   "engine-home-reset": { on: "click", run: () => codevEngine.resetProjectsHome() },

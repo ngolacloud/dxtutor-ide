@@ -543,6 +543,8 @@ export const CODEV_NOTES: FeatureNotes = {
         "O cartão diz por onde o projecto começa e porquê. Pequeno: um requisito, construído já. Produto: primeiro a especificação, depois o «/backlog», depois o código. Na dúvida, pergunta-te antes de criar a pasta; o que escreveres entretanto junta-se ao pedido.",
         "Para mudar, carrega em «É um produto» ou «É pequeno» no cartão: o turno em curso pára e o pedido inteiro recomeça pelo outro caminho. O que já foi escrito fica.",
         "Num produto, no fim de cada fase um cartão diz onde o projecto está e propõe a seguinte: especificação, backlog, Project. Carrega no botão para a começar numa conversa própria; nenhuma começa sozinha. Se fechares a app e voltares, o cartão aparece na mesma fase.",
+        "Com o Project criado, o cartão passa a mostrar o arranque: a stack aceite, um esqueleto que compila, as verificações obrigatórias, o commit e as verificações a passar. Cada botão resolve a primeira que falta e mostra antes o que escreve ou corre. «Conferir outra vez» relê o projecto.",
+        "Enquanto faltar uma, nenhuma issue de produção começa, no chat, no quadro ou numa worktree: a recusa diz o que falta. Só começa a issue do esqueleto.",
         "O que respondes às perguntas do Co-Dev nessas fases fica guardado no brief, com a data, e a fase seguinte já o sabe.",
         "Na primeira vez, o diálogo do sistema pergunta se o Co-Dev pode criar projectos na pasta dos projectos (por omissão ~/Projects): só essa pasta fica autorizada.",
         "Para outra pasta dos projectos: Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…».",

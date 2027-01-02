@@ -859,6 +859,54 @@ fn tail(text: &str) -> String {
     }
 }
 
+/// Runs one mandatory check in `dir`, with the login shell's environment (`env`), its output masked.
+pub(crate) fn check_in(
+    dir: &Path,
+    c: &Check,
+    env: Option<&HashMap<String, String>>,
+    cancel: &Arc<AtomicBool>,
+    redactor: &tutor_protect::redact::Redactor,
+) -> CheckRun {
+    let mut cmd = tutor_agent::tools::shell(c.command.trim());
+    if let Some(env) = env {
+        cmd.env_clear().envs(env.iter());
+    }
+    for v in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+    ] {
+        cmd.env_remove(v);
+    }
+    let ctx = ToolCtx {
+        root: dir.to_path_buf(),
+        cancel: cancel.clone(),
+    };
+    let t0 = Instant::now();
+    let o = tutor_agent::tools::run_process(cmd, dir, CHECK_TIMEOUT, &ctx);
+    let mut text = o.stdout.trim_end().to_string();
+    if !o.stderr.trim().is_empty() {
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        text.push_str(o.stderr.trim_end());
+    }
+    CheckRun {
+        name: c.name.clone(),
+        command: c.command.clone(),
+        exit: if o.timed_out || o.cancelled {
+            None
+        } else {
+            o.code
+        },
+        passed: o.ok(),
+        tail: redactor.mask(&tail(&text)),
+        ms: t0.elapsed().as_millis() as u64,
+        timed_out: o.timed_out,
+    }
+}
+
 impl Job {
     fn unmark(&self) {
         running()
@@ -885,45 +933,13 @@ impl Job {
     /// Runs one mandatory check in the candidate's worktree (in the issue's project of it).
     fn run_check(&self, c: &Check) -> CheckRun {
         let dir = self.at.checks_dir(&self.dir);
-        let mut cmd = tutor_agent::tools::shell(c.command.trim());
-        if let Some(env) = &self.env {
-            cmd.env_clear().envs(env.iter());
-        }
-        for v in [
-            "GIT_DIR",
-            "GIT_WORK_TREE",
-            "GIT_INDEX_FILE",
-            "GIT_COMMON_DIR",
-        ] {
-            cmd.env_remove(v);
-        }
-        let ctx = ToolCtx {
-            root: dir.clone(),
-            cancel: self.cancel.clone(),
-        };
-        let t0 = Instant::now();
-        let o = tutor_agent::tools::run_process(cmd, &dir, CHECK_TIMEOUT, &ctx);
-        let mut text = o.stdout.trim_end().to_string();
-        if !o.stderr.trim().is_empty() {
-            if !text.is_empty() {
-                text.push('\n');
-            }
-            text.push_str(o.stderr.trim_end());
-        }
-        let redactor = self.at.redactor();
-        CheckRun {
-            name: c.name.clone(),
-            command: c.command.clone(),
-            exit: if o.timed_out || o.cancelled {
-                None
-            } else {
-                o.code
-            },
-            passed: o.ok(),
-            tail: redactor.mask(&tail(&text)),
-            ms: t0.elapsed().as_millis() as u64,
-            timed_out: o.timed_out,
-        }
+        check_in(
+            &dir,
+            c,
+            self.env.as_ref(),
+            &self.cancel,
+            &self.at.redactor(),
+        )
     }
 
     /// The architect's rules (`.dxtutor/architecture.toml`) of every folder in force — from the repository's

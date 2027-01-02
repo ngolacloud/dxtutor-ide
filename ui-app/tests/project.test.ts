@@ -456,6 +456,19 @@ describe("the Project markup", () => {
     expect(toasts.at(-1)).toContain("Ainda não há registo do Co-Dev para PRJ-3");
   });
 
+  it("ADR-0024 N5: enquanto o arranque não acaba só a issue do esqueleto se trabalha, e diz-se o que falta", async () => {
+    const snap = { ...raw(), start: { skeleton: "PRJ-1", why: "falta um commit" } };
+    const workWith = vi.fn();
+    const { d, toasts } = deps({ gateway: { ...deps().d.gateway, load: vi.fn(async () => snap), issuePrompt: vi.fn(async () => ({ text: "x", lang: "pt", source: "builtin", version: "a", tokens: 1 })) }, codev: { available: () => true, workWith } });
+    const s = makeProjectService(d);
+    await s.open();
+    await s.work("PRJ-3");
+    expect(workWith).not.toHaveBeenCalled();
+    expect(toasts.at(-1)).toContain("PRJ-3: falta um commit");
+    await s.work("PRJ-1");
+    expect(workWith).toHaveBeenCalledOnce();
+  });
+
   it("F4: Co-Dev works on an issue only when Ready, with the exact prompt; «View prompt» shows it", async () => {
     const snap = raw();
     const issues = snap.issues as Array<Record<string, unknown>>;

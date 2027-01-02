@@ -373,6 +373,8 @@ impl IdeTool {
             .as_ref()
             .ok_or("the Project store is not available")?;
         let root = dir.display().to_string();
+        crate::codev_project::kickoff::allow(db, &root, key)
+            .map_err(|e| format!("{e} — tell the person, and do not build it meanwhile"))?;
         let mut st = tutor_board::project::ProjectStore::open(db)?;
         if i.state == "todo" && !i.ready {
             // the person's yes to this call (the host asked it, with the story) is their Ready approval; the store
@@ -777,6 +779,16 @@ mod tests {
             .unwrap()
             .key
             .clone();
+        // ADR-0024 N5: it was born from a request (it has a brief): nothing starts before the project's start is over
+        let out = tool(true).run(&json!({"action": "project.next"}), &ctx(&root));
+        assert!(
+            out.content.contains("a skeleton that builds") && !out.content.contains("In progress"),
+            "{}",
+            out.content
+        );
+        let states = st.load(&key, 2).unwrap().issues;
+        assert!(states.iter().all(|i| i.state == "todo" && !i.ready));
+        st.kickoff_read(&key, &[], 2).unwrap();
         // project.next runs once the person said yes (the host asks): the next issue (high priority first) starts,
         // the card moves to In progress and the issue's own prompt comes back
         let out = tool(true).run(&json!({"action": "project.next"}), &ctx(&root));

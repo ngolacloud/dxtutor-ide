@@ -31,6 +31,7 @@ pub mod followup;
 pub mod incidents;
 pub mod insights;
 pub mod integration;
+pub mod kickoff;
 pub mod lack;
 pub mod legacy;
 
@@ -336,11 +337,22 @@ pub struct Project {
     pub checks: Vec<Check>,
     /// E4: the guided gate — Co-Dev changes production code only for an issue or a requirement (on by default).
     pub guided: bool,
+    /// ADR-0024 N5: the project's start is not over: what holds its issues (`None`: nothing).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start: Option<StartHold>,
     pub issues: Vec<Issue>,
     pub sprints: Vec<Sprint>,
     pub releases: Vec<Release>,
     pub retro: Vec<RetroNote>,
     pub inbox: Vec<InboxItem>,
+}
+
+/// Only the skeleton's issue starts, and why not the others.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct StartHold {
+    pub skeleton: Option<String>,
+    pub why: String,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -794,7 +806,7 @@ fn medium() -> String {
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectError {
-    /// `not_found | invalid | step | wip | dor | dod | blocked | capacity | tdd | role | db`.
+    /// `not_found | invalid | step | wip | dor | dod | blocked | capacity | tdd | role | kickoff | db`.
     pub code: String,
     pub message: String,
     /// The rule may be overridden with a reason (`reason` of `move`, `plan_issue`, `update_issue`,
@@ -2684,6 +2696,9 @@ fn apply_op(c: &Connection, root: &str, actor: &str, now: i64, op: Op) -> Result
                     |r| r.get(0),
                 )?;
                 let attempts = attempts + 1;
+                if row.state == "todo" {
+                    kickoff::guard(c, root, &key)?;
+                }
                 let blocked = (attempts >= 2).then(|| Said::NeedsHelp {
                     attempts,
                     summary: summary.clone(),
@@ -3290,6 +3305,9 @@ fn move_check(c: &Connection, root: &str, key: &str, to: &str) -> Result<MoveChe
     let from_i = STATES.iter().position(|s| *s == row.state).unwrap_or(0);
     let to_i = STATES.iter().position(|s| *s == to).unwrap_or(0);
     let forward = to_i > from_i;
+    if forward && row.state == "todo" {
+        kickoff::guard(c, root, key)?;
+    }
     if from_i.abs_diff(to_i) > 1 {
         m.broken.push(Broken {
             code: "step",
@@ -3780,6 +3798,7 @@ fn read_project(c: &Connection, root: &str) -> Result<Project, ProjectError> {
             .and_then(|c| serde_json::from_str(&c).ok())
             .unwrap_or_default(),
         guided: guided_of(c, root)?,
+        start: kickoff::of(c, root)?.and_then(kickoff::Kickoff::hold),
         issues,
         sprints,
         releases,

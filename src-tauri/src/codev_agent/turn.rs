@@ -98,6 +98,14 @@ pub fn send_with_images(
         s.flow.dod.lock().unwrap().clear();
         let mut o = o;
         if let Some(k) = o.as_ref().and_then(|o| o.issue.clone()) {
+            // ADR-0024 N5: the work of an issue the project's start holds is not done without the issue either
+            if let Some(db) = s.change_log.as_deref() {
+                let board = s.board_root.display().to_string();
+                if let Err(why) = crate::codev_project::kickoff::allow(db, &board, &k) {
+                    s.busy.store(false, Ordering::SeqCst);
+                    return Err(why);
+                }
+            }
             work_on(&s, &k);
             // RF-B02/G01: an issue request counts only when the issue is Ready
             let project = project_of(&s);

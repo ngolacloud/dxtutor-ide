@@ -294,28 +294,15 @@ pub async fn project_new(
     .map_err(|e| format!("new project task failed: {e}"))?
 }
 
-fn create(
+/// Installs what the template needs (or only writes its lock file, when `install` is off).
+pub(crate) fn install_deps(
     dir: &Path,
-    request: &Request,
+    r: &Rendered,
     install: bool,
     emit: &dyn Fn(Event),
-) -> Result<NewProject, String> {
-    let fail = |phase: &'static str, e: String| {
-        emit(Event::Phase(phase, "failed", Some(e.clone())));
-        e
-    };
-    emit(Event::Phase("files", "running", None));
-    let r = sc::render(request, &mut sc::os_random).map_err(|e| fail("files", e))?;
-    let files = sc::write(dir, &r).map_err(|e| fail("files", e))?;
-    emit(Event::Phase("files", "ok", Some(files.to_string())));
-    // `write` wrote the `.env` with the secrets drawn above (0600, git-ignored)
-    emit(match r.env {
-        Some(_) => Event::Phase("secrets", "ok", Some(".env".into())),
-        None => Event::Phase("secrets", "skipped", None),
-    });
-
+) -> (DepsOutcome, LockOutcome) {
     // the lock goes into the first commit, produced against the version just written (as Delonix)
-    let (deps, lock) = match sc::install_command(&r) {
+    match sc::install_command(r) {
         None => {
             emit(Event::Phase("install", "skipped", None));
             (DepsOutcome::None, make_lock(dir, r.lock.as_deref()))
@@ -359,7 +346,30 @@ fn create(
                 }
             }
         }
+    }
+}
+
+fn create(
+    dir: &Path,
+    request: &Request,
+    install: bool,
+    emit: &dyn Fn(Event),
+) -> Result<NewProject, String> {
+    let fail = |phase: &'static str, e: String| {
+        emit(Event::Phase(phase, "failed", Some(e.clone())));
+        e
     };
+    emit(Event::Phase("files", "running", None));
+    let r = sc::render(request, &mut sc::os_random).map_err(|e| fail("files", e))?;
+    let files = sc::write(dir, &r).map_err(|e| fail("files", e))?;
+    emit(Event::Phase("files", "ok", Some(files.to_string())));
+    // `write` wrote the `.env` with the secrets drawn above (0600, git-ignored)
+    emit(match r.env {
+        Some(_) => Event::Phase("secrets", "ok", Some(".env".into())),
+        None => Event::Phase("secrets", "skipped", None),
+    });
+
+    let (deps, lock) = install_deps(dir, &r, install, emit);
 
     emit(Event::Phase("git", "running", None));
     let git = sc::git_init(dir, &|| crate::shellenv::command("git"));
@@ -905,4 +915,65 @@ pub async fn codev_project_answers(
     })
     .await
     .map_err(|e| format!("answers task failed: {e}"))?
+}
+
+/* ───── ADR-0024 N5: the start of a project born from a request (`crate::codev_project::kickoff`) ───── */
+
+async fn starting<T: Send + 'static>(
+    app: AppHandle,
+    root: String,
+    f: impl FnOnce(&crate::codev_project::kickoff::At) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let (db, ibase) = (
+        crate::board::db_path(&app)?,
+        super::codev_review::ibase(&app)?,
+    );
+    let _work = crate::awake::hold();
+    tauri::async_runtime::spawn_blocking(move || {
+        f(&crate::codev_project::kickoff::At {
+            root: PathBuf::from(root.trim()),
+            db,
+            ibase,
+        })
+    })
+    .await
+    .map_err(|e| format!("project start task failed: {e}"))?
+}
+
+/// The person accepts the ADR at `path` (relative to `root`) as the project's stack.
+#[tauri::command]
+pub async fn codev_kickoff_stack(app: AppHandle, root: String, path: String) -> Result<(), String> {
+    starting(app, root, move |at| at.accept_stack(&path)).await
+}
+
+/// The skeleton from a template of «New Project», in the project's folder: with `write` off, what it would write, what
+/// it would leave out and the command that installs its dependencies; with `write` on, it does that.
+#[tauri::command]
+pub async fn codev_kickoff_template(
+    app: AppHandle,
+    root: String,
+    template: String,
+    write: bool,
+) -> Result<crate::codev_project::kickoff::FromTemplate, String> {
+    starting(app, root, move |at| at.template(&template, write)).await
+}
+
+/// The issue that creates the skeleton, when no template fits: made once, Ready. Its key.
+#[tauri::command]
+pub async fn codev_kickoff_issue(app: AppHandle, root: String) -> Result<String, String> {
+    starting(app, root, |at| at.skeleton_issue()).await
+}
+
+/// Runs the mandatory checks on the last commit, in a clean worktree: `checks` are the ones the person approved, and
+/// they run only if they are still the Project's. Whether they passed.
+#[tauri::command]
+pub async fn codev_kickoff_run(
+    app: AppHandle,
+    root: String,
+    checks: Vec<tutor_board::project::Check>,
+) -> Result<bool, String> {
+    starting(app, root, move |at| {
+        at.run_checks(&checks, Some(crate::shellenv::get()))
+    })
+    .await
 }

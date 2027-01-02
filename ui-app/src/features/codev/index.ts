@@ -114,6 +114,9 @@ import { backlogCommand } from "./domain/backlog";
 import { makePhases } from "./application/phases";
 import { CODEV_PHASE_MESSAGES } from "./ui/phase-messages";
 import { clearPhase, phaseCommand, showPhase } from "./ui/phase-view";
+import { makeStart } from "./application/start";
+import { CODEV_START_MESSAGES } from "./ui/start-messages";
+import { showStart, startAsks } from "./ui/start-view";
 import { CODEV_ENGINE_REASON_MESSAGES } from "./ui/engine-reason-messages";
 import { engineReasonHtml, projectNeedsBacklogHtml, projectsHomeHtml } from "./ui/engine-reason-view";
 
@@ -840,12 +843,44 @@ const phases = makePhases({
   read: (root) => autoProjectGateway.phase(root),
   quiet: () => !agentChat().available() || autoProject.busy() || codevSessions.slots().some((s) => s.selected && s.running),
   show: (s) => showPhase(phaseT, s),
+  showStart: (s) => showStart(startT, s, startBusy),
   clear: clearPhase,
   start: (phase) => void codevSessions.phase(phaseCommand(phaseT, phase)),
   moved: () => bridge.toast(phaseT("moved")),
   later: (f) => void setTimeout(f, 300),
 });
 if (bridge.isDesktop()) document.addEventListener("dx:workspace", () => phases.refresh());
+/* ADR-0024 N5: o arranque, entre o Project criado e a primeira issue: cada botão resolve uma das cinco condições */
+const startT = translator(CODEV_START_MESSAGES);
+let startBusy: "template" | "run" | null = null;
+const projectStart = makeStart({
+  ...autoProjectGateway.start,
+  root: () => bridge.diskRoot(),
+  read: async (root) => (await autoProjectGateway.phase(root))?.start ?? null,
+  quiet: () => autoProject.busy() || codevSessions.slots().some((s) => s.selected && s.running),
+  approve: (a) => requestApproval(a),
+  propose: () => void codevSessions.phase(startT("proposeAsk")),
+  workOn: (key) => void services.project?.workOn(key),
+  openScm: () => bridge.goToPane("scm"),
+  flush: () => bridge.flushSave(),
+  reload: async () => {
+    await bridge.reloadDisk();
+    services.project?.refresh();
+  },
+  busy: (what) => {
+    if (startBusy === what) return;
+    startBusy = what;
+    if (what) phases.refresh();
+  },
+  refresh: () => phases.refresh(),
+  say: {
+    moved: () => bridge.toast(startT("moved")),
+    over: () => bridge.toast(startT("over")),
+    failed: (error) => bridge.toast(error),
+    problem: (text) => bridge.toast(text),
+  },
+  text: startAsks(startT),
+});
 
 /** A conversa à vista. */
 const agentChat = (): ReturnType<typeof makeAgentChat> => codevSessions.current();
@@ -1148,6 +1183,8 @@ export const codevEngine = {
   projectSize: (size: string): void => void (size === "small" || size === "product" ? projectSize(size) : undefined),
   /** ADR-0024 N4: the button that starts the next phase of the project. */
   projectPhase: (phase: string): Promise<void> => phases.start(phase),
+  /** ADR-0024 N5: a button of the project's start card. */
+  projectStart: (on: string): Promise<void> => projectStart.run(on),
   /** ADR-0024 N4: what the person answered goes to the project's brief — the self-test proves it with no model turn. */
   keepAnswers,
   /** D3: a `/comando` que precisa do agente e não o tem: o que faz e porque não corre aqui, com a acção. */

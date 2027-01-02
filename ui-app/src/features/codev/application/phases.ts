@@ -3,6 +3,7 @@
    abre uma pasta, numa conversa nova e quando o Project nasce; enquanto corre um turno não há proposta à vista. */
 
 import { isNextPhase, type NextPhase, type Standing } from "../domain/phase";
+import type { Start } from "../domain/start";
 
 export interface PhasePorts {
   /** a pasta aberta (`null`: nenhuma) */
@@ -11,6 +12,8 @@ export interface PhasePorts {
   /** um turno a correr, um projecto a nascer, ou nenhum agente com ferramentas: agora não se propõe nada */
   quiet(): boolean;
   show(s: Standing & { phase: NextPhase }): void;
+  /** N5: o Project existe; falta acabar o arranque */
+  showStart(s: Start): void;
   clear(): void;
   /** começa a fase numa conversa própria */
   start(phase: NextPhase): void;
@@ -29,6 +32,7 @@ export function makePhases(p: PhasePorts) {
     if (n !== asked || p.quiet() || p.root() !== root) return null;
     p.clear();
     if (s && isNextPhase(s.phase)) p.show({ ...s, phase: s.phase });
+    else if (s?.start) p.showStart(s.start);
     return s;
   }
 

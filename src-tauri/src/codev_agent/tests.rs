@@ -1544,6 +1544,59 @@ fn the_backlog_conversation_knows_what_was_answered_in_the_specification() {
     assert!(!asked("olá").contains("Kwanza"));
 }
 
+/// ADR-0024 N5: an issue the project's start holds: the request does not reach the model, with or without the issue.
+#[test]
+fn a_conversation_does_not_start_an_issue_before_the_projects_start_is_over() {
+    let d = tempfile::tempdir().unwrap();
+    let (root, db) = (d.path().join("loja"), d.path().join("board.db"));
+    for (rel, text) in [
+        (tutor_brief::FILE, tutor_brief::new("uma loja")),
+        ("docs/spec/README.md", "# Loja\n".to_string()),
+    ] {
+        let to = root.join(rel);
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::write(to, text).unwrap();
+    }
+    let board = root.display().to_string();
+    let op = serde_json::json!({"op": "create_issue", "title": "Vender"});
+    let p = tutor_board::project::ProjectStore::open(&db)
+        .unwrap()
+        .apply(&board, "ana", 1, serde_json::from_value(op).unwrap())
+        .unwrap();
+    let spec = StartSpec {
+        root: board,
+        mode: Some("auto".into()),
+        sessions_base: Some(d.path().join(".s")),
+        provider: Some("ollama".into()),
+        ollama_host: Some("http://127.0.0.1:9".into()),
+        change_log: Some(db),
+        ..Default::default()
+    };
+    let id = start(spec, &key("sk"), None).unwrap();
+    let origin = Origin {
+        kind: tutor_agent::permissions::OriginKind::Issue,
+        issue: Some(p.issues[0].key.clone()),
+        by: "ana".into(),
+        scope: vec![],
+        template: None,
+    };
+    let e = send(
+        &id,
+        Some("constrói".into()),
+        Some(origin),
+        &mut |_| {},
+        &mut |_| {},
+    )
+    .unwrap_err();
+    assert!(e.contains("a skeleton that builds"), "{e}");
+    let s = get(&id).unwrap();
+    let t = serde_json::to_string(s.transcript.lock().unwrap().messages()).unwrap();
+    assert!(!t.contains("constrói"), "{t}");
+    // and the conversation goes on with something else
+    assert!(!s.busy.load(Ordering::SeqCst));
+    close(&id);
+}
+
 #[test]
 fn a_skill_with_a_high_finding_is_trusted_only_with_a_reason_as_reviewed_and_audited() {
     use std::cell::RefCell;
