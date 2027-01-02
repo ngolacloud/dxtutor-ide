@@ -26,7 +26,7 @@ import { translator } from "../../../app/i18n";
 import { CODEV_CHAT_MESSAGES } from "./chat-messages";
 import { CODEV_STREAM_MESSAGES } from "./stream-messages";
 import { CODEV_ENGINE_MESSAGES } from "../application/messages";
-import { answerText, questionsOf, type AgentQuestion } from "../domain/question";
+import { answerPairs, answerText, questionsOf, type AgentQuestion, type AnsweredQuestion } from "../domain/question";
 import { fillQuestionCard, type AnswerQuestions } from "./question-card";
 import { plannedLabel, rangeLabel, type LinesCheck, type PlanPlace } from "../domain/plan-order";
 import { codevAsk } from "../../../app/codev-ask";
@@ -538,7 +538,7 @@ export const presenter: ChatPresenter = {
     n.textContent = text;
     scrollMsgs();
   },
-  agentQuestion(ref: CardRef, q: AgentQuestion) {
+  agentQuestion(ref: CardRef, q: AgentQuestion, onAnswer?: (said: AnsweredQuestion[]) => void) {
     // RF-G06: the agent stopped to ask — a box of its own, with each option as an answer in one click
     const c = asCard(ref);
     let box = c.el.querySelector(".agent-question") as HTMLElement | null;
@@ -552,6 +552,7 @@ export const presenter: ChatPresenter = {
     const choices = questions.some((x) => x.options.length || x.custom);
     const card = { title: tc("questionTitle"), questions, skippable: false, hint: tc(choices ? "questionHintOptions" : "questionHint") };
     fillQuestionCard(box, card, tc, async (a) => {
+      if (a) onAnswer?.(answerPairs(questions, a));
       if (a) void codevAsk.ask({ intent: "chat", text: answerText(questions, a), context: [], send: true });
       return null;
     }, !codevAsk.available());

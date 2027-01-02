@@ -7,6 +7,8 @@ import { fsClient } from "../../../platform/tauri/fs";
 import { readTextFile } from "../../../platform/tauri/arch";
 import { asSize, type CreatedProject, type MemoryFile, type ProjectIntent } from "../domain/auto-project";
 import { isMissingFileError } from "../domain/engine-reason";
+import { asStanding, type Standing } from "../domain/phase";
+import type { AnsweredQuestion } from "../domain/question";
 import * as bridge from "./legacy-bridge";
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -22,6 +24,9 @@ export const autoProjectGateway = {
     if (!dir) throw new Error("the backend made no folder");
     return { dir, name: str(r?.name), files: typeof r?.files === "number" ? r.files : 0, git: str(r?.git) };
   },
+  /** ADR-0024 N4: the phase the project is in, and the answers its brief keeps (how many it kept). */
+  phase: async (root: string): Promise<Standing | null> => asStanding(await scaffoldClient().codevPhase(root)),
+  answers: async (root: string, said: AnsweredQuestion[]): Promise<number> => Number(await scaffoldClient().codevAnswers(root, said)) || 0,
   open: (dir: string): Promise<boolean> => bridge.openFolder(dir),
   /** D3: the projects folder (the chosen one or the default) and whether it exists / is granted. */
   home: async (): Promise<{ path: string; exists: boolean; granted: boolean; chosen: boolean }> => {

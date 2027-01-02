@@ -23,4 +23,9 @@ export const scaffoldClient = (inv: Invoker = invoke) => ({
    *  no diálogo nativo); auditado. O `request` fica no brief do projecto (ADR-0024 N2), com os segredos mascarados. */
   codevCreate: (home: string | null, name: string, files: Array<{ path: string; text: string }>, request: string | null = null): Promise<unknown> =>
     inv<unknown>("codev_project_create", { home, name, files, request }),
+  /** ADR-0024 N4: a fase em que está um projecto que nasceu de um pedido (`null`: nenhuma a propor). */
+  codevPhase: (root: string): Promise<unknown> => inv<unknown>("codev_project_phase", { root }),
+  /** As respostas da pessoa, no brief do projecto, com os segredos mascarados; quantas ficaram. */
+  codevAnswers: (root: string, answers: Array<{ question: string; answer: string }>): Promise<unknown> =>
+    inv<unknown>("codev_project_answers", { root, answers }),
 });

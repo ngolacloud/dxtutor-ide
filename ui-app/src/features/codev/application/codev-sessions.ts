@@ -22,7 +22,7 @@ import type { AgentChat } from "./agent-chat";
 import type { CodevCopy } from "./messages";
 import { ptCopy } from "./messages";
 import { clashFiles, clashLines, type ScopeClash } from "../domain/scope-overlap";
-import type { BacklogProposal } from "../domain/backlog";
+import { backlogCommand, type BacklogProposal } from "../domain/backlog";
 import type { Placement, WorktreeRef } from "../domain/worktrees";
 import { ptWorktreeCopy, type WorktreeCopy } from "./worktree-messages";
 
@@ -340,6 +340,17 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
     return done;
   }
 
+  /** ADR-0024 N4: a phase of the project starts in a conversation of its own — like `investigate`, the one in view only
+   *  when it is empty and still. */
+  function phase(q: string): Promise<boolean> {
+    const taken = selected.chat.issueKey() || selected.chat.sessionId() || selected.view.running();
+    const slot = taken ? newSlot() : selected;
+    select(slot);
+    const done = backlogCommand(q) ? slot.chat.backlog(q) : slot.chat.send(q);
+    changed();
+    return done;
+  }
+
   /** `/pricing`: like `/debug`. */
   function pricing(q: string): Promise<boolean> {
     const slot = selected.chat.issueKey() ? newSlot() : selected;
@@ -363,6 +374,7 @@ export function makeCodevSessions(deps: CodevSessionsDeps) {
     workflow,
     debug,
     investigate,
+    phase,
     pricing,
     /** Uma proposta do `/backlog`/`/project` vai para a conversa da sessão que a fez (`false`: nenhuma destas). */
     showProposal(p: BacklogProposal): boolean {

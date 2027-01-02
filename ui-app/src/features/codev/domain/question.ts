@@ -116,12 +116,28 @@ export function answerContent(qs: AskedQuestion[], a: QuestionAnswers): Record<s
   return out;
 }
 
+/** O que se respondeu a uma pergunta, em palavras. */
+const saidTo = (q: AskedQuestion, a: QuestionAnswers): string => {
+  const r = a[q.id];
+  const labels = q.options.filter((o) => r?.picked.includes(o.value)).map((o) => o.label);
+  return [...labels, r?.custom.trim() ?? ""].filter(Boolean).join(", ");
+};
+
+/** Uma pergunta e a sua resposta, como ficam no brief do projecto (ADR-0024 N4). */
+export interface AnsweredQuestion {
+  question: string;
+  answer: string;
+}
+
+/** As perguntas a que a pessoa respondeu no cartão (as que ficaram por responder não entram). */
+export const answerPairs = (qs: AskedQuestion[], a: QuestionAnswers): AnsweredQuestion[] =>
+  qs.map((q) => ({ question: q.question, answer: saidTo(q, a) })).filter((x) => x.answer);
+
+/** A resposta escrita na conversa em vez de no cartão: é às perguntas todas, juntas. */
+export const typedAnswer = (qs: AskedQuestion[], text: string): AnsweredQuestion[] =>
+  text.trim() ? [{ question: qs.map((q) => q.question).join(" · "), answer: text.trim() }] : [];
+
 /** A resposta em palavras: a próxima mensagem da pessoa ao Co-Dev. Com várias perguntas, cada uma diz a que responde. */
 export function answerText(qs: AskedQuestion[], a: QuestionAnswers): string {
-  const said = (q: AskedQuestion): string => {
-    const r = a[q.id];
-    const labels = q.options.filter((o) => r?.picked.includes(o.value)).map((o) => o.label);
-    return [...labels, r?.custom.trim() ?? ""].filter(Boolean).join(", ");
-  };
-  return qs.length === 1 ? said(qs[0]) : qs.map((q) => `- ${q.question} ${said(q) || "—"}`).join("\n");
+  return qs.length === 1 ? saidTo(qs[0], a) : qs.map((q) => `- ${q.question} ${saidTo(q, a) || "—"}`).join("\n");
 }

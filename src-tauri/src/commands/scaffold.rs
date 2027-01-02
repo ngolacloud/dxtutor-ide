@@ -871,3 +871,38 @@ pub async fn codev_project_intent(
     .await
     .map_err(|e| format!("intent task failed: {e}"))
 }
+
+/// ADR-0024 N4: the phase a project born from a request is in (`null`: none to propose), from its files and its board.
+#[tauri::command]
+pub async fn codev_project_phase(
+    app: AppHandle,
+    root: String,
+) -> Result<Option<crate::codev_project::phases::Standing>, String> {
+    let db = crate::board::db_path(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::codev_project::phases::standing(Path::new(&root), &db)
+    })
+    .await
+    .map_err(|e| format!("phase task failed: {e}"))?
+}
+
+/// ADR-0024 N4: keeps what the person answered to the Co-Dev's questions in the project's brief, with the secrets
+/// masked, while the project is in one of its phases. How many were kept (0: this project keeps none).
+#[tauri::command]
+pub async fn codev_project_answers(
+    app: AppHandle,
+    root: String,
+    answers: Vec<crate::codev_project::phases::Answer>,
+) -> Result<usize, String> {
+    let db = crate::board::db_path(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::codev_project::phases::keep_answers(
+            Path::new(&root),
+            &db,
+            &answers,
+            &crate::arch_rules::today(),
+        )
+    })
+    .await
+    .map_err(|e| format!("answers task failed: {e}"))?
+}

@@ -1509,6 +1509,41 @@ fn the_reverse_plan_comes_from_the_folder_and_resumes_from_the_documents_written
     assert!(note.contains("\"next\": \"modules\""), "{note}");
 }
 
+/// ADR-0024 N4: the conversation of the backlog is a new one, and its first request carries what the person answered
+/// while the specification was written.
+#[test]
+fn the_backlog_conversation_knows_what_was_answered_in_the_specification() {
+    let proj = tempfile::tempdir().unwrap();
+    let brief = proj.path().join(tutor_brief::FILE);
+    std::fs::create_dir_all(brief.parent().unwrap()).unwrap();
+    let said = [("Que moeda?".to_string(), "Kwanza".to_string())];
+    let text = tutor_brief::answered(&tutor_brief::new("uma loja"), &said, "2027-01-02");
+    std::fs::write(&brief, text).unwrap();
+    let spec = StartSpec {
+        root: proj.path().display().to_string(),
+        mode: Some("auto".into()),
+        sessions_base: Some(proj.path().join(".s")),
+        provider: Some("ollama".into()),
+        ollama_host: Some("http://127.0.0.1:9".into()),
+        ..Default::default()
+    };
+    let asked = |q: &str| {
+        let id = start(spec.clone(), &key("sk"), None).unwrap();
+        // nobody answers at that address: the request is in the transcript all the same
+        let _ = send(&id, Some(q.into()), None, &mut |_| {}, &mut |_| {});
+        let s = get(&id).unwrap();
+        let t = serde_json::to_string(s.transcript.lock().unwrap().messages()).unwrap();
+        close(&id);
+        t
+    };
+    let t = asked("/backlog do brief");
+    assert!(
+        t.contains("backlog_propose") && t.contains("> Kwanza"),
+        "{t}"
+    );
+    assert!(!asked("olá").contains("Kwanza"));
+}
+
 #[test]
 fn a_skill_with_a_high_finding_is_trusted_only_with_a_reason_as_reviewed_and_audited() {
     use std::cell::RefCell;

@@ -545,6 +545,21 @@ a primeira que existe de `~/Projects`, `~/projects`, `~/Code`, `~/code`, `~/work
   (a pessoa aprova) e constrói no mesmo turno. **GOTCHA:** sem isto, a porta guiada (E4) parava o 1.º turno a perguntar
   o que o pedido já dizia, e o projecto ficava só com o `Cargo.toml` (medido ao vivo a 2026-12-20). A porta não mudou.
 
+- **As fases ligadas** (ADR-0024 N4): a fase de um projecto que nasceu de um pedido lê-se sempre dos ficheiros e do Project, nunca da
+  conversa. A regra é pura (`tutor_board::project::phase`); quem lê é o `codev_project/phases.rs` (`codev_project_phase`).
+  - **A ordem:** sem requisitos, ou com erros do `spec.check` → `spec`; especificação sem erros → `backlog` (as lacunas não travam);
+    rascunho válido → `project`; Project com issues → `build`, que não propõe nada (o arranque é da N5). Sem brief não há fase.
+  - **Um programa pequeno não tem fases:** um só requisito e sem `docs/spec/README.md`. Ao segundo requisito passa a produto sozinho,
+    por isso o tamanho da N3 não precisa de ficar gravado.
+  - **O cartão** (`application/phases.ts`, `project-phase`): só entre turnos; relê-se no fim de um turno, ao abrir uma pasta, numa
+    conversa nova e quando o Project nasce. O botão relê a fase antes de começar e abre uma conversa própria (`codevSessions.phase`).
+  - **As respostas:** a mensagem que se segue a uma pergunta do agente, ou as escolhas do cartão dela, vão para as Respostas do brief
+    (`codev_project_answers`) antes de o turno começar. Um `/comando` ou uma mensagem do dxtutor (`own`) não é resposta. Com issues no
+    Project já não se guardam.
+  - **O brief vai com a fase:** `/spec`, `/backlog` e `/project` levam-no a seguir às instruções (`phases::note`, até 16 KB), no agente
+    v2 (`turn.rs`) e no da conta (`acp_tools::recipe`).
+  - Testes: `phase` no `tutor-board`, `answer` no `tutor-brief`, `codev_project` no `dxtutor-ide`, `codev.phases.test.ts`,
+    `codev.engine-reason.test.ts` e o passo `codevPhases`.
 - **A triagem do pedido** (ADR-0024 N3): o `codev_project_intent` diz também o tamanho (`small`, `product`, `unsure`) e o motivo,
   na mesma chamada ao modelo leve; sem modelo, ou com um tamanho que não se lê, decide a regra (`codev_project/triage.rs`:
   termos pt e en, com «sem …»/«without …» a negá-los). Só escolhe por onde se começa: nenhuma porta muda.
@@ -554,7 +569,7 @@ a primeira que existe de `~/Projects`, `~/projects`, `~/Code`, `~/code`, `~/work
   - **Mudar** (`project-size` no cartão): cancela o turno em curso, espera que pare e manda o pedido inteiro outra vez na mesma
     conversa (`resized`). Não se usa a mensagem a meio do turno: o `/spec` só se expande no início de um, e os agentes da
     conta não a têm.
-  - **Limites:** um `/comando` não se tria; o tamanho não fica gravado (é da N4, que lê a fase dos ficheiros).
+  - **Limites:** um `/comando` não se tria; o tamanho não fica gravado (a N4 lê a fase dos ficheiros).
   - Testes: `cargo test -p dxtutor-ide --lib codev_project`, `codev.auto-project.test.ts`, `codev.engine-reason.test.ts` e o
     passo `codevTriage`.
 - **O brief do projecto** (ADR-0024 N2, `crates/tutor-brief`): o `codev_project_create` recebe o pedido e escreve

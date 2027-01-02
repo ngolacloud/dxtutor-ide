@@ -28,7 +28,7 @@ import type {
 } from "../domain/types";
 import type { VerifyCommand, VerifyKind } from "../domain/project-commands";
 import type { ReplyLanguage } from "../domain/reply-language";
-import type { AgentQuestion, AskedQuestion, QuestionAnswers } from "../domain/question";
+import type { AgentQuestion, AnsweredQuestion, AskedQuestion, QuestionAnswers } from "../domain/question";
 import type { CodevCopy } from "./messages";
 import type { AgentEvent, AgentOrigin, ApprovalRequest, Checkpoint, ExtensionsStatus, HistoryItem, Permissions, SessionSummary, Todo, TrustAsk, TrustKind } from "../domain/agent-events";
 import type { LinesCheck, PlanPlace } from "../domain/plan-order";
@@ -211,7 +211,8 @@ export interface ChatPresenter {
   /** Nota no rodapé do cartão: uso/custo, fallback, repetição, fim anormal. */
   agentNote?(ref: CardRef, key: string, text: string): void;
   /** RF-G06: the question the agent stopped on, shown apart (the answer is the human's next message). */
-  agentQuestion?(ref: CardRef, q: AgentQuestion): void;
+  /** `onAnswer`: what was answered in the card, before it goes as that message (ADR-0024 N4). */
+  agentQuestion?(ref: CardRef, q: AgentQuestion, onAnswer?: (said: AnsweredQuestion[]) => void): void;
   /** O pedido de permissão como pergunta, com o que vai acontecer por inteiro (`body`); `careful`: o piso de
    *  segurança do Co-Dev pede atenção. A linha da ferramenta volta ao normal quando a pessoa decide. */
   toolAsk?(ref: ToolRef, ask: { title: string; body: string; code: boolean; careful?: string }): void;
@@ -436,6 +437,9 @@ export interface AgentChatDeps {
   canApprove?(): boolean;
   /** The Agent map: what this chat asked each session, and when a session closes. */
   agentMap?: AgentMapSink;
+  /** ADR-0024 N4: what the person answered to this session's questions, before the turn that gets it starts (the project's
+   *  brief keeps it); and when a turn starts and ends (the next phase is proposed between turns). */
+  phases?: { answered(said: AnsweredQuestion[]): Promise<void>; started(): void; ended(): void };
   /** Phase 3: the panel beside the editor with a turn's diff (absent: the card has no «Open diff»). */
   turnDiff?: { open(session: string, info: TurnDiffInfo, steps?: DebugStep[]): void };
 }

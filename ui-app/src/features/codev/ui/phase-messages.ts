@@ -1,0 +1,43 @@
+/* Textos da proposta da fase seguinte (ADR-0024 N4): en + ptAO. */
+import type { Messages } from "../../../app/i18n";
+
+export const CODEV_PHASE_MESSAGES = {
+  en: {
+    speaker: "project",
+    specNone: "This project starts with its specification. Your request is saved and nothing else is written yet.",
+    specOpen: "The specification is not finished. Requirements written: {n}. Errors to fix: {errors}.",
+    spec: "Next: the specification, before any code.",
+    specDo: "Write the specification",
+    backlogNow: "The specification is written. Requirements: {n}. Questions still open: {gaps}.",
+    backlog: "Read the requirements first: drafting the backlog means you agree with them.",
+    backlogDo: "Draft the backlog",
+    projectNow: "The backlog is drafted. Issues: {n}.",
+    project: "Next: the plan of the Project. Nothing is created until you confirm it.",
+    projectDo: "Plan the Project",
+    own: "It starts in a conversation of its own, with the brief and what is already written.",
+    moved: "The project has moved on since this was proposed. This is where it is now.",
+    notKept: "Your answer was not saved in docs/spec/brief.md: {error}",
+    specAsk: "from this project's brief; complete what is already written",
+    backlogAsk: "from this project's brief and specification",
+    projectAsk: "from the backlog and this project's brief",
+  },
+  ptAO: {
+    speaker: "projecto",
+    specNone: "Este projecto começa pela especificação. O teu pedido está guardado e ainda não há mais nada escrito.",
+    specOpen: "A especificação não está acabada. Requisitos escritos: {n}. Erros a corrigir: {errors}.",
+    spec: "A seguir: a especificação, antes de qualquer código.",
+    specDo: "Escrever a especificação",
+    backlogNow: "A especificação está escrita. Requisitos: {n}. Perguntas ainda em aberto: {gaps}.",
+    backlog: "Lê primeiro os requisitos: rascunhar o backlog é concordar com eles.",
+    backlogDo: "Rascunhar o backlog",
+    projectNow: "O backlog está rascunhado. Issues: {n}.",
+    project: "A seguir: o plano do Project. Nada se cria sem a tua confirmação.",
+    projectDo: "Planear o Project",
+    own: "Começa numa conversa própria, com o brief e o que já está escrito.",
+    moved: "O projecto avançou desde esta proposta. É aqui que está agora.",
+    notKept: "A tua resposta não ficou guardada em docs/spec/brief.md: {error}",
+    specAsk: "a partir do brief deste projecto; completa o que já está escrito",
+    backlogAsk: "a partir do brief e da especificação deste projecto",
+    projectAsk: "a partir do backlog e do brief deste projecto",
+  },
+} satisfies Messages<string>;

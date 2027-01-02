@@ -96,7 +96,7 @@ pub fn new(request: &str) -> String {
 }
 
 /// The start of `s`, at most `max` bytes, at a character.
-fn head(s: &str, max: usize) -> &str {
+pub fn head(s: &str, max: usize) -> &str {
     if s.len() <= max {
         return s;
     }
@@ -226,10 +226,63 @@ pub fn assumptions(text: &str) -> Vec<(usize, String)> {
     entries(text, Part::Assumptions)
 }
 
+/// Has the person answered anything yet?
+pub fn has_answers(text: &str) -> bool {
+    !entries(text, Part::Answers).is_empty()
+}
+
+/// The brief with what the person answered on `date`, after the answers it has: each question in one line and its
+/// answer as a quote, so that no line of either is read as a section. A brief that lost its Answers gets them at the
+/// end. The rest of the file stays byte for byte.
+pub fn answered(text: &str, answers: &[(String, String)], date: &str) -> String {
+    let new: String = answers
+        .iter()
+        .map(|(q, a)| {
+            let q = q.split_whitespace().collect::<Vec<_>>().join(" ");
+            let a: String = a
+                .trim()
+                .lines()
+                .map(|l| format!("  > {}", l.trim_end()).trim_end().to_string() + "\n")
+                .collect();
+            format!("- {date} · {q}\n{a}")
+        })
+        .collect();
+    if new.is_empty() {
+        return text.into();
+    }
+    let all = sections(text);
+    let Some(s) = all.iter().find(|s| s.part == Some(Part::Answers)) else {
+        return format!("{}\n\n## {}\n\n{new}", text.trim_end(), text::answers());
+    };
+    let used = s
+        .body
+        .iter()
+        .rposition(|l| !l.trim().is_empty())
+        .map_or(0, |i| i + 1);
+    let at: usize = text
+        .split_inclusive('\n')
+        .take(s.line + used)
+        .map(str::len)
+        .sum();
+    let (before, after) = text.split_at(at);
+    let gap = match (used, before.ends_with('\n')) {
+        (0, true) => "\n",
+        (0, false) => "\n\n",
+        (_, true) => "",
+        (_, false) => "\n",
+    };
+    format!("{before}{gap}{new}{after}")
+}
+
 /// The brief in an issue's prompt, in `lang`: marked as data, at most [`PROMPT_MAX`] bytes of it. What does not fit is
 /// left out in this order — the oldest answers, the oldest decisions, the end of the request — and said. Empty when
 /// the file says nothing.
 pub fn block(text: &str, lang: Lang) -> String {
+    block_within(text, lang, PROMPT_MAX)
+}
+
+/// [`block`] with another limit.
+pub fn block_within(text: &str, lang: Lang, max: usize) -> String {
     tutor_text::with(lang, || {
         let list = |p| -> Vec<String> { entries(text, p).into_iter().map(|(_, e)| e).collect() };
         let mut request = said(text)
@@ -259,12 +312,12 @@ pub fn block(text: &str, lang: Lang) -> String {
         }
         let mut left_out = vec![];
         let (mut a, mut d) = (0, 0);
-        while out.len() > PROMPT_MAX && !answers.is_empty() {
+        while out.len() > max && !answers.is_empty() {
             answers.remove(0);
             a += 1;
             out = body(&request, &answers, &decisions);
         }
-        while out.len() > PROMPT_MAX && !decisions.is_empty() {
+        while out.len() > max && !decisions.is_empty() {
             decisions.remove(0);
             d += 1;
             out = body(&request, &answers, &decisions);
@@ -275,8 +328,8 @@ pub fn block(text: &str, lang: Lang) -> String {
         if d > 0 {
             left_out.push(text::cut_decisions(d));
         }
-        if out.len() > PROMPT_MAX && !request.is_empty() {
-            let over = out.len() - PROMPT_MAX;
+        if out.len() > max && !request.is_empty() {
+            let over = out.len() - max;
             let keep = request.len().saturating_sub(over + "…".len());
             request = format!("{}…", head(&request, keep));
             left_out.push(text::cut_request());

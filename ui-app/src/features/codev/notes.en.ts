@@ -533,6 +533,8 @@ export const CODEV_NOTES_EN: FeatureText = {
         "Your request is kept in `docs/spec/brief.md`, inside the project and in git, with the secrets masked. Co-Dev writes there what it assumes (Assumptions) and what was decided (Decisions); only you change Request and Answers.",
         'The card says how the project starts and why. Small: one requirement, built now. Product: the specification first, then "/backlog", then the code. In doubt, it asks you before it creates the folder; what you write meanwhile joins the request.',
         'To change it, click "It is a product" or "It is small" in the card: the turn in progress stops and the whole request starts again the other way. What is already written stays.',
+        "In a product, at the end of each phase a card says where the project is and proposes the next one: specification, backlog, Project. Click the button to start it in a conversation of its own; none starts by itself. If you close the app and come back, the card shows the same phase.",
+        "What you answer to Co-Dev's questions in those phases is saved in the brief, with the date, and the next phase already knows it.",
         "The first time, the system dialog asks whether Co-Dev may create projects in the projects folder (by default ~/Projects): only that folder is authorized.",
         'For another projects folder: Settings › Co-Dev › Co-Dev projects folder › "Change…".',
         "If the card says Co-Dev answers without tools, click its button: choose a model with tools, turn on the agent, or open a folder.",
@@ -542,6 +544,7 @@ export const CODEV_NOTES_EN: FeatureText = {
       flow: [
         "`agentGateway.missing()` says what the v2 agent lacks (`browser`, `legacy`, `provider`, `folder`); the use case adds `tools` when the model has no native tool calling (`domain/engine-reason.ts`).",
         "Only the missing folder resolves itself: `codev_project_intent` (the light model, or the rule) decides whether it is a project and the name, `codev_project_create` creates the audited folder (S5: `Purpose::ProjectsHome`) and `DXR.open` opens it; the agent gets the request with the IDE context (`domain/auto-project.ts`).",
+        'The phase is read from the files and the Project (`codev_project_phase`, the pure rule in `tutor_board::project::phase`), never from the conversation. The button checks it again and sends "/spec", "/backlog" or "/project" in a conversation of its own, which gets the brief (`codev_project::phases::note`). The answers go to the brief through `codev_project_answers`, with the secrets masked.',
         'The size comes in the same call that names the folder (`Intent.size` and `reason`); with no model, or no answer from it, the rule decides (`codev_project/triage.rs`). A product goes to the agent as "/spec <request>"; a "/command" is never sized. Changing it cancels the turn and sends the request again in the same conversation (`resized`).',
         "`codev_project_create` takes the request and writes the brief (`tutor-brief`, ADR-0024 N2); every issue's prompt carries a summary of it, up to 2 KB, the same on every engine, and `spec.check` shows an assumption about a requirement that already exists.",
         'The other reasons are said once per conversation (`makeNoticeOnce`; a new conversation says it again), before the old chat\'s answer; the "/command"s say they run in the agent and why (`whyNot`).',
@@ -554,6 +557,7 @@ export const CODEV_NOTES_EN: FeatureText = {
         "In the browser there is no disk: Co-Dev answers and proposes files, without writing them or running anything.",
         'The projects folder is never your whole home folder, and a folder with files is never used for a new project (it becomes "-2", "-3"…).',
         'The choice of size lives in the card: after you close the app, start the specification with "/spec".',
+        "A question asked before you close the app and answered after it is not saved in the brief, and neither is one that an agent of your account asks in words, with no card.",
       ],
     },
     {

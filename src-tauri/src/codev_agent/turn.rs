@@ -639,7 +639,15 @@ pub fn send_with_images(
                 Some((name, prompt)) if name == extensions::REVERSE_COMMAND => {
                     format!("{prompt}{}", reverse_plan_note(&spec_folder(&s)))
                 }
-                Some((_, prompt)) => prompt,
+                // ADR-0024 N4: a phase of the project starts with its brief
+                Some((name, prompt)) => {
+                    let lang = match s.lang {
+                        ReplyLang::En => tutor_text::Lang::En,
+                        ReplyLang::Pt => tutor_text::Lang::PtAo,
+                    };
+                    let brief = crate::codev_project::phases::note(&name, &spec_folder(&s), lang);
+                    format!("{prompt}{brief}")
+                }
                 None => q,
             };
             if t.is_empty() {

@@ -424,6 +424,12 @@ pub fn recipe(folder: &Path, scopes: &[String], theirs: &[String], text: &str) -
     if name == extensions::REVERSE_COMMAND {
         body.push_str(&crate::codev_agent::reverse_plan_note(folder));
     }
+    // ADR-0024 N4: a phase of the project starts with its brief
+    body.push_str(&crate::codev_project::phases::note(
+        &name,
+        folder,
+        tutor_text::current(),
+    ));
     Some(format!(
         "The person typed `/{name}`, a command of dxtutor. Follow the instructions below. They name the tools of \
          dxtutor's own agent: `ide`, `backlog_propose`, `project_propose`, `arch_propose`, `workflow_propose`, `debugger` and `pricing` are \
@@ -770,6 +776,18 @@ mod tests {
         assert!(of(&[], &["spec"], "/spec a shop").is_none());
         assert!(of(&[], &[], "/spec a shop").unwrap().contains("a shop"));
         assert!(of(&[], &[], "/reverse").unwrap().contains("```json"));
+        // ADR-0024 N4: the phase starts with what the person answered in the one before
+        let brief = d.path().join(tutor_brief::FILE);
+        std::fs::create_dir_all(brief.parent().unwrap()).unwrap();
+        let said = [("Que moeda?".to_string(), "Kwanza".to_string())];
+        let text = tutor_brief::answered(&tutor_brief::new("uma loja"), &said, "2027-01-02");
+        std::fs::write(&brief, text).unwrap();
+        let b = of(&["backlog"], &[], "/backlog a shop").unwrap();
+        assert!(
+            b.contains("> uma loja") && b.contains("Que moeda?\n  > Kwanza"),
+            "{b}"
+        );
+        assert!(!of(&["debug"], &[], "/debug x").unwrap().contains("Kwanza"));
         for t in ["hello", "/nothing here", "/compact", "a /backlog"] {
             assert!(of(&["backlog"], &[], t).is_none(), "{t}");
         }

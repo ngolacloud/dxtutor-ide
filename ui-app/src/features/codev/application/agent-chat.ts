@@ -11,7 +11,7 @@ import type { AgentEvent, ApprovalRequest, TrustKind } from "../domain/agent-eve
 import { DEBUG_TOOL, debugCall, debugResult, type DebugStep } from "../domain/debug-steps";
 import type { EngineReason } from "../domain/engine-reason";
 import { ago, askKind, callDiff, describeCall, describeSession, isNoToolsError, originFor, outcomeNotice, parseTodos, summarizeResult } from "../domain/agent-events";
-import { askedQuestions, questionParts, type QuestionAnswers } from "../domain/question";
+import { askedQuestions, questionParts, questionsOf, typedAnswer, type AnsweredQuestion, type AskedQuestion, type QuestionAnswers } from "../domain/question";
 import type { BacklogProposal } from "../domain/backlog";
 import { costUSD, formatUsage } from "../domain/pricing";
 import { proseOnly } from "../domain/prose";
@@ -258,8 +258,13 @@ export function makeAgentChat(deps: AgentChatDeps) {
         break;
       case "question":
         // RF-G06: the agent stopped to ask; the answer is the human's next message
-        if (presenter.agentQuestion) presenter.agentQuestion(t.card, { ...questionParts(e.text), questions: askedQuestions(e.questions) });
-        else presenter.agentNote?.(t.card, "question", copy("questionNote", { text: e.text }));
+        {
+          const q = { ...questionParts(e.text), questions: askedQuestions(e.questions) };
+          const mine: NonNullable<typeof asked> = { questions: questionsOf(q), said: null };
+          asked = mine;
+          if (presenter.agentQuestion) presenter.agentQuestion(t.card, q, (said) => void (mine.said = said));
+          else presenter.agentNote?.(t.card, "question", copy("questionNote", { text: e.text }));
+        }
         break;
       case "tool_result":
         if (e.name === DEBUG_TOOL) t.debugSteps = debugResult(t.debugSteps, e.id, e.content, e.is_error);
@@ -428,21 +433,35 @@ export function makeAgentChat(deps: AgentChatDeps) {
     return session;
   }
 
+  /** ADR-0024 N4: the question the last turn stopped on, and what was answered in its card. The next message of the person
+   *  answers it, unless it is a command or dxtutor wrote it. */
+  let asked: { questions: AskedQuestion[]; said: AnsweredQuestion[] | null } | null = null;
+  function takeAnswer(q: string, own: boolean): AnsweredQuestion[] {
+    const a = asked;
+    asked = null;
+    if (!a || own || q.trim().startsWith("/")) return [];
+    return a.said ?? typedAnswer(a.questions, q);
+  }
+
   /** Envia uma mensagem do utilizador e espera pelo fim do turno. `false` se o modelo não
    *  tem tool calling nativo — quem chama reenvia pelo harness antigo. */
   /** `opts.echoed`: the person's message is already in the conversation (ADR-0017: it was shown before the folder
-   *  was made); `opts.text`: what the model receives when it is more than what the person wrote (the IDE context). */
-  async function send(q: string, images?: AgentImage[], opts?: { echoed?: boolean; text?: string }): Promise<boolean> {
+   *  was made); `opts.text`: what the model receives when it is more than what the person wrote (the IDE context);
+   *  `opts.own`: dxtutor wrote it, so it answers no question of the agent. */
+  async function send(q: string, images?: AgentImage[], opts?: { echoed?: boolean; text?: string; own?: boolean }): Promise<boolean> {
     let fallback = false;
+    const said = takeAnswer(q, !!opts?.own);
     const mine = ++sends;
     if (!opts?.echoed) presenter.userMessage(images?.length ? `${q}\n\n🖼 ${images.map((i) => i.name).join(", ")}` : q);
     const card = presenter.thinking(deps.speaker());
     presenter.beginRun("Agente Co-Dev");
     deps.run?.turnStarted();
+    deps.phases?.started();
     const signal = presenter.startAbort();
     try {
       const id = await ensureSession(q);
       presenter.speaks?.(card, deps.speaker());
+      if (said.length) await deps.phases?.answered(said).catch(() => undefined);
       deps.agentMap?.turn(id, { request: q, model: deps.model(), issue: issueKey });
       await new Promise<void>((resolve) => {
         const tt: Turn = {
@@ -484,6 +503,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
       await deps.reloadFromDisk().catch(() => undefined);
       presenter.refreshCtx();
       presenter.scrollMsgs();
+      if (mine === sends) deps.phases?.ended();
     }
     if (fallback) reset();
     return !fallback;
@@ -552,6 +572,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
 
   /** `/plano <pedido>`: liga o modo plano (só leitura até o plano ser aprovado) e envia. */
   async function plan(q: string): Promise<void> {
+    asked = null; // a request of its own, not the answer
     try {
       const id = await ensureSession(q, true);
       await gateway.setPlan(id, true);
@@ -724,6 +745,7 @@ export function makeAgentChat(deps: AgentChatDeps) {
       deps.agentMap?.closed(session);
     }
     session = null;
+    asked = null;
     sessionKey = null;
     planSteps = [];
     planTouched = [];
