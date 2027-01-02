@@ -101,11 +101,11 @@ const replyLanguage = currentLocale;
 import type { Decision, Mode } from "./domain/types";
 import { makeTurnDiffPanel } from "./ui/turn-diff-panel";
 import { makeAside } from "./application/aside";
-import { makeAutoProject } from "./application/auto-project";
+import { makeAutoProject, type AutoProjectStatus } from "./application/auto-project";
 import { autoProjectGateway } from "./infrastructure/auto-project";
 import { autoProjectStatus } from "./ui/auto-project-view";
 import { CODEV_AUTO_PROJECT_MESSAGES } from "./ui/auto-project-messages";
-import { besideContext, continuation, mayCreateFolder, wantsNewProject, type CreatedProject } from "./domain/auto-project";
+import { besideContext, continuation, mayCreateFolder, resized, wantsNewProject, type ChosenSize, type CreatedProject } from "./domain/auto-project";
 import { CODEV_LIVE_MESSAGES } from "./ui/live-chat-messages";
 import { esc } from "../../core";
 import { BACKLOG_DRAFT, makeNoticeOnce, parseEngineReason, reasonFor } from "./domain/engine-reason";
@@ -874,6 +874,7 @@ services.codevReview = {
 /* ADR-0017 D2: na app desktop sem pasta aberta, o Co-Dev cria e abre a pasta do projecto sozinho e a conversa continua
    no agente v2 (nunca recua em silêncio para o chat sem ferramentas por falta de uma pasta) */
 const autoProjectT = translator(CODEV_AUTO_PROJECT_MESSAGES);
+let triageCard: AutoProjectStatus | null = null;
 const autoProject = makeAutoProject({
   intent: (request, context) => autoProjectGateway.intent(request, context, bridge.monolith.activeProvider, activeModel() || null),
   create: (name, files, request) => autoProjectGateway.create(name, files, request),
@@ -883,9 +884,42 @@ const autoProject = makeAutoProject({
   root: () => bridge.root(),
   history: () => bridge.chat(),
   user: (q) => userBubble(q),
-  status: () => autoProjectStatus(autoProjectT),
+  status: () => (triageCard = autoProjectStatus(autoProjectT)),
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
 });
+/** ADR-0024 N3: o último projecto que nasceu de um pedido, para a pessoa lhe mudar o tamanho. */
+let sized: { request: string; dir: string; size: ChosenSize; card: AutoProjectStatus | null } | null = null;
+let resizing = false;
+/** As imagens do que se escreveu com a pergunta do tamanho à espera. */
+const moreImages: AgentImage[] = [];
+const allImages = (first?: AgentImage[]): AgentImage[] | undefined => {
+  const all = [...(first ?? []), ...moreImages.splice(0)];
+  return all.length ? all : undefined;
+};
+const startedAs = (request: string, dir: string, size: ChosenSize | null): ChosenSize => {
+  sized?.card?.triage(null); // the buttons of an older card would change this project
+  sized = size ? { request, dir: bridge.diskRoot() ?? dir, size, card: triageCard } : null;
+  return size ?? "small";
+};
+/** Os botões do cartão: respondem à pergunta, ou mudam o que já começou — o turno em curso pára e o pedido inteiro
+ *  recomeça pelo outro caminho, na mesma conversa. */
+const projectSize = async (size: ChosenSize): Promise<void> => {
+  if (autoProject.choose(size) || !sized || resizing || size === sized.size) return;
+  const at = sized;
+  if (bridge.diskRoot() !== at.dir) return void bridge.toast(autoProjectT("sizeElsewhere", { dir: at.dir }));
+  resizing = true;
+  try {
+    const running = (): boolean => codevSessions.slots().some((s) => s.selected && s.running);
+    if (running()) agentChat().cancel();
+    for (let t = 0; t < 100 && running(); t++) await new Promise((r) => setTimeout(r, 100));
+    if (running()) return void bridge.toast(autoProjectT("sizeStuck"));
+    at.size = size;
+    at.card?.triage({ how: "chosen", size, reason: "" });
+  } finally {
+    resizing = false;
+  }
+  await agentChat().send(autoProjectT(size === "product" ? "changedProduct" : "changedSmall"), undefined, { text: resized(at.request, size) });
+};
 /** Só falta a pasta: o resto (desktop, fornecedor com agente, o agente v2 ligado) está lá. */
 const onlyFolderMissing = (): boolean => codevGateway.missing?.() === "folder";
 
@@ -909,11 +943,13 @@ const aside = makeAside();
  *  aberta na app desktop, o Co-Dev cria-a primeiro (ADR-0017). */
 const chat = async (q: string, images?: AgentImage[]): Promise<void> => {
   const c = agentChat();
+  // N3: the size of a new project is being asked: this is more of the request
+  if (autoProject.add(q)) return void moreImages.push(...(images ?? []));
   // D4: with a folder open, «create a new project…» makes it beside and the conversation moves to it
   if (c.available() && wantsNewProject(q)) {
     const r = await newProjectBeside(q);
     if (r.kind === "opened") {
-      await agentChat().send(q, images, { echoed: true, text: besideContext(q, r.made, r.previous) });
+      await agentChat().send(q, allImages(images), { echoed: true, text: besideContext(r.request, r.made, r.previous, startedAs(r.request, r.made.dir, r.size)) });
       return;
     }
     if (r.kind !== "question") return; // failed, busy or Co-Devs still working (the card says why)
@@ -935,10 +971,11 @@ const chat = async (q: string, images?: AgentImage[]): Promise<void> => {
       chatCard("co-dev", engineReasonHtml(reasonT, "folder", { ...reasonParams(), command: q.trim().split(/\s/)[0] }));
       return;
     }
+    moreImages.length = 0;
     const r = await autoProject.prepare(q, { showUser: true });
     if (r.kind === "opened") {
       aside.take(q); // already in the history
-      await agentChat().send(q, images, { echoed: true, text: continuation(q, r.made, r.history) });
+      await agentChat().send(q, allImages(images), { echoed: true, text: continuation(r.request, r.made, r.history, startedAs(r.request, r.made.dir, r.size)) });
       return;
     }
     if (r.kind === "question") {
@@ -968,17 +1005,22 @@ const chat = async (q: string, images?: AgentImage[]): Promise<void> => {
  *  tirava-lhes o chão): o cartão diz quantos e nada se cria. */
 const newProjectBeside = async (
   q: string,
-): Promise<{ kind: "opened"; made: CreatedProject; previous: string } | { kind: "question" | "failed" | "busy" | "working" }> => {
+): Promise<
+  | { kind: "opened"; made: CreatedProject; previous: string; size: ChosenSize | null; request: string }
+  | { kind: "question" | "failed" | "busy" | "working" | "left" }
+> => {
   const previous = bridge.diskRoot() ?? "";
-  const working = codevSessions.slots().filter((s) => s.running).length;
+  const atWork = (): number => codevSessions.slots().filter((s) => s.running).length;
+  const working = atWork();
   if (working) {
     userBubble(q);
     chatCard("co-dev", `<div class="cdv-auto-project">${autoProjectT("busyBeside", { n: working, previous: esc(previous) })}</div>`);
     return { kind: "working" };
   }
   await bridge.flushSave().catch(() => undefined); // what the editor shows is on disk before the folder changes
-  const r = await autoProject.prepare(q, { showUser: true, beside: previous });
-  return r.kind === "opened" ? { kind: "opened", made: r.made, previous } : { kind: r.kind };
+  moreImages.length = 0;
+  const r = await autoProject.prepare(q, { showUser: true, beside: previous, blocked: () => atWork() > 0 });
+  return r.kind === "opened" ? { kind: "opened", made: r.made, previous, size: r.size, request: r.request } : { kind: r.kind };
 };
 
 /* ADR-0017 D3: nunca em silêncio — a razão por que o Co-Dev responde sem ferramentas, uma vez por conversa, com a acção
@@ -1073,6 +1115,8 @@ export const codevEngine = {
   autoPrepare: (q: string) => autoProject.prepare(q, { showUser: true }),
   /** ADR-0017 D4: the first half of «a new project» with a folder open (make it beside, open it) — for the self-test. */
   besidePrepare: (q: string) => newProjectBeside(q),
+  /** ADR-0024 N3: «Small» / «Product» in the card of a new project. */
+  projectSize: (size: string): void => void (size === "small" || size === "product" ? projectSize(size) : undefined),
   /** D3: a `/comando` que precisa do agente e não o tem: o que faz e porque não corre aqui, com a acção. */
   whyNot: (command: string): string => {
     const r = reasonFor(agentChat().missing() ?? "browser", accountEngine());

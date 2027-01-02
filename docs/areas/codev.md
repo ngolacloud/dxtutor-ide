@@ -545,6 +545,18 @@ a primeira que existe de `~/Projects`, `~/projects`, `~/Code`, `~/code`, `~/work
   (a pessoa aprova) e constrói no mesmo turno. **GOTCHA:** sem isto, a porta guiada (E4) parava o 1.º turno a perguntar
   o que o pedido já dizia, e o projecto ficava só com o `Cargo.toml` (medido ao vivo a 2026-12-20). A porta não mudou.
 
+- **A triagem do pedido** (ADR-0024 N3): o `codev_project_intent` diz também o tamanho (`small`, `product`, `unsure`) e o motivo,
+  na mesma chamada ao modelo leve; sem modelo, ou com um tamanho que não se lê, decide a regra (`codev_project/triage.rs`:
+  termos pt e en, com «sem …»/«without …» a negá-los). Só escolhe por onde se começa: nenhuma porta muda.
+  - **Pequeno:** o `FIRST_REQUIREMENT` de sempre. **Produto:** o pedido vai como `/spec <pedido>` (o backend expande-o), com
+    `PRODUCT_FIRST`. **Em dúvida:** o cartão pergunta antes de a pasta nascer; o que a pessoa escreve entretanto junta-se ao
+    pedido e ao brief (`autoProject.add`). Uma conversa nova larga a pergunta (`alive()`), senão o caso de uso ficava ocupado.
+  - **Mudar** (`project-size` no cartão): cancela o turno em curso, espera que pare e manda o pedido inteiro outra vez na mesma
+    conversa (`resized`). Não se usa a mensagem a meio do turno: o `/spec` só se expande no início de um, e os agentes da
+    conta não a têm.
+  - **Limites:** um `/comando` não se tria; o tamanho não fica gravado (é da N4, que lê a fase dos ficheiros).
+  - Testes: `cargo test -p dxtutor-ide --lib codev_project`, `codev.auto-project.test.ts`, `codev.engine-reason.test.ts` e o
+    passo `codevTriage`.
 - **O brief do projecto** (ADR-0024 N2, `crates/tutor-brief`): o `codev_project_create` recebe o pedido e escreve
   `docs/spec/brief.md` (Pedido, Respostas, Suposições, Decisões), na língua da interface e lido nas duas, com os segredos
   mascarados (`codev_project::write_brief`), no primeiro commit. O pedido vai em citação (`> `): nenhuma linha dele é lida

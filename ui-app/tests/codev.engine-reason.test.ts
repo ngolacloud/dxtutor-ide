@@ -131,7 +131,7 @@ describe("engine reason: na app, no browser", () => {
     const { agentGateway } = await import("../src/features/codev/infrastructure/agent-gateway");
     const { autoProjectGateway } = await import("../src/features/codev/infrastructure/auto-project");
     const missing = vi.spyOn(agentGateway, "missing").mockReturnValue("folder");
-    const intent = vi.spyOn(autoProjectGateway, "intent").mockResolvedValue({ project: true, name: "p", source: "guess" });
+    const intent = vi.spyOn(autoProjectGateway, "intent").mockResolvedValue({ project: true, name: "p", source: "guess", size: "unsure", reason: "" });
     const create = vi.spyOn(autoProjectGateway, "create").mockRejectedValue(new Error("nada se cria no teste"));
     try {
       const { handlePrompt } = await import("../src/features/codev");
@@ -148,6 +148,56 @@ describe("engine reason: na app, no browser", () => {
       expect(create).toHaveBeenCalledTimes(1);
     } finally {
       missing.mockRestore(); intent.mockRestore(); create.mockRestore();
+    }
+  });
+
+  it("o cartão muda um projecto pequeno para produto: o turno pára e o pedido inteiro recomeça pelo /spec (ADR-0024 N3)", async () => {
+    const { agentGateway } = await import("../src/features/codev/infrastructure/agent-gateway");
+    const { autoProjectGateway } = await import("../src/features/codev/infrastructure/auto-project");
+    const bridge = await import("../src/features/codev/infrastructure/legacy-bridge");
+    const { codevEngine } = await import("../src/features/codev/index");
+    let root: string | null = null;
+    const hear: Array<Parameters<typeof agentGateway.subscribe>[0]> = [];
+    const sent: string[] = [];
+    const end = (): void => hear.forEach((h) => h.event("s1", { kind: "done", outcome: { type: "cancelled" } }));
+    const spies = [
+      vi.spyOn(bridge, "diskRoot").mockImplementation(() => root),
+      vi.spyOn(agentGateway, "missing").mockImplementation(() => (root ? null : "folder")),
+      vi.spyOn(agentGateway, "available").mockImplementation(() => !!root),
+      vi.spyOn(agentGateway, "start").mockResolvedValue("s1"),
+      vi.spyOn(agentGateway, "subscribe").mockImplementation(async (h) => (hear.push(h), () => undefined)),
+      vi.spyOn(agentGateway, "send").mockImplementation(async (_s, text) => void sent.push(text)),
+      vi.spyOn(agentGateway, "cancel").mockImplementation(async () => end()),
+      vi.spyOn(autoProjectGateway, "intent").mockResolvedValue({ project: true, name: "loja", source: "model", size: "small", reason: "uma só coisa" }),
+      vi.spyOn(autoProjectGateway, "create").mockResolvedValue({ dir: "/h/loja", name: "loja", files: 0, git: "committed" }),
+      vi.spyOn(autoProjectGateway, "open").mockImplementation(async (d) => ((root = d), true)),
+    ];
+    try {
+      const q = "uma loja\ncom contas";
+      void codevEngine.chat(q);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toContain("build it in this same turn");
+      const card = document.querySelector("#ag-msgs .cdv-triage")!;
+      expect(card.textContent).toContain("uma só coisa");
+      card.querySelector<HTMLElement>('[data-action="project-size"][data-on="product"]')!.click();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(agentGateway.cancel).toHaveBeenCalledWith("s1");
+      expect(sent).toHaveLength(2);
+      expect(sent[1].startsWith(`/spec ${q}\n\n[IDE context]`)).toBe(true);
+      expect(agentGateway.start).toHaveBeenCalledTimes(1); // the same conversation
+      const now = document.querySelector("#ag-msgs .cdv-triage")!;
+      expect(now.querySelector('[data-on="small"]')).not.toBeNull();
+      expect(now.querySelector('[data-on="product"]')).toBeNull();
+      end();
+      await vi.advanceTimersByTimeAsync(500);
+      // another folder open: the card changes nothing
+      root = "/h/outra";
+      now.querySelector<HTMLElement>('[data-on="small"]')!.click();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(sent).toHaveLength(2);
+    } finally {
+      spies.forEach((x) => x.mockRestore());
     }
   });
 

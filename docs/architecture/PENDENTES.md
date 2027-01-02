@@ -22,7 +22,6 @@ as W são do [0022](ADR-0022-workflow-visual-de-agentes.md), o workflow que os a
 | W13 | As cinco barreiras à vista, por issue | o painel da issue não as mostra em sequência |
 | W5 | Os padrões de arquitectura escolhidos no plano | o `architecture.toml` só se escreve à mão |
 | W6b | O integrador que resolve conflitos (depois da W2 e da W6a) | um conflito só dá os ficheiros |
-| N3 | A triagem do pedido: pequeno ou produto (depois da N2) | o `Intent` do `codev_project.rs` não tem o tamanho |
 | N4 | As fases ligadas (depois da N3) | nenhuma fase propõe a seguinte num botão |
 | N5 | O arranque do projecto (depois da N4) | uma issue começa sem verificações nem commit |
 

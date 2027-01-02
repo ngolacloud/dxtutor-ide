@@ -79,7 +79,8 @@ impl Script {
 }
 
 /// What the app sends today for a request with no folder open (`continuation` in the UI's `auto-project.ts`; a test
-/// keeps the two equal).
+/// keeps the two equal). It is the message of a small project for the three of them: the eval has one conversation, and a product
+/// (ADR-0024 N3) ends its first turn with the specification. The phases come to the eval with the N6.
 pub fn first_message(prompt: &str, dir: &str) -> String {
     format!(
         "{prompt}\n\n[IDE context] The conversation started with no folder open. The IDE created the project folder \
@@ -475,7 +476,7 @@ mod tests {
                 .filter(|c| !c.is_whitespace() && !"\"'`+\\".contains(*c))
                 .collect()
         };
-        let ts = plain(ts).replace("${files}${FIRST_REQUIREMENT}${before}", "");
+        let ts = plain(ts).replace("${files}${firstStep(size)}${before}", "");
         let ours = plain(&first_message("${q}\\n\\n", "${made.dir}"));
         let first = plain(FIRST_REQUIREMENT);
         assert!(ts.contains(&first), "FIRST_REQUIREMENT changed in the UI");
