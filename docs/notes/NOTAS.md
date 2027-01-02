@@ -769,22 +769,25 @@ Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, u
 2. O teu pedido fica em `docs/spec/brief.md`, dentro do projecto e no git, com os segredos mascarados. O Co-Dev escreve lá o que supõe (Suposições) e o que se decidiu (Decisões); o Pedido e as Respostas só tu os mudas.
 3. O cartão diz por onde o projecto começa e porquê. Pequeno: um requisito, construído já. Produto: primeiro a especificação, depois o «/backlog», depois o código. Na dúvida, pergunta-te antes de criar a pasta; o que escreveres entretanto junta-se ao pedido.
 4. Para mudar, carrega em «É um produto» ou «É pequeno» no cartão: o turno em curso pára e o pedido inteiro recomeça pelo outro caminho. O que já foi escrito fica.
-5. Na primeira vez, o diálogo do sistema pergunta se o Co-Dev pode criar projectos na pasta dos projectos (por omissão ~/Projects): só essa pasta fica autorizada.
-6. Para outra pasta dos projectos: Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…».
-7. Se o cartão disser que o Co-Dev responde sem ferramentas, carrega no botão dele: escolher um modelo com ferramentas, ligar o agente, ou abrir uma pasta.
-8. O «/project» sem backlog diz que primeiro é o «/backlog»: «Escrever /backlog» põe-no no compositor para acrescentares o contexto.
-9. Com uma pasta aberta, pede «cria um projecto novo para…»: o Co-Dev cria-o vazio na pasta dos projectos, abre-o e continua lá. A conversa anterior fica com a pasta anterior (reabre-a e usa «/retomar»).
+5. Num produto, no fim de cada fase um cartão diz onde o projecto está e propõe a seguinte: especificação, backlog, Project. Carrega no botão para a começar numa conversa própria; nenhuma começa sozinha. Se fechares a app e voltares, o cartão aparece na mesma fase.
+6. O que respondes às perguntas do Co-Dev nessas fases fica guardado no brief, com a data, e a fase seguinte já o sabe.
+7. Na primeira vez, o diálogo do sistema pergunta se o Co-Dev pode criar projectos na pasta dos projectos (por omissão ~/Projects): só essa pasta fica autorizada.
+8. Para outra pasta dos projectos: Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…».
+9. Se o cartão disser que o Co-Dev responde sem ferramentas, carrega no botão dele: escolher um modelo com ferramentas, ligar o agente, ou abrir uma pasta.
+10. O «/project» sem backlog diz que primeiro é o «/backlog»: «Escrever /backlog» põe-no no compositor para acrescentares o contexto.
+11. Com uma pasta aberta, pede «cria um projecto novo para…»: o Co-Dev cria-o vazio na pasta dos projectos, abre-o e continua lá. A conversa anterior fica com a pasta anterior (reabre-a e usa «/retomar»).
 
 **Fluxo (por dentro)**
 
 1. `agentGateway.missing()` diz o que falta ao agente v2 (`browser`, `legacy`, `provider`, `folder`); o caso de uso junta `tools` quando o modelo não tem tool calling nativo (`domain/engine-reason.ts`).
 2. Só a falta de pasta se resolve sozinha: `codev_project_intent` (o modelo leve, ou a regra) decide se é um projecto e o nome, `codev_project_create` cria a pasta auditada (S5: `Purpose::ProjectsHome`) e o `DXR.open` abre-a; o agente recebe o pedido com o contexto do IDE (`domain/auto-project.ts`).
-3. O tamanho vem na mesma chamada que dá o nome à pasta (`Intent.size` e `reason`); sem modelo, ou sem resposta dele, decide a regra (`codev_project/triage.rs`). Um produto vai ao agente como «/spec <pedido>»; um «/comando» nunca se tria. Mudar cancela o turno e manda o pedido outra vez na mesma conversa (`resized`).
-4. O `codev_project_create` recebe o pedido e escreve o brief (`tutor-brief`, ADR-0024 N2); o prompt de cada issue leva um resumo dele, até 2 KB, igual em todos os motores, e o `spec.check` mostra uma suposição sobre um requisito que já existe.
-5. As outras razões dizem-se uma vez por conversa (`makeNoticeOnce`; a nova conversa volta a dizer), antes da resposta do chat antigo; os «/comando» dizem que correm no agente e porquê (`whyNot`).
-6. O «/project», o «/debug», o «/reverse», o «/compact» e o «/mcp» nunca criam uma pasta (`mayCreateFolder`): trabalham sobre o que já está aberto e, sem pasta, o cartão manda abri-la.
-7. O «/project» confere `.dxtutor/backlog.json` na página e no disco (`read_text_file`) antes de abrir a sessão: sem ele, não gasta um turno do modelo.
-8. Com uma pasta aberta, só a frase explícita de um projecto novo (`wantsNewProject`: «projecto novo», «nova app», «do zero», «new project», «from scratch») cria outro, vazio, ao lado (`prepare(…, {beside})`): nada da pasta aberta nem da conversa vai com ele. Com Co-Devs a trabalhar, nada se cria. A sessão do agente guarda a pasta em que nasceu: outra pasta aberta é outra sessão, lá.
+3. A fase lê-se dos ficheiros e do Project (`codev_project_phase`, a regra pura em `tutor_board::project::phase`), nunca da conversa. O botão confirma-a outra vez e manda «/spec», «/backlog» ou «/project» numa conversa própria, que recebe o brief (`codev_project::phases::note`). As respostas da pessoa vão para o brief pelo `codev_project_answers`, com os segredos mascarados.
+4. O tamanho vem na mesma chamada que dá o nome à pasta (`Intent.size` e `reason`); sem modelo, ou sem resposta dele, decide a regra (`codev_project/triage.rs`). Um produto vai ao agente como «/spec <pedido>»; um «/comando» nunca se tria. Mudar cancela o turno e manda o pedido outra vez na mesma conversa (`resized`).
+5. O `codev_project_create` recebe o pedido e escreve o brief (`tutor-brief`, ADR-0024 N2); o prompt de cada issue leva um resumo dele, até 2 KB, igual em todos os motores, e o `spec.check` mostra uma suposição sobre um requisito que já existe.
+6. As outras razões dizem-se uma vez por conversa (`makeNoticeOnce`; a nova conversa volta a dizer), antes da resposta do chat antigo; os «/comando» dizem que correm no agente e porquê (`whyNot`).
+7. O «/project», o «/debug», o «/reverse», o «/compact» e o «/mcp» nunca criam uma pasta (`mayCreateFolder`): trabalham sobre o que já está aberto e, sem pasta, o cartão manda abri-la.
+8. O «/project» confere `.dxtutor/backlog.json` na página e no disco (`read_text_file`) antes de abrir a sessão: sem ele, não gasta um turno do modelo.
+9. Com uma pasta aberta, só a frase explícita de um projecto novo (`wantsNewProject`: «projecto novo», «nova app», «do zero», «new project», «from scratch») cria outro, vazio, ao lado (`prepare(…, {beside})`): nada da pasta aberta nem da conversa vai com ele. Com Co-Devs a trabalhar, nada se cria. A sessão do agente guarda a pasta em que nasceu: outra pasta aberta é outra sessão, lá.
 
 **Dicas**
 
@@ -795,8 +798,9 @@ Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, u
 - No browser não há disco: o Co-Dev responde e propõe ficheiros, sem os escrever nem correr nada.
 - A pasta dos projectos nunca é a tua pasta pessoal inteira, e uma pasta com ficheiros nunca é usada para um projecto novo (fica «-2», «-3»…).
 - A escolha do tamanho vive no cartão: depois de fechar a app, começa a especificação com «/spec».
+- Uma pergunta feita antes de fechar a app e respondida depois não fica guardada no brief, nem uma que um agente da tua conta faça por palavras, sem cartão.
 
-<sub>Cobre: `codev:auto-project`, `codev:new-project-beside`, `codev:engine-fix`, `codev:engine-prefill`, `codev:engine-home-pick`, `codev:engine-home-reset`, `codev:project-size`</sub>
+<sub>Cobre: `codev:auto-project`, `codev:new-project-beside`, `codev:engine-fix`, `codev:engine-prefill`, `codev:engine-home-pick`, `codev:engine-home-reset`, `codev:project-size`, `codev:project-phase`</sub>
 
 ### O Co-Dev num agente da tua conta (experimental)
 

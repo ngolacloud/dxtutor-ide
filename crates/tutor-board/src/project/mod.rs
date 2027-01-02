@@ -36,6 +36,7 @@ pub mod legacy;
 
 pub mod methods;
 pub mod next;
+pub mod phase;
 pub mod plan;
 pub mod portable;
 pub mod pricing;

@@ -4599,6 +4599,56 @@ s=HTTPServer(("127.0.0.1",0),H); open(sys.argv[1]+"/port","w").write(str(s.serve
       throw new Error("codevTriage: " + JSON.stringify(out));
     return out;
   });
+  /* ADR-0024 N4: the phase of a project, from its files: the button the card offers, the same after another folder was
+     open (the page keeps nothing of it), the next one when the specification is written, and the person's answer in the
+     brief with the secret masked. No agent turn runs. */
+  await step("codevPhases", async () => {
+    const { codevEngine } = await import("../../features/codev/index");
+    const { agentStore } = await import("../../app/store");
+    const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+    const tmp = (await sh("sh", ["-c", "cd \"$(mktemp -d)\" && pwd -P"], { cwd: R.info.home })).stdout.trim();
+    const other = tmp + "/outra";
+    await sh("mkdir", ["-p", other]);
+    const prev = { root: R.root, provider: agentStore.provider };
+    agentStore.provider = "ollama";
+    const button = async (): Promise<string | null> => {
+      for (let i = 0; i < 50; i++) {
+        const b = document.querySelector<HTMLElement>("#ag-msgs .cdv-phase [data-action=project-phase]");
+        if (b) return b.dataset.on ?? "";
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      return null;
+    };
+    const go = async (dir: string): Promise<void> => {
+      document.querySelectorAll(".cdv-phase").forEach((e) => e.remove());
+      if (!(await R.open!(dir))) throw new Error("codevPhases: could not open " + dir);
+    };
+    let out: Record<string, unknown>;
+    try {
+      const made = await inv("codev_project_create", { home: tmp + "/Projects", name: "selftest-phases", files: [], request: "uma loja com contas" }) as { dir: string };
+      await go(made.dir);
+      const first = await button();
+      await go(other);
+      const elsewhere = await inv("codev_project_phase", { root: other });
+      await go(made.dir);
+      const again = await button();
+      await sh("sh", ["-c", "printf 'SHOP_TOKEN=s3lftest-v4lue-998877\\n' > .env"], { cwd: made.dir });
+      await codevEngine.keepAnswers([{ question: "Que moeda?", answer: "Kwanza, token s3lftest-v4lue-998877" }]);
+      const brief = (await sh("cat", [made.dir + "/docs/spec/brief.md"])).stdout;
+      const rf = (n: number): string => `## RF-${n} — Registar ${n}\n\nPrioridade: Must\nEstado: proposto\nCritérios:\n- Dado um artigo, Quando o registo, Então aparece na lista\n\n`;
+      await sh("sh", ["-c", 'printf "%s" "$1" > docs/spec/requirements.md', "sh", "# Requisitos\n\n" + rf(1) + rf(2)], { cwd: made.dir });
+      await go(made.dir);
+      const next = await button();
+      out = { first, elsewhere, again, next, kept: brief.includes("· Que moeda?\n  > Kwanza"), leaked: brief.includes("s3lftest"), card: (document.querySelector("#ag-msgs .cdv-phase .bd")?.textContent ?? "").slice(0, 200) };
+    } finally {
+      agentStore.provider = prev.provider;
+      document.querySelectorAll(".cdv-phase").forEach((e) => e.remove());
+      if (prev.root) await R.open!(prev.root);
+    }
+    if (JSON.stringify([out.first, out.elsewhere, out.again, out.next, out.kept, out.leaked]) !== JSON.stringify(["spec", null, "spec", "backlog", true, false]))
+      throw new Error("codevPhases: " + JSON.stringify(out));
+    return out;
+  });
   /* New Project (2026-12-02): cada fase chega à UI enquanto o backend cria (`scaffold://progress`), na app real — um
      nginx (sem dependências) numa pasta temporária. É o último passo: no fim o projecto novo abre-se como workspace. */
   await step("newproject", async () => {

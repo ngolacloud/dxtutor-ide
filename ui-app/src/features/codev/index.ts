@@ -50,7 +50,7 @@ import { elicitGateway } from "./infrastructure/elicit-gateway";
 import { makeElicit } from "./application/elicit";
 import { isAcpSession } from "./domain/acp-engine";
 import type { ElicitForm } from "./domain/elicit";
-import { answerContent, formQuestions } from "./domain/question";
+import { answerContent, answerPairs, formQuestions, type AnsweredQuestion } from "./domain/question";
 import { showElicitForm } from "./ui/elicit-view";
 import { ELICIT_MESSAGES } from "./ui/elicit-messages";
 import { HUNK_BAR_MESSAGES } from "./ui/hunk-bar-messages";
@@ -111,6 +111,9 @@ import { esc } from "../../core";
 import { BACKLOG_DRAFT, makeNoticeOnce, parseEngineReason, reasonFor } from "./domain/engine-reason";
 import { engineForRole, parsePlanChoice, PLAN_MODEL, reviewerAgent, roleOf } from "./domain/role-engines";
 import { backlogCommand } from "./domain/backlog";
+import { makePhases } from "./application/phases";
+import { CODEV_PHASE_MESSAGES } from "./ui/phase-messages";
+import { clearPhase, phaseCommand, showPhase } from "./ui/phase-view";
 import { CODEV_ENGINE_REASON_MESSAGES } from "./ui/engine-reason-messages";
 import { engineReasonHtml, projectNeedsBacklogHtml, projectsHomeHtml } from "./ui/engine-reason-view";
 
@@ -805,6 +808,7 @@ export const codevSessions = makeCodevSessions({
         },
       },
       agentMap: agentMapStore.sink,
+      phases: { answered: keepAnswers, started: () => { if (ctx.selected()) phases.started(); }, ended: () => phases.refresh() },
     });
     return { chat, view };
   },
@@ -819,6 +823,30 @@ export const codevSessions = makeCodevSessions({
   confirm: (m) => bridge.confirm(m),
   notify: (m) => bridge.toast(m),
 });
+/* ADR-0024 N4: a fase do projecto e a proposta da seguinte; as respostas da pessoa ficam no brief dele */
+const phaseT = translator(CODEV_PHASE_MESSAGES);
+async function keepAnswers(said: AnsweredQuestion[]): Promise<void> {
+  const root = bridge.diskRoot();
+  if (!root || !said.length) return;
+  try {
+    await bridge.flushSave(); // the brief open in the editor is saved first, never over the answer
+    if (await autoProjectGateway.answers(root, said)) await bridge.reloadDisk();
+  } catch (e) {
+    bridge.toast(phaseT("notKept", { error: String((e as Error)?.message ?? e) }));
+  }
+}
+const phases = makePhases({
+  root: () => bridge.diskRoot(),
+  read: (root) => autoProjectGateway.phase(root),
+  quiet: () => !agentChat().available() || autoProject.busy() || codevSessions.slots().some((s) => s.selected && s.running),
+  show: (s) => showPhase(phaseT, s),
+  clear: clearPhase,
+  start: (phase) => void codevSessions.phase(phaseCommand(phaseT, phase)),
+  moved: () => bridge.toast(phaseT("moved")),
+  later: (f) => void setTimeout(f, 300),
+});
+if (bridge.isDesktop()) document.addEventListener("dx:workspace", () => phases.refresh());
+
 /** A conversa à vista. */
 const agentChat = (): ReturnType<typeof makeAgentChat> => codevSessions.current();
 sessionOf = () => codevSessions.sessionId();
@@ -918,7 +946,7 @@ const projectSize = async (size: ChosenSize): Promise<void> => {
   } finally {
     resizing = false;
   }
-  await agentChat().send(autoProjectT(size === "product" ? "changedProduct" : "changedSmall"), undefined, { text: resized(at.request, size) });
+  await agentChat().send(autoProjectT(size === "product" ? "changedProduct" : "changedSmall"), undefined, { text: resized(at.request, size), own: true });
 };
 /** Só falta a pasta: o resto (desktop, fornecedor com agente, o agente v2 ligado) está lá. */
 const onlyFolderMissing = (): boolean => codevGateway.missing?.() === "folder";
@@ -1077,6 +1105,7 @@ export const codevEngine = {
     aside.reset();
     notice.reset();
     codevSessions.resetCurrent();
+    phases.refresh(); // «New conversation» empties the chat: the proposal comes back
   },
   /** `/retomar`: lista e retoma uma conversa anterior do agente v2 (se disponível). */
   agentResume: (): Promise<void> | null => (agentChat().available() ? agentChat().resumeMenu() : null),
@@ -1117,6 +1146,10 @@ export const codevEngine = {
   besidePrepare: (q: string) => newProjectBeside(q),
   /** ADR-0024 N3: «Small» / «Product» in the card of a new project. */
   projectSize: (size: string): void => void (size === "small" || size === "product" ? projectSize(size) : undefined),
+  /** ADR-0024 N4: the button that starts the next phase of the project. */
+  projectPhase: (phase: string): Promise<void> => phases.start(phase),
+  /** ADR-0024 N4: what the person answered goes to the project's brief — the self-test proves it with no model turn. */
+  keepAnswers,
   /** D3: a `/comando` que precisa do agente e não o tem: o que faz e porque não corre aqui, com a acção. */
   whyNot: (command: string): string => {
     const r = reasonFor(agentChat().missing() ?? "browser", accountEngine());
@@ -1176,7 +1209,11 @@ subscribeBacklogProposals((p) => {
 bindBacklogActions({
   openFile: (rel) => void bridge.reloadDisk().then(() => bridge.openPath(bridge.root() + rel)),
   prefill: (text) => composerAsk(text, [], false),
-  create: async (o) => (services.project ? services.project.createFromBacklog(o) : null),
+  create: async (o) => {
+    const made = services.project ? await services.project.createFromBacklog(o) : null;
+    phases.refresh();
+    return made;
+  },
   openProject: () => services.project?.openProject("backlog"),
   workOn: (key) => void services.project?.workOn(key),
 });
@@ -1197,6 +1234,7 @@ function askInConversation(f: ElicitForm): boolean {
   return codevSessions.askForm(f.session, { who: f.server, ...asked }, async (a) => {
     try {
       await elicitGateway.reply(bridge.root(), f, a ? "accept" : "decline", a ? answerContent(asked.questions, a) : undefined);
+      if (a) void keepAnswers(answerPairs(asked.questions, a));
       return null;
     } catch (e) {
       return elicitT("failed", { error: String((e as Error)?.message ?? e) });

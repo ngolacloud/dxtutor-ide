@@ -498,6 +498,7 @@ const ACTIONS: ActionTable = {
   /* ADR-0017 D3: the reason the Co-Dev answers without tools, and what solves it; /backlog first; the projects folder */
   "engine-fix": { on: "click", run: (e) => codevEngine.fixEngine(e.on, pickModel) },
   "project-size": { on: "click", run: (e) => codevEngine.projectSize(e.on) },
+  "project-phase": { on: "click", run: (e) => void codevEngine.projectPhase(e.on) },
   "engine-prefill": { on: "click", run: (e) => codevEngine.prefill(e.on) },
   "engine-home-pick": { on: "click", run: () => codevEngine.pickProjectsHome() },
   "engine-home-reset": { on: "click", run: () => codevEngine.resetProjectsHome() },

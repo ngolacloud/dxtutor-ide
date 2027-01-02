@@ -201,6 +201,60 @@ describe("engine reason: na app, no browser", () => {
     }
   });
 
+  it("a fase seguinte: o botão começa-a numa conversa própria, e a resposta à pergunta do agente fica no brief (ADR-0024 N4)", async () => {
+    const { agentGateway } = await import("../src/features/codev/infrastructure/agent-gateway");
+    const { autoProjectGateway } = await import("../src/features/codev/infrastructure/auto-project");
+    const bridge = await import("../src/features/codev/infrastructure/legacy-bridge");
+    const { codevEngine, codevSessions } = await import("../src/features/codev/index");
+    const hear: Array<Parameters<typeof agentGateway.subscribe>[0]> = [];
+    const sent: Array<[string, string]> = [];
+    let phase: "spec" | "backlog" = "spec", n = 0;
+    const order: string[] = [];
+    const say = (s: string, e: Parameters<(typeof hear)[0]["event"]>[1]): void => hear.forEach((h) => h.event(s, e));
+    const spies = [
+      vi.spyOn(bridge, "diskRoot").mockReturnValue("/h/loja"),
+      vi.spyOn(agentGateway, "missing").mockReturnValue(null),
+      vi.spyOn(agentGateway, "available").mockReturnValue(true),
+      vi.spyOn(agentGateway, "start").mockImplementation(async () => `p${++n}`),
+      vi.spyOn(agentGateway, "close").mockResolvedValue(undefined),
+      vi.spyOn(agentGateway, "subscribe").mockImplementation(async (h) => (hear.push(h), () => undefined)),
+      vi.spyOn(agentGateway, "send").mockImplementation(async (s, text) => (order.push("send"), void sent.push([s, text]))),
+      vi.spyOn(autoProjectGateway, "phase").mockImplementation(async () => ({ phase, requirements: 2, errors: 0, gaps: 1, issues: 0 })),
+      vi.spyOn(autoProjectGateway, "answers").mockImplementation(async () => (order.push("answers"), 1)),
+    ];
+    const button = (): HTMLElement | null => document.querySelector('#ag-msgs [data-action="project-phase"]');
+    try {
+      codevEngine.agentReset();
+      void codevEngine.chat("/spec uma loja");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(button()).toBeNull(); // a turn is running
+      say("p1", { kind: "question", text: "Que moeda?" } as Parameters<typeof say>[1]);
+      say("p1", { kind: "done", outcome: { type: "done", truncated: false } });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(button()!.dataset.on).toBe("spec");
+      order.length = 0;
+      void codevEngine.chat("Kwanza");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(autoProjectGateway.answers).toHaveBeenCalledWith("/h/loja", [{ question: "Que moeda?", answer: "Kwanza" }]);
+      expect(order).toEqual(["answers", "send"]);
+      phase = "backlog";
+      say("p1", { kind: "done", outcome: { type: "done", truncated: false } });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(document.querySelectorAll(".cdv-phase")).toHaveLength(1);
+      button()!.click();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sent.slice(-1)[0][0]).toBe("p2"); // a conversation of its own
+      expect(sent.slice(-1)[0][1]).toMatch(/^\/backlog /);
+      expect(codevSessions.slots().map((s) => s.session)).toEqual(["p1", "p2"]); // and the other one stays
+      expect(document.querySelector(".cdv-phase")).toBeNull();
+      expect(autoProjectGateway.answers).toHaveBeenCalledTimes(1); // no message after that answered a question
+      say("p2", { kind: "done", outcome: { type: "done", truncated: false } });
+      await vi.advanceTimersByTimeAsync(1000);
+    } finally {
+      spies.forEach((x) => x.mockRestore());
+    }
+  });
+
   it("the commands with two names reach the same place with either one", async () => {
     const all = ["/plan pages", "/plano páginas", "/revert", "/reverter", "/resume", "/retomar", "/commands", "/comandos"];
     const { handlePrompt } = await import("../src/features/codev");

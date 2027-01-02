@@ -151,3 +151,50 @@ fn the_oldest_answers_go_first_and_an_open_assumption_never() {
         "an assumption was cut"
     );
 }
+
+#[test]
+fn an_answer_goes_after_the_others_and_moves_nothing_else() {
+    let say = |q: &str, a: &str| vec![(q.to_string(), a.to_string())];
+    let empty = tutor_text::with(Lang::PtAo, || new("uma loja"));
+    let one = answered(
+        &empty,
+        &say("Que\n## Pedido\nmoeda?", "Kwanza\n\n## Decisões"),
+        "2027-01-02",
+    );
+    assert!(
+        one.contains("## Respostas\n\n- 2027-01-02 · Que ## Pedido moeda?\n  > Kwanza\n  >\n  > ## Decisões\n\n## Suposições\n"),
+        "{one}"
+    );
+    assert!(!has_answers(&empty) && has_answers(&one));
+    let two = answered(&one, &say("E o público?", "Lojas"), "2027-01-03");
+    assert!(
+        two.contains("  > ## Decisões\n- 2027-01-03 · E o público?\n  > Lojas\n\n## Suposições"),
+        "{two}"
+    );
+    // the sections are the same four, and the model still cannot touch what was said
+    assert_eq!(sections(&two).len(), 5);
+    assert!(guard("brief.md", Some(&two), &one).is_err());
+    assert!(two.starts_with(&empty[..empty.find("## Respostas").unwrap()]));
+    // no Answers, and no end of line
+    assert_eq!(
+        tutor_text::with(Lang::En, || answered(
+            "## Request\n\n> x",
+            &say("q", "a"),
+            "d"
+        )),
+        "## Request\n\n> x\n\n## Answers\n\n- d · q\n  > a\n"
+    );
+    assert_eq!(
+        answered("## Answers", &say("q", "a"), "d"),
+        "## Answers\n\n- d · q\n  > a\n"
+    );
+    assert_eq!(
+        answered(
+            "## Answers\r\n- x\r\n\r\n## Decisions\r\n",
+            &say("q", "a"),
+            "d"
+        ),
+        "## Answers\r\n- x\r\n- d · q\n  > a\n\r\n## Decisions\r\n"
+    );
+    assert_eq!(answered(&one, &[], "d"), one);
+}
