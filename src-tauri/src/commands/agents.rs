@@ -270,6 +270,11 @@ pub async fn agents_acp_start(
     )
     .await?;
     blocking(move || {
+        // ADR-0024 N5: no agent starts an issue the project's start holds
+        if let (Some(k), Ok(db)) = (issue.as_deref(), crate::board::db_path(&app)) {
+            let at = crate::place::Place::of(root.trim(), project.as_deref())?;
+            crate::codev_project::kickoff::allow(&db, &at.board, k.trim())?;
+        }
         let (_, _, shown) = crate::acp_host::command_line(&agent, &agents::search_path())?;
         if shown != command.trim() {
             return Err(crate::agents::text::command_changed(&shown));

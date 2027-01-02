@@ -187,6 +187,8 @@ export interface Project {
   checks: Check[];
   /** E4: the guided gate — Co-Dev changes production code only for an issue or a requirement (on by default). */
   guided: boolean;
+  /** ADR-0024 N5: the project's start is not over: only the skeleton's issue starts, and why not the others. */
+  start?: { skeleton: string | null; why: string };
   issues: Issue[];
   sprints: Sprint[];
   releases: Release[];
@@ -391,6 +393,7 @@ export function parseProject(v: unknown): Project | null {
       .map((c) => ({ name: str(c.name), command: str(c.command) }))
       .filter((c) => c.name && c.command),
     guided: v.guided !== false,
+    ...(isObj(v.start) ? { start: { skeleton: typeof v.start.skeleton === "string" ? v.start.skeleton : null, why: String(v.start.why ?? "") } } : {}),
     issues: arr(v.issues).filter(isObj).map(parseIssue).filter((i) => i.key),
     sprints: arr(v.sprints)
       .filter(isObj)

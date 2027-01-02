@@ -631,6 +631,18 @@ const MIGRATIONS: &[&str] = &[
     // exist get theirs in Rust, right after ([`UID_VERSION`]); the audit rows of before keep none.
     "ALTER TABLE issues ADD COLUMN uid TEXT NOT NULL DEFAULT '';
     ALTER TABLE audit ADD COLUMN issue_uid TEXT;",
+    // 32 — ADR-0024 N5: the start of a project born from a request (`project::kickoff`): the decision accepted as its
+    // stack, the skeleton's issue, what was missing at the last reading, the last run of the checks (JSON) and when it
+    // was over. A project with no row has no start to go through: the ones of before stay as they are.
+    "CREATE TABLE kickoffs (
+        root     TEXT PRIMARY KEY,
+        at       INTEGER NOT NULL,
+        stack    TEXT,
+        skeleton TEXT,
+        missing  TEXT NOT NULL,
+        run      TEXT,
+        done     INTEGER
+    );",
 ];
 
 /// The migration that adds `issues.uid`: the issues of before get theirs in the same transaction.
@@ -874,9 +886,9 @@ mod tests {
             for m in misses {
                 c.execute_batch(undo[m]).unwrap();
             }
-            // none of them had the issue ids (31)
+            // none of them had the issue ids (31) nor the start of a project (32)
             c.execute_batch(
-                "ALTER TABLE issues DROP COLUMN uid; ALTER TABLE audit DROP COLUMN issue_uid;",
+                "ALTER TABLE issues DROP COLUMN uid; ALTER TABLE audit DROP COLUMN issue_uid; DROP TABLE kickoffs;",
             )
             .unwrap();
             c.execute("DELETE FROM schema_version WHERE version > ?1", [says])
@@ -1090,7 +1102,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(r, "[]");
-        assert_eq!(SCHEMA_VERSION, 31);
+        assert_eq!(SCHEMA_VERSION, 32);
     }
 
     #[test]

@@ -770,12 +770,14 @@ Na app desktop o Co-Dev trabalha sempre numa pasta do disco. Sem pasta aberta, u
 3. O cartão diz por onde o projecto começa e porquê. Pequeno: um requisito, construído já. Produto: primeiro a especificação, depois o «/backlog», depois o código. Na dúvida, pergunta-te antes de criar a pasta; o que escreveres entretanto junta-se ao pedido.
 4. Para mudar, carrega em «É um produto» ou «É pequeno» no cartão: o turno em curso pára e o pedido inteiro recomeça pelo outro caminho. O que já foi escrito fica.
 5. Num produto, no fim de cada fase um cartão diz onde o projecto está e propõe a seguinte: especificação, backlog, Project. Carrega no botão para a começar numa conversa própria; nenhuma começa sozinha. Se fechares a app e voltares, o cartão aparece na mesma fase.
-6. O que respondes às perguntas do Co-Dev nessas fases fica guardado no brief, com a data, e a fase seguinte já o sabe.
-7. Na primeira vez, o diálogo do sistema pergunta se o Co-Dev pode criar projectos na pasta dos projectos (por omissão ~/Projects): só essa pasta fica autorizada.
-8. Para outra pasta dos projectos: Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…».
-9. Se o cartão disser que o Co-Dev responde sem ferramentas, carrega no botão dele: escolher um modelo com ferramentas, ligar o agente, ou abrir uma pasta.
-10. O «/project» sem backlog diz que primeiro é o «/backlog»: «Escrever /backlog» põe-no no compositor para acrescentares o contexto.
-11. Com uma pasta aberta, pede «cria um projecto novo para…»: o Co-Dev cria-o vazio na pasta dos projectos, abre-o e continua lá. A conversa anterior fica com a pasta anterior (reabre-a e usa «/retomar»).
+6. Com o Project criado, o cartão passa a mostrar o arranque: a stack aceite, um esqueleto que compila, as verificações obrigatórias, o commit e as verificações a passar. Cada botão resolve a primeira que falta e mostra antes o que escreve ou corre. «Conferir outra vez» relê o projecto.
+7. Enquanto faltar uma, nenhuma issue de produção começa, no chat, no quadro ou numa worktree: a recusa diz o que falta. Só começa a issue do esqueleto.
+8. O que respondes às perguntas do Co-Dev nessas fases fica guardado no brief, com a data, e a fase seguinte já o sabe.
+9. Na primeira vez, o diálogo do sistema pergunta se o Co-Dev pode criar projectos na pasta dos projectos (por omissão ~/Projects): só essa pasta fica autorizada.
+10. Para outra pasta dos projectos: Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…».
+11. Se o cartão disser que o Co-Dev responde sem ferramentas, carrega no botão dele: escolher um modelo com ferramentas, ligar o agente, ou abrir uma pasta.
+12. O «/project» sem backlog diz que primeiro é o «/backlog»: «Escrever /backlog» põe-no no compositor para acrescentares o contexto.
+13. Com uma pasta aberta, pede «cria um projecto novo para…»: o Co-Dev cria-o vazio na pasta dos projectos, abre-o e continua lá. A conversa anterior fica com a pasta anterior (reabre-a e usa «/retomar»).
 
 **Fluxo (por dentro)**
 

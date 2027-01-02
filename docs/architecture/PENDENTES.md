@@ -22,7 +22,6 @@ as W são do [0022](ADR-0022-workflow-visual-de-agentes.md), o workflow que os a
 | W13 | As cinco barreiras à vista, por issue | o painel da issue não as mostra em sequência |
 | W5 | Os padrões de arquitectura escolhidos no plano | o `architecture.toml` só se escreve à mão |
 | W6b | O integrador que resolve conflitos (depois da W2 e da W6a) | um conflito só dá os ficheiros |
-| N5 | O arranque do projecto (depois da N4) | uma issue começa sem verificações nem commit |
 
 A W9 a W11 (a execução, os pares, o fecho do projecto) esperam pela R4 e pela R5 do ADR-0021. A N6 do 0024 espera pela R4 e pela W9.
 

@@ -13,6 +13,35 @@ tutor_text::texts! {
     lack_approval() { en: "a person's approval (Ready)", pt: "aprovação humana (Ready)" }
     not_ready_yet(missing) { en: "not Ready yet — missing: {missing}", pt: "ainda não está Ready — falta: {missing}" }
 
+    // ── the start of a project born from a request (ADR-0024 N5) ──
+    start_first(key, missing) {
+        en: "{key} does not start yet: the project's start is not finished. Missing: {missing}. The card in the Co-Dev chat says how to solve each one",
+        pt: "{key} ainda não começa: o arranque do projecto não está acabado. Falta: {missing}. O cartão na conversa do Co-Dev diz como resolver cada uma",
+    }
+    start_hold(missing) {
+        en: "the project's start is not finished; missing: {missing}",
+        pt: "o arranque do projecto não está acabado; falta: {missing}",
+    }
+    start_stack() { en: "the stack, in an ADR a person accepted", pt: "a stack, num ADR aceite por uma pessoa" }
+    start_skeleton() { en: "a skeleton that builds", pt: "um esqueleto que compila" }
+    start_checks() { en: "the mandatory checks saved in the Project", pt: "as verificações obrigatórias gravadas no Project" }
+    start_commit() { en: "a commit with the skeleton and the decision", pt: "um commit com o esqueleto e a decisão" }
+    start_passed() { en: "the checks passing on that commit", pt: "as verificações a passar nesse commit" }
+    start_none() { en: "this project has no start to go through", pt: "este projecto não tem um arranque por fazer" }
+    skeleton_title() { en: "Create the project's skeleton", pt: "Criar o esqueleto do projecto" }
+    skeleton_what() {
+        en: "Only the minimum that builds in the accepted stack, and one test. No product requirement is built here: this issue exists so that the mandatory checks have something to run on.",
+        pt: "Só o mínimo que compila na stack aceite, e um teste. Nenhum requisito do produto se constrói aqui: esta issue existe para as verificações obrigatórias terem onde correr.",
+    }
+    skeleton_builds() {
+        en: "Given a clean checkout, When the project is built, Then it builds with no errors",
+        pt: "Dado um checkout limpo, Quando o projecto é compilado, Então compila sem erros",
+    }
+    skeleton_tests() {
+        en: "Given a clean checkout, When the tests run, Then one test runs and passes",
+        pt: "Dado um checkout limpo, Quando os testes correm, Então um teste corre e passa",
+    }
+
     // ── a value the store does not know ──
     unknown_value(what, value, valid) { en: "unknown {what}: {value} (valid: {valid})", pt: "{what}: valor desconhecido {value} (válidos: {valid})" }
     what_kind() { en: "type", pt: "tipo" }

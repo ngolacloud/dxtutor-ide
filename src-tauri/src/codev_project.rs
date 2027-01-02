@@ -26,6 +26,7 @@ use std::process::Command;
 use serde::{Deserialize, Serialize};
 use tutor_scaffold as sc;
 
+pub mod kickoff;
 pub mod phases;
 mod text;
 pub mod triage;

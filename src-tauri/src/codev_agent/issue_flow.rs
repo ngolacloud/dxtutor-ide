@@ -39,6 +39,7 @@ pub(super) fn start_work(s: &Session, key: &str, origin: Option<&Origin>) -> Res
         return Ok(());
     };
     let root = s.board_root.display().to_string();
+    crate::codev_project::kickoff::allow(db, &root, key)?;
     let actor = origin
         .map(|o| o.by.clone())
         .filter(|b| !b.is_empty())

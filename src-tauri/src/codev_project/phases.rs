@@ -1,7 +1,7 @@
 //! ADR-0024 N4: where a project born from a request is (`tutor_board::project::phase`, pure), read from the folder and
 //! the board; and the person's answers during those phases, kept in the brief with the secrets masked.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
@@ -17,7 +17,7 @@ const MAX_ANSWERS: usize = 24;
 const MAX_TEXT: usize = 8 * 1024;
 
 /// What the card shows.
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Standing {
     pub phase: Phase,
@@ -26,6 +26,8 @@ pub struct Standing {
     pub gaps: usize,
     /// The issues of the draft, or of the Project once it exists.
     pub issues: usize,
+    /// ADR-0024 N5: the Project exists and its start is not over.
+    pub start: Option<super::kickoff::Start>,
 }
 
 /// A question of a phase and what the person answered.
@@ -44,10 +46,17 @@ fn facts(root: &Path, db: &Path) -> Result<Facts, String> {
         .read(&root.display().to_string())
         .map_err(|e| e.message)?
         .map_or(0, |p| p.issues.len());
-    let of_spec = Facts::of_spec(&spec::load(root));
     Ok(Facts {
-        brief: true,
         issues,
+        ..written(root)
+    })
+}
+
+/// What the folder of a project with a brief says.
+pub(super) fn written(root: &Path) -> Facts {
+    let of_spec = Facts::of_spec(&spec::load(root));
+    Facts {
+        brief: true,
         drafted: crate::backlog::read_draft(root)
             .ok()
             .map(|(d, _)| d.issues.len()),
@@ -57,14 +66,25 @@ fn facts(root: &Path, db: &Path) -> Result<Facts, String> {
                 .iter()
                 .any(|p| reverse::is_production(p)),
         ..of_spec
-    })
+    }
 }
 
 /// The phase of the project in `root`, or `None` when there is none to propose.
 pub fn standing(root: &Path, db: &Path) -> Result<Option<Standing>, String> {
     let f = facts(root, db)?;
+    let start = if f.issues > 0 {
+        super::kickoff::At {
+            root: root.to_path_buf(),
+            db: db.to_path_buf(),
+            ibase: PathBuf::new(),
+        }
+        .view()?
+    } else {
+        None
+    };
     Ok(phase(&f).map(|phase| Standing {
         phase,
+        start,
         requirements: f.requirements,
         errors: f.errors,
         gaps: f.gaps,

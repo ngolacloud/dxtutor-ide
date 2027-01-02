@@ -1,6 +1,6 @@
 # ADR-0024 — Do prompt ao projecto pronto a construir: brief, triagem, arranque e um eval que o mede
 
-- **Estado:** aceite (2026-12-31), com as quatro respostas do dono abaixo; a N1, a N2 e a N3 feitas, a N4 em PR
+- **Estado:** aceite (2026-12-31), com as quatro respostas do dono abaixo; a N1 a N4 feitas, a N5 em PR
 - **Data:** 2026-12-31
 - **Decisor:** responsável do projecto
 - **Relacionado:** ADR-0017 (a pasta criada pelo pedido, D2 e D5), ADR-0021 (o revisor e o orquestrador), ADR-0022 (o que
@@ -126,8 +126,8 @@ As provas escrevem-se quando a fatia começa; «Prova principal» é o que ela t
 | N1 | O eval `project`: o formato, os três projectos, a pessoa simulada, o relatório e a corrida sem modelo | — | O `verify` recusa a pasta vazia e aceita a solução de referência dos três; uma corrida gravada dá sempre o mesmo relatório | feita (#720, 2027-01-01) |
 | N2 | O brief: o formato e as regras no Rust, escrito ao criar o projecto, no prompt da issue de todos os motores | a W1 do ADR-0022 (feita, #714) | Uma edição do modelo ao Pedido é recusada; a mesma issue leva o mesmo brief no agente v2 e no da conta; um segredo no pedido não chega ao ficheiro | feita (#723, 2027-01-02); `ui:test` 2943/2943 sem diff de golden; `arch:check` e `clippy` sem erros; os `cargo test` dos crates tocados passam; passos `codevBrief`, `codevProject`, `codevAuto` e `codevBeside` PASS na app; e2e `codev-engine-reason` PASS; ver «A N2, como ficou» |
 | N3 | A triagem: o tamanho e o motivo no `Intent`, a regra sem modelo, o cartão que a mostra e deixa mudar | N2 | Uma tabela de pedidos nas duas línguas dá o tamanho esperado sem modelo; mudar para «produto» não perde o pedido | feita (#724, 2027-01-02); `ui:test` 2950/2950 sem diff de golden; `arch:check` e `clippy` sem erros; `cargo test` do workspace passa, menos um teste do `tutor-eval` que pede a máquina `default` do `delonix` no Mac; passos `codevTriage`, `codevBrief`, `codevProject`, `codevAuto` e `codevBeside` PASS na app; e2e `codev-engine-reason` PASS; ver «A N3, como ficou» |
-| N4 | As fases ligadas: a fase calculada no Rust e o botão que propõe a seguinte | N2, N3 | Fechar a app entre duas fases e abri-la mostra a mesma fase; a conversa do backlog conhece o que se respondeu na especificação | em PR; `ui:test` 2958/2958 sem diff de golden; `arch:check` e `clippy` sem erros; `cargo test` do workspace passa, menos um teste do `tutor-eval` que pede a máquina `default` do `delonix` no Mac; passos `codevPhases`, `codevTriage`, `codevBrief`, `codevProject`, `codevAuto` e `codevBeside` PASS na app; e2e `codev-engine-reason` PASS; ver «A N4, como ficou» |
-| N5 | O arranque: as cinco condições, o ecrã que as mostra e a recusa enquanto faltar uma | N4 | Um projecto nascido de um prompt chega à primeira issue com verificações verdes, um commit e uma worktree que abre; sem elas a issue é recusada e diz o que falta | por fazer |
+| N4 | As fases ligadas: a fase calculada no Rust e o botão que propõe a seguinte | N2, N3 | Fechar a app entre duas fases e abri-la mostra a mesma fase; a conversa do backlog conhece o que se respondeu na especificação | feita (#725, 2027-01-02); `ui:test` 2958/2958 sem diff de golden; `arch:check` e `clippy` sem erros; `cargo test` do workspace passa, menos um teste do `tutor-eval` que pede a máquina `default` do `delonix` no Mac; passos `codevPhases`, `codevTriage`, `codevBrief`, `codevProject`, `codevAuto` e `codevBeside` PASS na app; e2e `codev-engine-reason` PASS; ver «A N4, como ficou» |
+| N5 | O arranque: as cinco condições, o ecrã que as mostra e a recusa enquanto faltar uma | N4 | Um projecto nascido de um prompt chega à primeira issue com verificações verdes, um commit e uma worktree que abre; sem elas a issue é recusada e diz o que falta | em PR; `ui:test` 2970/2970 sem diff de golden; `arch:check` e `clippy` sem erros; `cargo test` do workspace passa, menos um teste do `tutor-eval` que pede a máquina `default` do `delonix` no Mac; passos `projectStart`, `codevPhases`, `codevTriage`, `codevBrief`, `codevProject`, `codevAuto`, `codevBeside` e `newproject` PASS na app; e2e `codev-engine-reason` PASS; ver «A N5, como ficou» |
 | N6 | O eval até ao fim: do prompt ao último critério integrado | N1 a N5, a R4 do ADR-0021 e a W9 do ADR-0022 | Os três projectos correm com um modelo falso até ao backlog fechado, com a aprovação simulada em cada paragem | por fazer |
 
 **Ordem:** N1, N2, N3, N4, N5, e a N6 quando a R4 e a W9 existirem. A N2 vale por si, mesmo sem as fases.
@@ -171,6 +171,26 @@ As provas escrevem-se quando a fatia começa; «Prova principal» é o que ela t
   cartão.
 - **Um produto que nasce com código do editor** e pára antes de escrever a especificação não mostra a proposta: pelos ficheiros, não se
   distingue de um programa pequeno. O «/spec» continua a servir.
+
+### A N5, como ficou
+
+- **A recusa é do Project,** não do ecrã: nem um motivo escrito a salta. O chat, o agente da conta, o quadro e a worktree relêem o projecto
+  antes de começar uma issue.
+- **«Aceite por uma pessoa» é o texto que ela aceitou.** O estado escrito no ADR não chega, porque o modelo também o escreve. Mudar o
+  ADR antes de o arranque acabar pede outra aceitação.
+- **As verificações correm numa worktree limpa do último commit,** como na porta de integração. Assim, passar prova também que uma worktree abre.
+  Por isso a proposta inclui instalar as dependências.
+- **O modelo de esqueleto só acrescenta.** Há sugestão quando a decisão nomeia a tecnologia de um modelo; senão, a primeira issue cria o
+  esqueleto. Entre dois modelos possíveis escolhe a pessoa.
+- **O commit é da pessoa,** no Source Control, com as protecções que já lá estão. O cartão só lá a leva.
+- **Cumpridas as cinco, o arranque acaba de vez.** Uma verificação que falhe depois é assunto da porta de integração.
+- **Limites:**
+  - O `main` da decisão 10 é o ramo em que a pasta está.
+  - As verificações propostas lêem-se da pasta aberta. Uma issue do esqueleto feita numa worktree só conta depois de integrada.
+  - O dxtutor exige um comando de testes que passa; não conta quantos testes correram.
+  - O arranque é desta máquina: outra que importe o quadro volta a conferir, se nenhuma issue tiver começado.
+  - A W5 do ADR-0022 ainda não existe: sem um `.dxtutor/architecture.toml`, o projecto arranca sem regras de arquitectura e o cartão di-lo.
+  - O eval continua a medir só o caminho «pequeno»: o arranque entra nele com a N6.
 
 ## Respostas do dono (2026-12-31)
 

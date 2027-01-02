@@ -635,6 +635,12 @@ export function makeProjectService(deps: ProjectDeps) {
         deps.notify.toast(copy("promptDesktop"));
         return;
       }
+      // ADR-0024 N5: the store and the agent refuse it too; said here before a conversation opens
+      const held = st.project.start;
+      if (held && held.skeleton !== key) {
+        deps.notify.toast(copy("startFirst", { key, why: held.why }));
+        return;
+      }
       if (i.missing.length) {
         deps.notify.toast(copy("notReady", { key, missing: lacksText(i.missing) }));
         return;

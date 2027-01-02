@@ -269,6 +269,19 @@ pub fn prepare(
     .trim()
     .to_string();
     git(root, &["update-ref", &format!("{REVIEW_NS}{key}"), &commit])?;
+    let top = checkout(root, base, key, &commit)?;
+    let dir = project_dir(root, &top);
+    Ok(Prepared::Ready(Candidate {
+        tips: t.clone(),
+        tree,
+        commit,
+        path: top.display().to_string(),
+        dir: dir.display().to_string(),
+    }))
+}
+
+/// A clean, detached worktree of `commit` in the app's integration folder, in place of the one `key` had. Its top.
+fn checkout(root: &Path, base: &Path, key: &str, commit: &str) -> Result<PathBuf, String> {
     discard(root, base, key)?;
     let top = location(root, base, key)?;
     let parent = top
@@ -284,17 +297,28 @@ pub fn prepare(
             "--detach",
             "--",
             &top.display().to_string(),
-            &commit,
+            commit,
         ],
     )?;
-    let dir = project_dir(root, &top);
-    Ok(Prepared::Ready(Candidate {
-        tips: t.clone(),
-        tree,
-        commit,
-        path: top.display().to_string(),
-        dir: dir.display().to_string(),
-    }))
+    Ok(top)
+}
+
+/// ADR-0024 N5: the project folder in a clean worktree of `commit`, as an issue's candidate has it (the same place, so
+/// what passes there passes at the gate). [`discard`] removes it.
+pub fn clean_checkout(
+    root: &Path,
+    base: &Path,
+    key: &str,
+    commit: &str,
+) -> Result<PathBuf, String> {
+    Ok(project_dir(root, &checkout(root, base, key, commit)?))
+}
+
+/// The tip of the branch the project folder has checked out.
+pub fn tip(root: &Path) -> Result<String, String> {
+    let b = target(root)?;
+    commit_of(root, &format!("refs/heads/{b}"))
+        .ok_or_else(|| crate::gitwork::text::branch_no_commit(&b))
 }
 
 /// Removes the temporary worktree of `key` (the app's own folder: a detached checkout of the

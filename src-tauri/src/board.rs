@@ -220,7 +220,21 @@ pub async fn project_apply(
         message: text::invalid_operation(e),
         overridable: false,
     })?;
-    let p = open(&app)?.apply(&root, &actor(&root), now_ms(), op)?;
+    // ADR-0024 N5: the store refuses an issue the project's start holds, by what this reading says; the first issues
+    // of a project born from a request give it its start
+    let (moves, creates) = (
+        matches!(&op, Op::Move { .. }),
+        matches!(&op, Op::CreateIssue { .. }),
+    );
+    let db = db_path(&app).map_err(db_err)?;
+    if moves {
+        crate::codev_project::kickoff::refusal(&db, &root, "").map_err(db_err)?;
+    }
+    let mut p = open(&app)?.apply(&root, &actor(&root), now_ms(), op)?;
+    if creates && p.start.is_none() {
+        crate::codev_project::kickoff::refusal(&db, &root, "").map_err(db_err)?;
+        p = open(&app)?.load(&root, now_ms())?;
+    }
     // Multi Co-Dev, phase 5: with `integrate` (or `pr`) delegated, the human's functional approval
     // lets the gate open — the autonomy asks it (nothing happens without a delegation)
     if let Some(k) = approved {
@@ -521,7 +535,7 @@ pub async fn project_create_from_backlog(
     } else {
         "en"
     };
-    let r = open(&app)?.create_from_backlog(
+    let mut r = open(&app)?.create_from_backlog(
         &root,
         &actor(&root),
         now_ms(),
@@ -531,6 +545,12 @@ pub async fn project_create_from_backlog(
         ready,
         import_done,
     );
+    if let Ok(c) = &mut r {
+        // ADR-0024 N5: from here on the project has a start to go through, when it was born from a request
+        let db = db_path(&app).map_err(db_err)?;
+        crate::codev_project::kickoff::refusal(&db, &root, "").map_err(db_err)?;
+        c.project = open(&app)?.load(&root, now_ms())?;
+    }
     let result = match &r {
         Ok(c) => entry(
             "ok",

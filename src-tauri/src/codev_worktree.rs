@@ -326,6 +326,7 @@ pub fn create_reporting(
     opts: &wt::Options,
     on: &mut dyn FnMut(wt::Progress),
 ) -> Result<WorktreeInfo, String> {
+    crate::codev_project::kickoff::allow(db, board, key)?;
     let at = Place {
         root: root.into(),
         board: board.into(),

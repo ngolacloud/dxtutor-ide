@@ -534,6 +534,8 @@ export const CODEV_NOTES_EN: FeatureText = {
         'The card says how the project starts and why. Small: one requirement, built now. Product: the specification first, then "/backlog", then the code. In doubt, it asks you before it creates the folder; what you write meanwhile joins the request.',
         'To change it, click "It is a product" or "It is small" in the card: the turn in progress stops and the whole request starts again the other way. What is already written stays.',
         "In a product, at the end of each phase a card says where the project is and proposes the next one: specification, backlog, Project. Click the button to start it in a conversation of its own; none starts by itself. If you close the app and come back, the card shows the same phase.",
+        'Once the Project exists, the card shows the project\'s start: the stack accepted, a skeleton that builds, the mandatory checks, the commit, and the checks passing. Each button solves the first one missing and shows first what it writes or runs. "Check again" reads the project again.',
+        "While one is missing no production issue starts, in the chat, on the board or in a worktree: the refusal says what is missing. Only the skeleton's issue starts.",
         "What you answer to Co-Dev's questions in those phases is saved in the brief, with the date, and the next phase already knows it.",
         "The first time, the system dialog asks whether Co-Dev may create projects in the projects folder (by default ~/Projects): only that folder is authorized.",
         'For another projects folder: Settings › Co-Dev › Co-Dev projects folder › "Change…".',

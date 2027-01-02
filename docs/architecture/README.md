@@ -50,7 +50,7 @@ fica escrita com o que falhou até ser corrigida.
 | [0021](ADR-0021-equipa-de-codevs.md) | Uma equipa de Co-Devs que fecha o backlog, com um revisor que encontra defeitos | **em curso** (aceite em 2026-12-31) |
 | [0022](ADR-0022-workflow-visual-de-agentes.md) | Um workflow desenhado pela pessoa, que os agentes seguem para fechar o projecto | aceite (2026-12-31); feitas a W7 e a W8, a W1 em PR |
 | [0023](ADR-0023-lingua-do-backend.md) | O texto que nasce no Rust sai na língua da interface | aceite (2026-12-31); em curso: T1 a T7 feitas, a T8 (a última) em PR |
-| [0024](ADR-0024-do-prompt-ao-projecto.md) | Do prompt ao projecto pronto a construir: brief, triagem, arranque e eval | aceite (2026-12-31); em curso: a N1, a N2 e a N3 feitas, a N4 em PR |
+| [0024](ADR-0024-do-prompt-ao-projecto.md) | Do prompt ao projecto pronto a construir: brief, triagem, arranque e eval | aceite (2026-12-31); em curso: a N1 a N4 feitas, a N5 em PR |
 
 **Ordem** (decisão do dono, 2026-12-16): 0009 → 0010 → 0011 → 0012 → 0013 → 0014 → 0015 → 0016; o 0018 e o 0019 vêm
 depois. A ordem fatia a fatia, com o que está travado posto de lado, é a do `PENDENTES.md`. Uma fatia de outro

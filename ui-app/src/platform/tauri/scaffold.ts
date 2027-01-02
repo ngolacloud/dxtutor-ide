@@ -28,4 +28,13 @@ export const scaffoldClient = (inv: Invoker = invoke) => ({
   /** As respostas da pessoa, no brief do projecto, com os segredos mascarados; quantas ficaram. */
   codevAnswers: (root: string, answers: Array<{ question: string; answer: string }>): Promise<unknown> =>
     inv<unknown>("codev_project_answers", { root, answers }),
+  /* ───── ADR-0024 N5: o arranque de um projecto que nasceu de um pedido ───── */
+  /** A pessoa aceita o ADR em `path` como a stack do projecto. */
+  startStack: (root: string, path: string): Promise<unknown> => inv<unknown>("codev_kickoff_stack", { root, path }),
+  /** O esqueleto de um modelo na pasta do projecto: o que escreveria (`write: false`), ou escreve-o e instala. */
+  startTemplate: (root: string, template: string, write: boolean): Promise<unknown> => inv<unknown>("codev_kickoff_template", { root, template, write }),
+  /** A issue que cria o esqueleto; a chave dela. */
+  startIssue: (root: string): Promise<unknown> => inv<unknown>("codev_kickoff_issue", { root }),
+  /** Corre as verificações aprovadas no último commit, numa worktree limpa; se passaram todas. */
+  startRun: (root: string, checks: Array<{ name: string; command: string }>): Promise<unknown> => inv<unknown>("codev_kickoff_run", { root, checks }),
 });

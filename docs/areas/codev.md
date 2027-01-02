@@ -548,7 +548,7 @@ a primeira que existe de `~/Projects`, `~/projects`, `~/Code`, `~/code`, `~/work
 - **As fases ligadas** (ADR-0024 N4): a fase de um projecto que nasceu de um pedido lê-se sempre dos ficheiros e do Project, nunca da
   conversa. A regra é pura (`tutor_board::project::phase`); quem lê é o `codev_project/phases.rs` (`codev_project_phase`).
   - **A ordem:** sem requisitos, ou com erros do `spec.check` → `spec`; especificação sem erros → `backlog` (as lacunas não travam);
-    rascunho válido → `project`; Project com issues → `build`, que não propõe nada (o arranque é da N5). Sem brief não há fase.
+    rascunho válido → `project`; Project com issues → `build`, que não propõe nada: o cartão dá lugar ao do arranque (N5, abaixo). Sem brief não há fase.
   - **Um programa pequeno não tem fases:** um só requisito e sem `docs/spec/README.md`. Ao segundo requisito passa a produto sozinho,
     por isso o tamanho da N3 não precisa de ficar gravado.
   - **O cartão** (`application/phases.ts`, `project-phase`): só entre turnos; relê-se no fim de um turno, ao abrir uma pasta, numa
@@ -560,6 +560,21 @@ a primeira que existe de `~/Projects`, `~/projects`, `~/Code`, `~/code`, `~/work
     v2 (`turn.rs`) e no da conta (`acp_tools::recipe`).
   - Testes: `phase` no `tutor-board`, `answer` no `tutor-brief`, `codev_project` no `dxtutor-ide`, `codev.phases.test.ts`,
     `codev.engine-reason.test.ts` e o passo `codevPhases`.
+- **O arranque** (ADR-0024 N5): entre o Project criado e a primeira issue de produção há cinco condições (`tutor_board::project::kickoff::Step`),
+  e falta sempre a primeira da lista: a stack aceite, o esqueleto, as verificações gravadas, o commit, as verificações a passar.
+  - **Quem o tem:** um projecto com brief que não é um programa pequeno e cujas issues estão todas por começar. A linha nasce em `kickoffs`
+    (só desta máquina, não vai no ficheiro do quadro) e, cumpridas as cinco, acaba de vez. Apagar o brief depois não o salta.
+  - **A recusa é do armazém** (`move_check`, código `kickoff`, sem motivo que a salte). Quem começa trabalho lê primeiro o projecto com
+    `codev_project::kickoff::allow`: o turno do agente v2, o agente da conta, `project.start`/`project.next`, a worktree e o quadro.
+    Uma forma nova de começar uma issue chama-o também. Só a issue do esqueleto passa.
+  - **O que conta como cumprido** (`src-tauri/src/codev_project/kickoff.rs`): a stack é o texto do ADR que a pessoa aceitou (o hash): um
+    estado «aceite» escrito pelo modelo não chega, e mudar o ADR pede outra aceitação. O commit tem o ADR e o manifesto. A corrida vale para
+    o commit e para as verificações com que correu.
+  - **As verificações correm onde corre a porta de integração:** uma worktree limpa do commit (`gi::clean_checkout`). Por isso as propostas
+    instalam as dependências primeiro e não usam o `.venv` da pasta.
+  - **O modelo de esqueleto só acrescenta** (`tutor_scaffold::write_missing`): nunca escreve por cima, deixa os ADRs do projecto, completa o
+    `.gitignore` e não segue uma ligação para fora da pasta.
+  - Testes: `kickoff` no `tutor-board` e no `dxtutor-ide`, `tutor-scaffold`, `codev.start.test.ts`, `project.test.ts` e o passo `projectStart`.
 - **A triagem do pedido** (ADR-0024 N3): o `codev_project_intent` diz também o tamanho (`small`, `product`, `unsure`) e o motivo,
   na mesma chamada ao modelo leve; sem modelo, ou com um tamanho que não se lê, decide a regra (`codev_project/triage.rs`:
   termos pt e en, com «sem …»/«without …» a negá-los). Só escolhe por onde se começa: nenhuma porta muda.

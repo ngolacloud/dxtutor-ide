@@ -208,6 +208,7 @@ use commands::runbook::{
 };
 use commands::sandbox::{compose_ps, get_sandbox_engine, set_sandbox_engine};
 use commands::scaffold::{
+    codev_kickoff_issue, codev_kickoff_run, codev_kickoff_stack, codev_kickoff_template,
     codev_project_answers, codev_project_create, codev_project_home, codev_project_intent,
     codev_project_phase, project_new, project_new_plan, project_templates,
 };
@@ -910,6 +911,10 @@ pub fn run() {
             codev_project_intent,
             codev_project_phase,
             codev_project_answers,
+            codev_kickoff_stack,
+            codev_kickoff_template,
+            codev_kickoff_issue,
+            codev_kickoff_run,
             board::project_sprint_plan,
             board::project_scope_overlap,
             board::project_checks,
