@@ -4456,6 +4456,11 @@ s=HTTPServer(("127.0.0.1",0),H); open(sys.argv[1]+"/port","w").write(str(s.serve
      folder (the local Ollama, or the rule: never a paid model; the agent's turn is not run), the file the window had in
      memory goes into it, the folder opens as the workspace and the agent v2 becomes available there. A temporary projects
      folder (never the person's ~/Projects); the folder that was open comes back at the end. */
+  /* ADR-0024 N3: in doubt the card asks the size; here the person answers `size` as soon as it does */
+  const answered = async <T>(going: Promise<T>, size: "small" | "product"): Promise<T> => {
+    const t = setInterval(() => document.querySelector<HTMLElement>(`#ag-msgs .cdv-triage-acts [data-on="${size}"]`)?.click(), 100);
+    return going.finally(() => clearInterval(t));
+  };
   await step("codevAuto", async () => {
     const { codevEngine } = await import("../../features/codev/index");
     const { agentStore } = await import("../../app/store");
@@ -4478,7 +4483,7 @@ s=HTTPServer(("127.0.0.1",0),H); open(sys.argv[1]+"/port","w").write(str(s.serve
         codevEngine.autoProject("/debug o ping pára", () => undefined);
       await new Promise((r2) => setTimeout(r2, 300));
       const homeAfterProject = (await sh("sh", ["-c", `ls -A "${home}" 2>/dev/null; true`])).stdout.trim();
-      const r = await codevEngine.autoPrepare("cria um CLI em Rust que verifica domínios DNS");
+      const r = await answered(codevEngine.autoPrepare("cria um CLI em Rust que verifica domínios DNS"), "small");
       const made = r.kind === "opened" ? r.made : null;
       const cardText = [...document.querySelectorAll("#ag-msgs .cdv-auto-project")].map((e) => e.textContent ?? "").pop() ?? "";
       const log = made ? (await sh("git", ["-C", made.dir, "log", "--oneline", "-1"])).stdout.trim() : "";
@@ -4530,7 +4535,7 @@ s=HTTPServer(("127.0.0.1",0),H); open(sys.argv[1]+"/port","w").write(str(s.serve
     try {
       if (!(await R.open!(shop))) throw new Error("codevBeside: could not open " + shop);
       const availableBefore = codevEngine.agentAvailable();
-      const r = await codevEngine.besidePrepare("cria um projecto novo para gerir stocks");
+      const r = await answered(codevEngine.besidePrepare("cria um projecto novo para gerir stocks"), "small");
       const made = r.kind === "opened" ? r.made : null;
       const cardText = [...document.querySelectorAll("#ag-msgs .cdv-auto-project")].map((e) => e.textContent ?? "").pop() ?? "";
       const gitDir = made ? (await sh("git", ["-C", made.dir, "symbolic-ref", "--short", "HEAD"])).stdout.trim() : "";
@@ -4548,6 +4553,51 @@ s=HTTPServer(("127.0.0.1",0),H); open(sys.argv[1]+"/port","w").write(str(s.serve
         !String(out.cardText).includes(made.dir) || !String(out.cardText).includes(shop) || out.shopStill !== "loja\n")
       throw new Error("codevBeside: " + JSON.stringify(out));
     return { ...out, reopened: R.root === prev.root };
+  });
+  /* ADR-0024 N3: the size of a request. By the rule (a provider that does not exist), the three sizes; and in the real
+     card, with an Ollama model that does not exist: in doubt it asks before any folder is made, what is written meanwhile
+     joins the request (and the brief), and the card then lets the person change it. No agent turn runs. */
+  await step("codevTriage", async () => {
+    const { codevEngine } = await import("../../features/codev/index");
+    const { agentStore } = await import("../../app/store");
+    const inv = window.__TAURI__!.core.invoke as (c: string, a?: Record<string, unknown>) => Promise<unknown>;
+    const sizes: string[] = [];
+    for (const request of ["cria um CLI em Rust que verifica domínios DNS", "uma app com utilizadores e pagamentos", "cria um projecto novo para gerir stocks"])
+      sizes.push(((await inv("codev_project_intent", { request, context: "", provider: "selftest-none", model: null })) as { size: string }).size);
+    const tmp = (await sh("sh", ["-c", "cd \"$(mktemp -d)\" && pwd -P"], { cwd: R.info.home })).stdout.trim();
+    const home = tmp + "/Projects", open = tmp + "/aberta";
+    await sh("mkdir", ["-p", open]);
+    const ollama = agentStore.providers.ollama;
+    const prev = { root: R.root, provider: agentStore.provider, model: ollama.model, home: localStorage.getItem("dx.codevProjectsHome") };
+    localStorage.setItem("dx.codevProjectsHome", home);
+    agentStore.provider = "ollama";
+    ollama.model = "selftest-none";
+    let out: Record<string, unknown>;
+    try {
+      if (!(await R.open!(open))) throw new Error("codevTriage: could not open " + open);
+      const going = codevEngine.besidePrepare("cria um projecto novo para gerir stocks");
+      const acts = (): NodeListOf<HTMLElement> => document.querySelectorAll("#ag-msgs .cdv-triage-acts [data-action=project-size]");
+      for (let i = 0; i < 300 && !acts().length; i++) await new Promise((r) => setTimeout(r, 100));
+      const asked = [...acts()].map((b) => b.dataset.on);
+      const before = (await sh("sh", ["-c", `ls -A '${home}' 2>/dev/null; true`])).stdout.trim();
+      await codevEngine.chat("com contas para a equipa");
+      document.querySelector<HTMLElement>('#ag-msgs .cdv-triage-acts [data-on="product"]')?.click();
+      const r = await going;
+      const made = r.kind === "opened" ? r.made : null;
+      const brief = made ? (await sh("cat", [made.dir + "/docs/spec/brief.md"])).stdout : "";
+      const card = [...document.querySelectorAll("#ag-msgs .cdv-auto-project")].pop();
+      out = { sizes, asked, before, kind: r.kind, size: r.kind === "opened" ? r.size : null, both: brief.includes("> cria um projecto novo para gerir stocks") && brief.includes("> com contas para a equipa"),
+        change: [...(card?.querySelectorAll<HTMLElement>("[data-action=project-size]") ?? [])].map((b) => b.dataset.on), card: (card?.textContent ?? "").slice(-160) };
+    } finally {
+      agentStore.provider = prev.provider;
+      ollama.model = prev.model;
+      if (prev.home === null) localStorage.removeItem("dx.codevProjectsHome"); else localStorage.setItem("dx.codevProjectsHome", prev.home);
+      if (prev.root) await R.open!(prev.root);
+    }
+    if (JSON.stringify([out.sizes, out.asked, out.before, out.kind, out.size, out.both, out.change]) !==
+        JSON.stringify([["small", "product", "unsure"], ["small", "product"], "", "opened", "product", true, ["small"]]))
+      throw new Error("codevTriage: " + JSON.stringify(out));
+    return out;
   });
   /* New Project (2026-12-02): cada fase chega à UI enquanto o backend cria (`scaffold://progress`), na app real — um
      nginx (sem dependências) numa pasta temporária. É o último passo: no fim o projecto novo abre-se como workspace. */

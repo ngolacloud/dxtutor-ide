@@ -22,7 +22,18 @@ export interface ProjectIntent {
   project: boolean;
   name: string;
   source: string;
+  size: ProjectSize;
+  /** porquê esse tamanho, numa linha (pode vir vazio) */
+  reason: string;
 }
+
+/** ADR-0024 N3: por onde o projecto começa. `small`: um requisito e constrói-se já. `product`: a especificação primeiro.
+ *  `unsure`: pergunta-se à pessoa. */
+export type ProjectSize = "small" | "product" | "unsure";
+/** O que a pessoa pode escolher. */
+export type ChosenSize = Exclude<ProjectSize, "unsure">;
+
+export const asSize = (v: unknown): ProjectSize => (v === "small" || v === "product" ? v : "unsure");
 
 export interface ChatLine {
   role: string;
@@ -88,15 +99,37 @@ export const FIRST_REQUIREMENT =
   "consequence and whether it is easy to reverse, and what is decided under Decisions (Decisões); the other two sections " +
   "hold what the person said and refuse your edits.";
 
+/** ADR-0024 N3: um produto começa pela especificação. O pedido vai como `/spec` (o backend expande-o nas instruções dele,
+ *  que acabam a propor o `/backlog`); isto é o que se lhe junta. */
+export const PRODUCT_FIRST =
+  " This project was created for this request, and it is a product: it starts with its specification, not with code. " +
+  "Write no production code in this turn. The IDE saved the request in docs/spec/brief.md: what you assume without an " +
+  "answer goes there under Assumptions (Suposições), one line each with its consequence and whether it is easy to " +
+  "reverse, and what is decided under Decisions (Decisões); the other two sections hold what the person said and refuse " +
+  "your edits.";
+
+const started = (q: string, size: ChosenSize): string => (size === "product" ? `/spec ${q}` : q);
+const firstStep = (size: ChosenSize): string => (size === "product" ? PRODUCT_FIRST : FIRST_REQUIREMENT);
+
+/** A pessoa mudou o tamanho depois de o projecto começar: o pedido inteiro outra vez, pelo outro caminho. Nada do que já
+ *  existe se deita fora. */
+export function resized(q: string, size: ChosenSize): string {
+  const kept =
+    size === "product"
+      ? "The person says this project is a product, not a small program. What is already written stays: a requirement that exists keeps its number, and one whose code and tests are done says it is implemented."
+      : "The person says this project is a small program, not a product. What is already written stays: if docs/spec/requirements.md already has requirements, bind the one this request needs first instead of writing another.";
+  return `${started(q, size)}\n\n[IDE context] ${kept}${firstStep(size)}`;
+}
+
 /** O que o agente recebe: o pedido da pessoa e, por baixo, o contexto do IDE (a pasta nova e a conversa antes dela). */
-export function continuation(q: string, made: CreatedProject, history: string): string {
+export function continuation(q: string, made: CreatedProject, history: string, size: ChosenSize = "small"): string {
   const files = made.files ? ` It already has the ${made.files} file(s) the editor had before the folder existed.` : "";
   const before = history.trim()
     ? `\nThe conversation before the folder existed (you had no tools then: nothing of it ran):\n${history}\n`
     : "";
   return (
-    `${q}\n\n[IDE context] The conversation started with no folder open. The IDE created the project folder ` +
-    `${made.dir} and opened it: you work there now, with your tools (read, edit, bash, run_tests).${files}${FIRST_REQUIREMENT}${before}`
+    `${started(q, size)}\n\n[IDE context] The conversation started with no folder open. The IDE created the project folder ` +
+    `${made.dir} and opened it: you work there now, with your tools (read, edit, bash, run_tests).${files}${firstStep(size)}${before}`
   );
 }
 
@@ -122,10 +155,10 @@ export function wantsNewProject(q: string): boolean {
 
 /** O que o agente recebe quando o projecto novo nasceu ao lado da pasta que estava aberta: a pasta nova, vazia (nada
  *  da anterior vem com ela). */
-export function besideContext(q: string, made: CreatedProject, previous: string): string {
+export function besideContext(q: string, made: CreatedProject, previous: string, size: ChosenSize = "small"): string {
   return (
-    `${q}\n\n[IDE context] The person asked for a new project. The IDE created the project folder ${made.dir} next to ` +
+    `${started(q, size)}\n\n[IDE context] The person asked for a new project. The IDE created the project folder ${made.dir} next to ` +
     `the folder that was open (${previous}) and opened it: you work there now, with your tools (read, edit, bash, ` +
-    `run_tests). It starts empty: nothing of ${previous} is in it.${FIRST_REQUIREMENT}`
+    `run_tests). It starts empty: nothing of ${previous} is in it.${firstStep(size)}`
   );
 }

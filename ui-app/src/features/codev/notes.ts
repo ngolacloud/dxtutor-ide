@@ -540,6 +540,8 @@ export const CODEV_NOTES: FeatureNotes = {
       howTo: [
         "Sem pasta aberta, escreve o que queres construir. O cartão diz a pasta que foi criada; o explorador mostra-a e o Co-Dev continua lá.",
         "O teu pedido fica em `docs/spec/brief.md`, dentro do projecto e no git, com os segredos mascarados. O Co-Dev escreve lá o que supõe (Suposições) e o que se decidiu (Decisões); o Pedido e as Respostas só tu os mudas.",
+        "O cartão diz por onde o projecto começa e porquê. Pequeno: um requisito, construído já. Produto: primeiro a especificação, depois o «/backlog», depois o código. Na dúvida, pergunta-te antes de criar a pasta; o que escreveres entretanto junta-se ao pedido.",
+        "Para mudar, carrega em «É um produto» ou «É pequeno» no cartão: o turno em curso pára e o pedido inteiro recomeça pelo outro caminho. O que já foi escrito fica.",
         "Na primeira vez, o diálogo do sistema pergunta se o Co-Dev pode criar projectos na pasta dos projectos (por omissão ~/Projects): só essa pasta fica autorizada.",
         "Para outra pasta dos projectos: Definições › Co-Dev › Pasta dos projectos do Co-Dev › «Mudar…».",
         "Se o cartão disser que o Co-Dev responde sem ferramentas, carrega no botão dele: escolher um modelo com ferramentas, ligar o agente, ou abrir uma pasta.",
@@ -549,6 +551,7 @@ export const CODEV_NOTES: FeatureNotes = {
       flow: [
         "`agentGateway.missing()` diz o que falta ao agente v2 (`browser`, `legacy`, `provider`, `folder`); o caso de uso junta `tools` quando o modelo não tem tool calling nativo (`domain/engine-reason.ts`).",
         "Só a falta de pasta se resolve sozinha: `codev_project_intent` (o modelo leve, ou a regra) decide se é um projecto e o nome, `codev_project_create` cria a pasta auditada (S5: `Purpose::ProjectsHome`) e o `DXR.open` abre-a; o agente recebe o pedido com o contexto do IDE (`domain/auto-project.ts`).",
+        "O tamanho vem na mesma chamada que dá o nome à pasta (`Intent.size` e `reason`); sem modelo, ou sem resposta dele, decide a regra (`codev_project/triage.rs`). Um produto vai ao agente como «/spec <pedido>»; um «/comando» nunca se tria. Mudar cancela o turno e manda o pedido outra vez na mesma conversa (`resized`).",
         "O `codev_project_create` recebe o pedido e escreve o brief (`tutor-brief`, ADR-0024 N2); o prompt de cada issue leva um resumo dele, até 2 KB, igual em todos os motores, e o `spec.check` mostra uma suposição sobre um requisito que já existe.",
         "As outras razões dizem-se uma vez por conversa (`makeNoticeOnce`; a nova conversa volta a dizer), antes da resposta do chat antigo; os «/comando» dizem que correm no agente e porquê (`whyNot`).",
         "O «/project», o «/debug», o «/reverse», o «/compact» e o «/mcp» nunca criam uma pasta (`mayCreateFolder`): trabalham sobre o que já está aberto e, sem pasta, o cartão manda abri-la.",
@@ -561,8 +564,9 @@ export const CODEV_NOTES: FeatureNotes = {
       limits: [
         "No browser não há disco: o Co-Dev responde e propõe ficheiros, sem os escrever nem correr nada.",
         "A pasta dos projectos nunca é a tua pasta pessoal inteira, e uma pasta com ficheiros nunca é usada para um projecto novo (fica «-2», «-3»…).",
+        "A escolha do tamanho vive no cartão: depois de fechar a app, começa a especificação com «/spec».",
       ],
-      covers: ["codev:auto-project", "codev:new-project-beside", "codev:engine-fix", "codev:engine-prefill", "codev:engine-home-pick", "codev:engine-home-reset"],
+      covers: ["codev:auto-project", "codev:new-project-beside", "codev:engine-fix", "codev:engine-prefill", "codev:engine-home-pick", "codev:engine-home-reset", "codev:project-size"],
     },
     {
       title: "O Co-Dev num agente da tua conta (experimental)",

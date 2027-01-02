@@ -5,7 +5,7 @@
 import { scaffoldClient } from "../../../platform/tauri/scaffold";
 import { fsClient } from "../../../platform/tauri/fs";
 import { readTextFile } from "../../../platform/tauri/arch";
-import type { CreatedProject, MemoryFile, ProjectIntent } from "../domain/auto-project";
+import { asSize, type CreatedProject, type MemoryFile, type ProjectIntent } from "../domain/auto-project";
 import { isMissingFileError } from "../domain/engine-reason";
 import * as bridge from "./legacy-bridge";
 
@@ -14,7 +14,7 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
 export const autoProjectGateway = {
   intent: async (request: string, context: string, provider: string, model: string | null): Promise<ProjectIntent> => {
     const r = (await scaffoldClient().codevIntent(request, context, provider, model)) as Record<string, unknown>;
-    return { project: r?.project === true, name: str(r?.name) || "co-dev-project", source: str(r?.source) };
+    return { project: r?.project === true, name: str(r?.name) || "co-dev-project", source: str(r?.source), size: asSize(r?.size), reason: str(r?.reason) };
   },
   create: async (name: string, files: MemoryFile[], request: string): Promise<CreatedProject> => {
     const r = (await scaffoldClient().codevCreate(bridge.projectsHome(), name, files, request)) as Record<string, unknown>;
